@@ -31,7 +31,7 @@ def test_health_reports_identity_and_exactly_the_implemented_orders():
     assert body["api"] == 1
     # unblock and comment, launch, cancel_campaign and the campaign route: nothing else may be advertised.
     assert body["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "campaign"]
-    assert body["reads"] == ["live", "history", "orders", "notify", "llm", "replay", "usage"]
+    assert body["reads"] == ["live", "history", "orders", "notify", "llm", "replay", "usage", "sprites"]
 
 
 def test_reads_degrade_to_ok_false_instead_of_500():

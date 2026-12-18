@@ -18,6 +18,8 @@
 - ``GET /replay?from&to[&board]`` : facts of the kanban (events, runs, silences), orders, sessions and crons of a window
   of at most 7 days; ``GET /usage?from&to`` : tokens, calls and recorded costs per profile (window <= 31 days);
   ``replay.py`` and ``usage.py``. Read-only, whitelisted, an absent figure is ``null`` with a reason, never 0.
+- ``GET /sprites`` / ``GET /sprites/{profile}`` : custom sprite packs (``sprites.py``, ``docs/SPRITES.md``): what exists (revision and file
+  names, to poll) and one pack (manifest and base64 pictures). Read-only, validated, confined to ``<Hermes root>/officecraft-sprites``.
 - ``partial`` (all of them): ``[{source, reason}]``, always present, ``[]`` when everything was read: a source
   that could not be read is not a source that holds nothing.
 
@@ -36,11 +38,11 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, llm, notify, orders, replay, usage
+from . import __version__, audit, campaign, llm, notify, orders, replay, sprites, usage
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
-READS: tuple[str, ...] = ("live", "history", "orders", "notify", "llm", "replay", "usage")
+READS: tuple[str, ...] = ("live", "history", "orders", "notify", "llm", "replay", "usage", "sprites")
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -113,6 +115,20 @@ def live() -> dict:
     from .snapshot import hermes_boards, hermes_ops
     return _with_partial("live", lambda: _sources({"boards": (lambda: hermes_boards(history=False, reasons=True, links=True), []),
                                                    "ops": (hermes_ops, None)}))
+
+
+@router.get("/sprites")
+def sprites_list() -> dict:
+    """The custom sprite packs that exist (no pictures): the page polls this and asks for a pack when its revision changes."""
+    return sprites.list_packs()
+
+
+@router.get("/sprites/{profile}")
+def sprites_pack(profile: str) -> dict:
+    pack = sprites.read_pack(profile, with_data=True)
+    if pack is None:
+        raise HTTPException(status_code=404, detail="no sprite pack for this profile")
+    return pack
 
 
 @router.get("/history")
