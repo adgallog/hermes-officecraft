@@ -1708,7 +1708,7 @@ export const en = {
       chip: (slug, progress) => `${slug}: ${progress} done`,
       details: 'Details'
     },
-    tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log', factory: 'Factory' },
+    tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log', factory: 'Factory', designs: 'Designs' },
     bar: { label: 'Views', office: 'Office' },
     dec: {
       gateRejected: 'Rejected: waiting for the factory\'s revision',
@@ -1787,6 +1787,44 @@ export const en = {
       last: ago => `last ${ago}`,
       kind: { crash: 'Crash', timeout: 'Timeout', protocol: 'Protocol', gave_up: 'Given up', blocked: 'Blocked', alert: 'Alert' },
       undoneKind: { gave_up: 'Given up', blocked_long: 'Blocked for more than 24 h', rejected_gate: 'Rejected gate' }
+    },
+    des: {
+      products: 'Product',
+      platforms: 'Platform',
+      read: ago => `Read ${ago}`,
+      loading: 'Reading the designs…',
+      error: 'The designs could not be read. Trying again in a few seconds.',
+      stale: 'Showing the last good read: the factory did not answer.',
+      empty: 'The designs the factory\'s design stage hands in (mockups, gallery, assets and documents) show up here. There are none yet.',
+      truncated: 'There are more files than are listed: the first ones are shown.',
+      mockups: 'Mockups',
+      emptyMockups: 'This product has no mockups yet (design/mockups folder).',
+      emptyFilter: 'No mockups for this platform.',
+      pages: 'Gallery and wireframes',
+      gallery: 'Gallery',
+      assets: 'Assets',
+      emptyAssets: 'No SVG or PNG pictures in the design folder.',
+      docs: 'Documents',
+      emptyDocs: 'No design documents (flows, screens, strings, tokens).',
+      platform: { mobile: 'Mobile', desktop: 'Desktop', all: 'All' },
+      open: label => `Open ${label} large`,
+      fileError: 'This file could not be read.',
+      loadingFile: 'Loading…',
+      tokensFrom: (name, n) => `${name}: ${n} ${n === 1 ? 'colour' : 'colours'}`,
+      viewer: { count: (i, n) => `${i} of ${n}`, prev: 'Previous', next: 'Next', zoom: 'Zoom' },
+      gate: {
+        title: 'Design approval',
+        none: 'This product has no design gate yet.',
+        ready: 'Waiting for your approval',
+        running: 'The design is still in progress (Chameleon / Parrot)',
+        approved: 'Approved',
+        rejected: 'Rejected: waiting for the rework',
+        unknown: status => `Design gate state: ${status}`,
+        off: 'Approve and reject are not available right now.',
+        cancelHint: phrase => `To cancel the whole project, write "${phrase}"`,
+        chipDesktop: 'Redesign for desktop (1280×800 window)',
+        chipTip: 'Add this request to the reason'
+      }
     },
     prj: {
       factory: 'to approve',

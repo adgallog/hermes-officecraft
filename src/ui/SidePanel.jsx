@@ -1,16 +1,18 @@
 import { useMemo } from 'react'
 
+import { designGateCount } from '../core/designs.js'
 import { tabForKey, tabsFor } from '../core/tabs.js'
 import { toSceneModel } from '../scene/index.js'
 import { AgentTab } from './AgentTab.jsx'
 import { DecisionsTab } from './DecisionsTab.jsx'
+import { DesignsTab } from './DesignsTab.jsx'
 import { FactoryTab } from './FactoryTab.jsx'
 import { Icon } from './icons.jsx'
 import { JournalTab } from './JournalTab.jsx'
 import { ProjectsTab } from './ProjectsTab.jsx'
 import { useT } from './useT.js'
 
-const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers' }
+const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers', designs: 'spark' }
 
 /**
  * The Details panel: four tabs next to the office — Decisions (first), Agent, Projects, Journal — and a fifth, Factory, while a software factory is configured. In a wide pane the tab list
@@ -21,10 +23,11 @@ const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 
 export function SidePanel({
   office, history, profiles, selected, nowMs, onOpen, canOpen, frozen = false, game = null, readMs = null, tab: tabAsked, onTab, narrow, headRef,
   orders = null, writes = [], openCard = null, journal = { served: false }, approvals = [], answer = null, night = null,
-  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null
+  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null
 }) {
   const t = useT()
-  const TABS = tabsFor(Boolean(factory))   // the factory's tab only while a factory is configured
+  const TABS = tabsFor(Boolean(factory), Boolean(designs))   // the factory's and the designs' tabs only while a factory is configured
+  const designCount = designs ? designGateCount(office) : 0   // design gates waiting for the owner (from /live)
   const tab = TABS.includes(tabAsked) ? tabAsked : 'decisions'
   const agent = office.agents.find(a => a.name === selected) ?? null
   const sceneBy = useMemo(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map(a => [a.name, a])), [office, profiles, nowMs])
@@ -53,6 +56,8 @@ export function SidePanel({
     body = <ProjectsTab office={office} project={project} onProject={onProject} onDecide={frozen ? null : slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null} t={t} />
   } else if (tab === 'factory') {
     body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={frozen ? null : onPick} t={t} />
+  } else if (tab === 'designs') {
+    body = <DesignsTab designs={designs} orders={frozen ? null : orders} writes={frozen ? [] : writes} t={t} />
   } else if (tab === 'journal') {
     body = <JournalTab history={history} office={office} game={game} journal={journal} night={night} project={project} filter={jfilter} onFilter={onJfilter} nowMs={nowMs} readMs={readMs} t={t} />
   } else {
@@ -71,6 +76,7 @@ export function SidePanel({
           <button key={k} type="button" role="tab" id={`oc-tab-${k}`} data-tab={k} aria-selected={tab === k} aria-controls="oc-tabpanel" tabIndex={tab === k ? 0 : -1} className="ux-tab" onClick={() => onTab(k)}>
             <Icon name={ICON[k]} size={14} />{t(`ux.tab.${k}`)}
             {k === 'decisions' && decisions ? <span className="ux-n warn" aria-label={String(decisions)}>{decisions}</span> : null}
+            {k === 'designs' && designCount ? <span className="ux-n warn" aria-label={String(designCount)} data-designs-badge>{designCount}</span> : null}
           </button>
         ))}
       </div>

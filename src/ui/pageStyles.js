@@ -406,6 +406,67 @@ export const PAGE_CSS = `
 .ux-fl .pj{display:flex;min-width:0}
 .ux-fl .tx{min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .ux-fl .who,.ux-fl .ttl{color:${T2}}
+/* ---------- the designs tab: the gate panel, the live mockups (scaled iframes in a phone / a window), the assets and the docs ---------- */
+.oc-ds-gate{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:12px;border:1px solid ${EDGE};border-radius:8px;background:color-mix(in oklab, var(--foreground) 3%, ${CARD})}
+.oc-ds-gate.ready{border-color:color-mix(in oklab, ${ORANGE} 55%, ${EDGE});box-shadow:inset 3px 0 0 ${ORANGE}}
+.oc-ds-gate .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0;font-size:13px}
+.oc-ds-gate .st{font-size:12.5px;color:${T2}}
+.oc-ds-gate.ready .st{color:${ink(ORANGE)};font-weight:600}
+.oc-ds-gate.approved .st{color:${ink(GREEN)}}
+.oc-ds-gate.rejected .st{color:${ink(RED)}}
+.oc-ds-hint{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.oc-ds-hint p{margin:0}
+.oc-ds-nogate{margin:0 0 12px}
+.oc-ds-grid{display:flex;flex-wrap:wrap;gap:16px;margin:0;padding:0;list-style:none}
+.oc-ds-card{display:flex;flex-direction:column;gap:4px;min-width:0}
+.oc-ds-stage{position:relative;display:inline-block;line-height:0}
+.oc-ds-hit{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:8px;background:transparent;cursor:zoom-in}
+.oc-ds-hit:hover{background:color-mix(in oklab, var(--ui-accent) 8%, transparent)}
+.oc-ds-hit:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.oc-ds-card .cap{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
+.oc-ds-card .cap b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-ds-pl{padding:0 8px;border-radius:8px;font-size:11px;color:${T2};background:color-mix(in oklab, var(--foreground) 6%, transparent)}
+.oc-ds-dev{display:inline-flex;flex-direction:column;box-sizing:border-box;overflow:hidden;border:1px solid ${EDGE};background:${CARD}}
+.oc-ds-dev.phone{padding:4px;border-width:2px;border-radius:20px;border-color:var(--ui-stroke-secondary);background:var(--foreground)}
+.oc-ds-dev.phone .oc-ds-vp{border-radius:14px;background:var(--background, Canvas)}
+.oc-ds-dev.win{border-radius:8px}
+.oc-ds-bar{display:flex;align-items:center;gap:4px;height:16px;padding:0 8px;border-bottom:1px solid ${EDGE};background:color-mix(in oklab, var(--foreground) 6%, ${CARD})}
+.oc-ds-bar i{width:8px;height:8px;border-radius:50%;background:var(--ui-stroke-secondary)}
+.oc-ds-vp{position:relative;display:block;overflow:hidden;line-height:0;background:var(--background, Canvas)}
+.oc-ds-dev.phone .oc-ds-vp{box-sizing:border-box}
+.oc-ds-vp iframe{display:block;max-width:none;background:var(--background, Canvas)}
+.oc-ds-wait{position:absolute;inset:0;background:color-mix(in oklab, var(--foreground) 5%, transparent)}
+.oc-ds-assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.oc-ds-asset{display:flex;flex-direction:column;gap:4px;min-width:0}
+.oc-ds-asset .pic{position:relative;display:grid;place-items:center;height:80px;border:1px solid ${EDGE};border-radius:8px;background:${SUNKEN};overflow:hidden}
+.oc-ds-asset img{max-width:100%;max-height:100%;object-fit:contain}
+.oc-ds-asset .cap{display:flex;flex-direction:column;min-width:0;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-ds-asset small{color:${T3}}
+.oc-ds-docs{display:flex;flex-direction:column;gap:12px}
+.oc-ds-doclist{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none;font-size:12.5px}
+.oc-ds-doclist small{margin-inline-start:4px;color:${T3}}
+.oc-ds-tokens{display:flex;flex-direction:column;gap:8px}
+.oc-ds-tokens p{margin:0}
+.oc-ds-sw{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.oc-ds-sw li{display:flex;flex-direction:column;gap:2px;width:92px;min-width:0;font-size:11px}
+.oc-ds-sw .chip{display:block;height:32px;border:1px solid ${EDGE};border-radius:6px}
+.oc-ds-sw b,.oc-ds-sw code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-ds-sw code{color:${T2};font-size:10.5px}
+.oc-ds-fonts{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;font-size:12px}
+.oc-ds-fonts b{margin-inline-end:8px}
+.oc-ds-fonts span{color:${T2};overflow-wrap:anywhere}
+.oc-ds-md{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding:8px 12px;border:1px solid ${EDGE};border-radius:8px;font-size:12.5px;line-height:1.45}
+.oc-ds-md h3,.oc-ds-md h4,.oc-ds-md h5,.oc-ds-md h6{margin:8px 0 0;font-size:13px;font-weight:600}
+.oc-ds-md h3{font-size:14px}
+.oc-ds-md p,.oc-ds-md ul,.oc-ds-md ol{margin:0;overflow-wrap:anywhere}
+.oc-ds-md ul,.oc-ds-md ol{padding-inline-start:20px}
+.oc-ds-md pre{margin:0;padding:8px;overflow:auto;border-radius:6px;background:${SUNKEN};font-size:11.5px;white-space:pre}
+.oc-ds-md code{font-size:11.5px}
+.oc-ds-md hr{width:100%;border:0;border-top:1px solid ${EDGE}}
+.oc-ds-dlg.oc-dg{width:min(1180px,calc(100vw - 32px))}
+.oc-ds-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.oc-ds-scroll{max-height:68vh;overflow:auto;padding:8px;border:1px solid ${EDGE};border-radius:8px;background:${SUNKEN};text-align:center}
+.oc-ds-scroll .oc-ds-dev{text-align:start}
 .ux-jl{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .ux-jl li{display:grid;grid-template-columns:52px 20px minmax(0,112px) minmax(0,1fr);gap:8px;align-items:center;min-height:36px;padding:4px 0;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent);font-size:12.5px}
 .ux-jl time{font-size:11.5px;color:${T3};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

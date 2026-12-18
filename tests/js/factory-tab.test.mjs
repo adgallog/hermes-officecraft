@@ -40,13 +40,13 @@ test('without a factory the panel keeps its four tabs and its four bar entries; 
 
 test('the page draws no factory tab, reads nothing and does not send the tab to the bar unless a factory is configured', () => {
   const panel = src('src/ui/SidePanel.jsx')
-  assert.match(panel, /tabsFor\(Boolean\(factory\)\)/)
+  assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\)\)/)
   assert.match(panel, /TABS\.includes\(tabAsked\) \? tabAsked : 'decisions'/, 'a remembered factory tab with no factory falls back to the decisions')
   const page = src('src/ui/OfficePage.jsx')
   assert.match(page, /const factory = hasFactory \? \{/)
   assert.match(page, /enabled: hasFactory && tab === 'factory'/, 'nothing is read while the tab is not shown')
   assert.match(page, /factory=\{hasFactory\}/)
-  assert.match(src('src/ui/TabBar.jsx'), /barFor\(factory\)/)
+  assert.match(src('src/ui/TabBar.jsx'), /barFor\(factory, designs\)/)
 })
 
 test('toFactory: no factory, a failed read and a read are three different answers', () => {

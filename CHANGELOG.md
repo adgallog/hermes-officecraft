@@ -14,6 +14,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Fábrica** tab and `GET /factory` (announced in `/health` `reads` only when a factory is found: `OFFICECRAFT_FACTORY_ROOT`, `factory.json` in the data folder, or the folder
   `Fabrica de APPS` next to the Hermes root): the factory's per-agent scorecard (same definitions as `factory scorecard`, read directly, no subprocess) and what went well, badly,
   repeats and could not be done, with a product filter. Read-only, cached 60 s, time-limited, outside `/live`. See the README.
+- **Diseños** tab and `GET /designs` / `GET /designs/{slug}/file?path=` (announced in `/health` `reads` as `designs` only when a factory is found): the design files of the factory's
+  products (mockups per screen and platform, gallery, wireframes, SVG / PNG assets, `docs/design/*.md`, `tokens.css` / `tokens.json`) and their design gate, with a gallery of live
+  previews (Mobile / Desktop / All, a large view with zoom and previous / next), the assets, the documents (the tokens as colour swatches) and the gate panel that approves or rejects
+  the design with the existing `approve_gate` / `reject_gate` orders. Mockups run only in `<iframe sandbox="" srcdoc>` under their own CSP; the file route is read-only, confined to
+  `design/` and `docs/design/` of a product of the factory's table, refuses `..`, absolute paths, links and junctions, other extensions and files over 2 MB. A badge on the tab counts the design gates waiting.
 - Large office: a bot that sits or stands still always faces you, and only turns its back while it walks (towards -x / -y). The desks are one-sided (a long team sits in
   several strips, one behind the other; the pile of folders lies beside the screens), and the places of the zones are on the far side of what they use: the table, the
   meeting table, the foosball table, the coffee bar, the game table and the screen of the console (seen from behind) are in front of the bots. Low partition walls, with a

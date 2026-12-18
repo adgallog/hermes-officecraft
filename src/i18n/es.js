@@ -1707,7 +1707,7 @@ export const es = {
       chip: (slug, progress) => `${slug}: ${progress} terminadas`,
       details: 'Detalles'
     },
-    tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro', factory: 'Fábrica' },
+    tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro', factory: 'Fábrica', designs: 'Diseños' },
     bar: { label: 'Vistas', office: 'Oficina' },
     dec: {
       gateRejected: 'Rechazada: esperando la revisión de la fábrica',
@@ -1786,6 +1786,44 @@ export const es = {
       last: ago => `última ${ago}`,
       kind: { crash: 'Caída', timeout: 'Tiempo agotado', protocol: 'Protocolo', gave_up: 'Abandonada', blocked: 'Bloqueada', alert: 'Alerta' },
       undoneKind: { gave_up: 'Abandonada', blocked_long: 'Bloqueada más de 24 h', rejected_gate: 'Puerta rechazada' }
+    },
+    des: {
+      products: 'Producto',
+      platforms: 'Plataforma',
+      read: ago => `Leído ${ago}`,
+      loading: 'Leyendo los diseños…',
+      error: 'No se pudieron leer los diseños. Se volverá a intentar en unos segundos.',
+      stale: 'Mostrando la última lectura buena: la fábrica no respondió.',
+      empty: 'Aquí aparecen los diseños que entrega la etapa de diseño de la fábrica (mockups, galería, recursos y documentos). Todavía no hay ninguno.',
+      truncated: 'Hay más archivos de los que se listan: se muestran los primeros.',
+      mockups: 'Mockups',
+      emptyMockups: 'Este producto aún no tiene mockups (carpeta design/mockups).',
+      emptyFilter: 'No hay mockups para esta plataforma.',
+      pages: 'Galería y wireframes',
+      gallery: 'Galería',
+      assets: 'Recursos',
+      emptyAssets: 'Sin imágenes SVG o PNG en la carpeta de diseño.',
+      docs: 'Documentos',
+      emptyDocs: 'Sin documentos de diseño (flujos, pantallas, textos, tokens).',
+      platform: { mobile: 'Móvil', desktop: 'Escritorio', all: 'Todos' },
+      open: label => `Ver ${label} en grande`,
+      fileError: 'No se pudo leer este archivo.',
+      loadingFile: 'Cargando…',
+      tokensFrom: (name, n) => `${name}: ${n} ${n === 1 ? 'color' : 'colores'}`,
+      viewer: { count: (i, n) => `${i} de ${n}`, prev: 'Anterior', next: 'Siguiente', zoom: 'Zoom' },
+      gate: {
+        title: 'Aprobación del diseño',
+        none: 'Este producto aún no tiene puerta de diseño.',
+        ready: 'Espera tu aprobación',
+        running: 'El diseño aún está en curso (Chameleon / Parrot)',
+        approved: 'Aprobado',
+        rejected: 'Rechazado: esperando rework',
+        unknown: status => `Estado de la puerta de diseño: ${status}`,
+        off: 'Aprobar y rechazar no están disponibles ahora.',
+        cancelHint: phrase => `Para cancelar el proyecto entero escribe "${phrase}"`,
+        chipDesktop: 'Rediseña para escritorio (ventana 1280×800)',
+        chipTip: 'Añade esta petición al motivo'
+      }
     },
     prj: {
       factory: 'por aprobar',

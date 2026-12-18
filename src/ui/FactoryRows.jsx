@@ -8,7 +8,7 @@ import { CardOpen, CardOrders } from './Orders.jsx'
  * latest comments. All of it is written by bots: drawn as plain text (never a link, never markup), folded behind a button, and it is
  * neither a `title` nor part of a button's name. Links and paths stay text: copy them, they are not opened from here.
  */
-function Detail({ item, t }) {
+export function Detail({ item, t }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const gate = item.kind === 'gate'

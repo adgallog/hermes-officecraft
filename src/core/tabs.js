@@ -10,9 +10,11 @@ export const NARROW_AT = 700
 
 /** The factory's tab: offered only while a factory is configured (`/health` announces the `factory` read), after the four others. */
 export const FACTORY_TAB = 'factory'
-export const tabsFor = factory => (factory ? [...TABS, FACTORY_TAB] : TABS)
-export const barFor = factory => (factory ? [...BAR, FACTORY_TAB] : BAR)
-export const isTab = v => TABS.includes(v) || v === FACTORY_TAB
+/** The designs' tab: offered only while a factory is configured (`/health` announces the `designs` read), right after the factory's. */
+export const DESIGNS_TAB = 'designs'
+export const tabsFor = (factory, designs = false) => (factory || designs ? [...TABS, ...(factory ? [FACTORY_TAB] : []), ...(designs ? [DESIGNS_TAB] : [])] : TABS)
+export const barFor = (factory, designs = false) => (factory || designs ? [...BAR, ...(factory ? [FACTORY_TAB] : []), ...(designs ? [DESIGNS_TAB] : [])] : BAR)
+export const isTab = v => TABS.includes(v) || v === FACTORY_TAB || v === DESIGNS_TAB
 export const isNarrow = width => width > 0 && width <= NARROW_AT
 
 /** Next tab for a key on the tab list (roving focus): arrows wrap, Home / End jump; null for any other key. */

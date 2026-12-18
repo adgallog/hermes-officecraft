@@ -21,6 +21,7 @@ import { badgesOf, cardRef, newAttention, newBadges, newQuiet, quietNow, topStat
 import { formatSpan } from '../core/hud.js'
 import { alertsOf } from '../core/alerts.js'
 import { isSort } from '../core/decisions.js'
+import { designGateCount, designsOn } from '../core/designs.js'
 import { factoryOn } from '../core/factory.js'
 import { isTab } from '../core/tabs.js'
 import { recallSelection, rememberSelection, rememberedSelection } from '../core/uistate.js'
@@ -32,6 +33,7 @@ import { reviseDraftToForget } from '../core/reviseDraft.js'
 import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
+import { useDesigns } from '../data/designs.js'
 import { useFactory } from '../data/factory.js'
 import { HISTORY_POLL_MS, LIVE_KEY, PAGE_POLL_MS, ROSTER_KEY, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
 import { useSprites } from '../data/sprites.js'
@@ -144,6 +146,11 @@ export function OfficePage({ ctx }) {
   const [factoryProduct, setFactoryProduct] = useState(null)
   const factoryQuery = useFactory(ctx, { enabled: hasFactory && tab === 'factory', product: factoryProduct })
   const factory = hasFactory ? { query: factoryQuery, product: factoryProduct, onProduct: setFactoryProduct } : null
+  // the « Designs » tab: the same rule (the agent half announces `designs`); read only while the tab is shown, the badge comes from /live
+  const hasDesigns = designsOn(health.data)
+  const [designSlug, setDesignSlug] = useState(null)
+  const designsQuery = useDesigns(ctx, { enabled: hasDesigns && tab === 'designs' })
+  const designs = hasDesigns ? { query: designsQuery, slug: designSlug, onSlug: setDesignSlug, ctx } : null
   const drawerOpen = !officeView
   const setDrawerOpen = useCallback(v => setOfficeView(prev => !(typeof v === 'function' ? v(!prev) : v)), [])
   const [project, setProject] = useState(null)   // the project filter of the dock, the lists and the journal
@@ -612,6 +619,7 @@ export function OfficePage({ ctx }) {
             onPick={pickAgent}
             bots={bots}
             factory={factory}
+            designs={designs}
           />
         ) : null}
         {replayOn ? null : <OrderBar orders={orders} onFocusBack={focusAfterOrder} onModelFollowUp={followUpModel} />}
@@ -654,7 +662,7 @@ export function OfficePage({ ctx }) {
         ) : null}
         <AlertRail alerts={alerts} narrow={narrow} t={t} failingNames={failingNames} />
         {body}
-        {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} factory={hasFactory} t={t} /> : null}
+        {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} factory={hasFactory} designs={hasDesigns} designCount={hasDesigns ? designGateCount(liveOffice) : 0} t={t} /> : null}
         {roster.data ? <HireDialog open={hireOpen} onClose={closeHire} profiles={hireList} orders={orders} onSeeBot={name => { setHireOpen(false); pickAgent(name) }} /> : null}
         {roster.data && writes.includes('campaign') ? <CampaignDialog open={campaignOpen} onClose={closeCampaign} desks={desks} boards={liveOffice.boards} sceneBy={sceneByName} orders={orders} writes={writes} replay={replayOn} /> : null}
         {usageOpen ? <UsageDialog open={usageOpen} onClose={closeUsage} ctx={ctx} usageServed={reads.includes('usage')} replayServed={replayServed} /> : null}

@@ -12,6 +12,8 @@
   Hermes knows (no chat id) and the last sends; ``POST /notify/test`` (one test message) and ``POST /notify/trophy`` (the open page reports
   unlocked trophies); the hook that sends lives in ``notify.py``.
 - ``GET /factory[?product=]`` : the software factory's scorecard, outcomes and alerts (``factory_view.py``); announced in ``reads`` only when a factory is configured.
+- ``GET /designs`` / ``GET /designs/{slug}/file?path=`` : the design files of the factory's products (mockups, gallery, assets, docs) and the design gate,
+  and ONE of those files (``designs.py``: confined to ``products/<slug>/design`` and ``docs/design``); announced in ``reads`` only when a factory is configured.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
 - ``GET /history`` : profiles (session aggregates, skills) + boards with runs
@@ -34,12 +36,12 @@ import re
 import time
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, factory_view, llm, notify, orders, replay, sprites, usage
+from . import __version__, audit, campaign, designs, factory_view, llm, notify, orders, replay, sprites, usage
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -58,7 +60,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory"] if factory_view.configured() else [])],   # `factory`: only when a factory is found (the page shows its tab then)
+        "reads": [*READS, *(["factory", "designs"] if factory_view.configured() else [])],   # `factory`, `designs`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -126,6 +128,38 @@ def get_factory(product: Optional[str] = Query(None, pattern=orders.BOARD_RE)) -
     if body.get("reason") == "unknown_product" and not body.get("ok"):
         raise HTTPException(status_code=404, detail="unknown product")
     return {"at": time.time(), **body}
+
+
+@router.get("/designs")
+def get_designs() -> dict:
+    """The « Diseños » tab: the design files of the factory's products and the design gate (``designs.py``). Read-only; the file lists are cached a
+    few seconds; ``{ok: true, configured: false}`` when there is no factory."""
+    root = factory_view.factory_root()
+    if root is None:
+        return {"ok": True, "configured": False, "at": time.time()}
+    try:
+        return {"ok": True, "configured": True, "at": time.time(), **designs.list_designs(root)}
+    except Exception as exc:   # noqa: BLE001 - a locked or damaged factory state: the page keeps its last good read
+        log.warning("hermes-officecraft designs read failed: %s", type(exc).__name__)
+        return {"ok": False, "configured": True, "at": time.time(), "reason": type(exc).__name__}
+
+
+@router.get("/designs/{slug}/file")
+def get_design_file(slug: str = PathParam(..., pattern=orders.BOARD_RE), path: str = Query(..., max_length=designs.PATH_MAX)) -> dict:
+    """ONE design file of a product: text as text, SVG / PNG / JPG / WebP as a data URL. 404 for an unknown product or file, 400 for a path outside
+    ``design/`` and ``docs/design/`` (or a link, or an extension that is not served), 413 above the size cap. Never writes."""
+    root = factory_view.factory_root()
+    if root is None:
+        raise HTTPException(status_code=404, detail="no factory")
+    try:
+        return {"ok": True, **designs.read_file(root, slug, path)}
+    except factory_view.UnknownProduct:
+        raise HTTPException(status_code=404, detail="unknown product")
+    except designs.Refused as exc:
+        status = {"not_found": 404, "too_large": 413}.get(exc.reason, 400)
+        raise HTTPException(status_code=status, detail=exc.reason)
+    except OSError:
+        raise HTTPException(status_code=404, detail="not_found")
 
 
 @router.get("/sprites")
