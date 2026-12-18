@@ -4,6 +4,7 @@
 import { CAP, SEAT_Z, SLAB, SW, TD, TW2, TH2, TY, WH, projectAt } from './constants.js'
 import { BLOCK_W, footprints, hallFront, loungeShape, presenceOf, slotsOf } from './lounge.js'
 import { seatOrder } from './seating.js'
+import { annexOf, restOf, slotsByZone } from './zones.js'
 import { hueOfSlug, projectRanks } from './projects.js'
 
 const localeName = (p, q) => p.name.localeCompare(q.name, 'en')
@@ -11,6 +12,7 @@ const SIZE_WEIGHT = 1.5
 
 export function layoutScene(model) {
   const agents = model.agents || []
+  const large = !model.classic && model.officeSize === 'large'   // the large office: the common room is the zone « rest », an annex of open zones lies in front of it (src/scene/zones.js)
   const classic = Boolean(model.classic)   // the first art direction: every bot with a board sits at its desk, the common room is the old column
   const boards = model.boards || []
   const known = new Set(boards.map(b => b.slug))
@@ -41,6 +43,7 @@ export function layoutScene(model) {
     }
     return rows
   }
+  const restN = large ? restOf(agents.length) : agents.length   // the places the common room is sized for
   let rows = pack(1)
   let shape = null
   let bestScore = Infinity
@@ -52,7 +55,7 @@ export function layoutScene(model) {
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W))
     let hall = null   // the hall that makes the shallowest room (the fewest corners a row that does it)
     for (let c = 2; c <= maxCols; c++) {
-      const sh = classic ? null : loungeShape(agents.length, c, hallFront(podsD))
+      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD))
       if (!hall || (!classic && sh.d < hall.d)) hall = sh
       if (classic) break
     }
@@ -95,19 +98,39 @@ export function layoutScene(model) {
   })
   // 3. common room
   const L0 = podsEnd - 0.4
-  const lounge = classic ? classicLounge(agents, known, L0) : loungeOf(agents, known, shape, L0)
+  const lounge = classic ? classicLounge(agents, known, L0) : loungeOf(agents, known, shape, L0, large)
   const podsY = TY + (rows.length - 1) * PITCH + TD + 1.9
-  const X = L0 + 4.4 + 2.4
-  const Y = classic
+  let X = L0 + 4.4 + 2.4
+  let Y = classic
     ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9)
     : Math.max(podsY, lounge.d + 1.2)
   delete lounge.armRows
+  let zones = null
+  const cabinetY = Math.max(4, Y - 2.2)
+  if (large) {
+    // the annex: zones of their own in front of the common room, the room grows to hold them (its walls with it)
+    const annex = annexOf(agents.length, X, Y)
+    const slots = slotsByZone(agents.map(a => a.name), [...lounge.spots, ...annex.spots])
+    lounge.blocks.push(...annex.blocks)
+    lounge.spots.push(...annex.spots)
+    lounge.seats = []
+    for (const a of agents) {
+      if (presenceOf(a, known) !== 'lounge') continue
+      const sp = lounge.spots[slots.get(a.name)]
+      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat, hall: !a.home || !known.has(a.home) })
+    }
+    lounge.seats.sort((p, q) => p.index - q.index)
+    for (const s of lounge.seats) delete s.index
+    zones = [{ id: 'rest', x0: lounge.left, y0: 0, w: L0 + lounge.w - lounge.left, d: Y, label: lounge.label }, ...annex.zones]
+    X = annex.X
+    Y = annex.Y
+  }
   lounge.you = { x: L0 + 4.4 + 1.35, y: 2.6 }
   const ox = Math.ceil((Y + CAP) * TW2) + 10
   const oy = WH + 46
   const W = Math.ceil(ox + (X + CAP) * TW2) + 10
   const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6
-  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: Math.max(4, Y - 2.2), X, Y, you: lounge.you, origin: { ox, oy } }
+  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...(large ? { large, zones } : {}), you: lounge.you, origin: { ox, oy } }
 }
 
 /** The first art direction's common room, pixel for pixel: a sofa for 3, then armchairs in rows of 3 (the bots whose board is not in the list). */
@@ -126,12 +149,12 @@ function classicLounge(agents, known, L0) {
 }
 
 /** The common room of the team: blocks and places for everybody (src/scene/lounge.js), and every bot that is away from its desk on its own place. */
-function loungeOf(agents, known, shape, L0) {
-  const spots = shape.spots.map(s => ({ ...s, x: L0 + s.x }))
-  const blocks = shape.blocks.map(b => ({ ...b, x: L0 + b.x }))
+function loungeOf(agents, known, shape, L0, large = false) {
+  const spots = shape.spots.map(s => ({ ...s, x: L0 + s.x, ...(large ? { zone: 'rest' } : {}) }))
+  const blocks = shape.blocks.map(b => ({ ...b, x: L0 + b.x, ...(large ? { zone: 'rest' } : {}) }))
   const slots = slotsOf(agents.map(a => a.name))
   const seats = []
-  for (const a of agents) {
+  for (const a of large ? [] : agents) {   // the large office seats its bots over its zones (layoutScene)
     if (presenceOf(a, known) !== 'lounge') continue
     const index = slots.get(a.name)
     const sp = spots[index]

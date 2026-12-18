@@ -23,6 +23,13 @@ export const SCENE_CSS = `
 .oc-ground{position:absolute;z-index:-1;display:block;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-hud{position:absolute;inset:0;pointer-events:none}
+.oc-stage[data-zoomed]{touch-action:none;cursor:grab}
+.oc-stage[data-dragging]{cursor:grabbing}
+.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px)}
+.oc-zbtn{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--foreground);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.oc-zbtn:hover:not(:disabled){background:color-mix(in oklab, var(--ui-accent) 14%, transparent)}
+.oc-zbtn:disabled{opacity:.45;cursor:default}
+.oc-zbtn:focus-visible{outline:2px solid var(--ui-accent);outline-offset:1px}
 .oc-station{position:absolute;pointer-events:auto;border:0;background:transparent;padding:0;cursor:pointer;border-radius:10px;font:inherit;color:var(--foreground)}
 .oc-station[data-walking]:not([aria-pressed="true"]){visibility:hidden}
 .oc-station:focus-visible,.oc-lrow:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}

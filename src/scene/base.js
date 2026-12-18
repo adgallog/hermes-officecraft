@@ -8,6 +8,7 @@ import { PAL } from './palette.js'
 import { Px, shadow } from './raster.js'
 import { CLOCK_Z, clockS, onTick } from './clock.js'
 import { hash } from './util.js'
+import { drawZoneFloor } from './zones.js'
 import { incidentBoardsOf, isLit } from './model.js'
 import { posterShader, posterSlots } from './art.js'
 import { floorColor, floorOf, setStyle, viewColor, viewOf } from './style.js'
@@ -132,7 +133,7 @@ export function buildBase(layout, model) {
   pods.forEach(p => lamp(p.x0 + p.w / 2, p.y0 + TD / 2))
   lamp(lounge.x0 + 2, 3)
   // each corner of the common room has its own, smaller pool of light
-  for (const b of (lounge.blocks || []).slice(1)) { const [x, y] = P(b.x + 1.7, b.y + 1.5, 10); lights.push({ x, y, rx: 62, ry: 34, p: night ? (art ? 0.7 : 0.9) : 0.1, c: [1, 0.82, 0.55] }) }
+  for (const b of (lounge.blocks || []).slice(1)) { if (b.kind === 'fridge') continue; const [x, y] = P(b.x + 1.7, b.y + 1.5, 10); lights.push({ x, y, rx: 62, ry: 34, p: night ? (art ? 0.7 : 0.9) : 0.1, c: [1, 0.82, 0.55] }) }
   if (night) {
     for (const p of pods) {
       for (const s of p.seats) {
@@ -301,10 +302,11 @@ export function buildBase(layout, model) {
     if (e < 0.2) return hslc(h, 28, 72)
     return ((Math.floor(u * 6) + Math.floor(v * 6)) % 2) ? hslc(h, 32, 58) : hslc(h, 32, 55)
   })
+  for (const z of layout.zones || []) if (z.id !== 'rest') drawZoneFloor(px, z)   // the large office: each zone of its annex has a floor of its own
   pods.forEach(p => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, TD + 2.4, p.hue))
   rug(lounge.x0 + 0.3, 1.6, 3.4, 3.6, 30)
   // the corners that are a living room (a screen, an armchair, a book) have a rug; the others stand on the floor
-  const RUGS = { console: 215, arm: 30, bean: 150 }
+  const RUGS = { console: 215, arm: 30, bean: 150, lib: 150 }
   for (const b of lounge.blocks || []) if (RUGS[b.kind]) rug(b.x + 0.2, b.y + 0.15, 3.0, 2.6, RUGS[b.kind])
   // contact shadows
   // darker under what stands on the floor (desks 0.66, chairs 0.7), and thrown away from the glazing

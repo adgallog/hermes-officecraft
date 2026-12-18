@@ -2,6 +2,7 @@ import { atom } from '@hermes/plugin-sdk'
 
 import { isLightPref, isMotionPref } from '../core/daylight.js'
 import { isLanguagePref } from '../core/locale.js'
+import { DEFAULT_OFFICE_SIZE, isOfficeSize } from '../core/officesize.js'
 import { normalizeNight } from '../core/replay.js'
 import { isSeatChoice } from '../core/seating.js'
 import { panelOpenOf } from '../core/uistate.js'
@@ -28,6 +29,9 @@ export const $panelOpen = atom(true)
 /** Seating: 'relays' (neighbours follow the real hand-offs, the default once the function is on) | 'model' (the order the model proposed) | 'default' (by name). Kept per machine. */
 export const $seatChoice = atom('relays')
 
+/** Size of the office: 'large' (the default: open zones in front of the common room) | 'compact' (the room as it always was). Kept per machine. */
+export const $officeSize = atom(DEFAULT_OFFICE_SIZE)
+
 // Every choice is written as an explicit value, « auto » and « on » included, never removed: in the webapp the host's
 // storage mirrors shared keys, and a removed key came back on the next load (measured: Motion « reduced » returned
 // after choosing Automatic), so the only way to go back to the default is to store it.
@@ -46,6 +50,8 @@ export function initPrefs(ctx) {
   $panelOpen.set(panelOpenOf(storage?.get?.('panel', true)))
   const seating = storage?.get?.('seating', 'relays')
   $seatChoice.set(isSeatChoice(seating) ? seating : 'relays')
+  const size = storage?.get?.('officeSize', DEFAULT_OFFICE_SIZE)
+  $officeSize.set(isOfficeSize(size) ? size : DEFAULT_OFFICE_SIZE)
 }
 
 // « Already seen » achievements: the only game state kept, per machine. null = first launch on this machine.
@@ -102,4 +108,10 @@ export function setMotionPref(value) {
   const next = isMotionPref(value) ? value : 'auto'
   $motionPref.set(next)
   storage?.set?.('motion', next)
+}
+
+export function setOfficeSize(value) {
+  const next = isOfficeSize(value) ? value : DEFAULT_OFFICE_SIZE
+  $officeSize.set(next)
+  storage?.set?.('officeSize', next)   // explicit value, never removed (same rule as the other keys)
 }

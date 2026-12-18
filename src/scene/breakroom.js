@@ -137,3 +137,39 @@ export function teaBar(px, X0, Y0, frame, steam) {
   steam(px, X0 + 1.0, Y0 + 0.53, 22, frame)
 }
 
+
+/** A meeting table for four: a long top, a laptop and a sheet of paper at each place, a flask of water, and a flip chart on its easel at the end. */
+export function conferenceTable(px, X0, Y0, frame) {
+  const top = 13
+  const x0 = X0 + 0.75
+  const y0 = Y0 + 1.0
+  for (const [lx, ly] of [[0.08, 0.08], [1.64, 0.08], [0.08, 0.84], [1.64, 0.84]]) box(px, x0 + lx, y0 + ly, 0, 0.08, 0.08, top - 2, shadeFor(PAL.leg))
+  box(px, x0, y0, top - 2, 1.8, 1.0, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx('#ffffff') })
+  const laptop = (x, y, open) => {
+    box(px, x, y, top, 0.34, 0.24, 0.8, shadeFor(hx('#cfd6df')))
+    if (open) box(px, x + 0.02, y + (open > 0 ? 0 : 0.2), top + 0.8, 0.3, 0.05, 5, { t: PAL.bezel, l: hx('#bfe4ff'), r: PAL.bezel })
+  }
+  laptop(x0 + 0.25, y0 + 0.1, 1)
+  laptop(x0 + 1.1, y0 + 0.1, 1)
+  laptop(x0 + 0.25, y0 + 0.66, -1)
+  laptop(x0 + 1.1, y0 + 0.66, -1)
+  box(px, x0 + 0.72, y0 + 0.4, top, 0.28, 0.2, 0.4, shadeFor(hx('#f4f1ea')))
+  box(px, x0 + 0.84, y0 + 0.44, top, 0.1, 0.1, 4, shadeFor(hx('#9fd3f0')))
+  px.put(...px.P(x0 + 0.45, y0 + 0.45, top + 1).map(Math.round), E(frame % 8 < 4 ? hx('#5cd68a') : hx('#2f6f4a')), true)
+  // the flip chart: two legs, a white sheet with a few lines and a chart that grows
+  const ex = X0 + 3.0
+  const ey = Y0 + 0.9
+  box(px, ex, ey + 0.05, 0, 0.06, 0.06, 26, shadeFor(PAL.leg))
+  box(px, ex, ey + 1.0, 0, 0.06, 0.06, 26, shadeFor(PAL.leg))
+  box(px, ex, ey, 14, 0.1, 1.1, 16, { t: hx('#e9edf1'), l: hx('#f7f9fb'), r: hx('#c3cbd3') })
+  for (let i = 0; i < 4; i++) box(px, ex + 0.1, ey + 0.12 + i * 0.22, 14 + 4 + (i % 3) * 3, 0.02, 0.1, 0.8 + (i % 2) * 2 + Math.floor(frame / 4) % 3, shadeFor(i % 2 ? hx('#4d8cff') : hx('#d9534f')))
+}
+
+/** A fridge: a tall white box with two doors, a handle on each and a magnet. */
+export function fridge(px, X0, Y0) {
+  box(px, X0, Y0, 0, 0.8, 0.7, 42, { t: hx('#f4f1ea'), l: hx('#e3e9ee'), r: hx('#b9c3cd'), hi: hx('#ffffff') })
+  box(px, X0 + 0.05, Y0 + 0.7, 28, 0.7, 0.04, 1, shadeFor(hx('#9aa5b0')))   // the seam between its two doors
+  box(px, X0 + 0.66, Y0 + 0.7, 30, 0.05, 0.05, 7, shadeFor(hx('#8a95a0')))
+  box(px, X0 + 0.66, Y0 + 0.7, 14, 0.05, 0.05, 10, shadeFor(hx('#8a95a0')))
+  box(px, X0 + 0.2, Y0 + 0.7, 36, 0.12, 0.04, 2, shadeFor(hx('#e76f51')))
+}

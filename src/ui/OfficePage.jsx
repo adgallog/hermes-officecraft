@@ -23,7 +23,7 @@ import { alertsOf } from '../core/alerts.js'
 import { isSort } from '../core/decisions.js'
 import { isTab } from '../core/tabs.js'
 import { recallSelection, rememberSelection, rememberedSelection } from '../core/uistate.js'
-import { $gameMode, $lightPref, $motionPref, $nightPref, $panelOpen, $seatChoice, readSeen, setPanelOpen, setSeatChoice, writeSeen } from '../data/prefs.js'
+import { $gameMode, $lightPref, $motionPref, $nightPref, $officeSize, $panelOpen, $seatChoice, readSeen, setPanelOpen, setSeatChoice, writeSeen } from '../data/prefs.js'
 import { useApprovals } from '../data/approvals.js'
 import { JOURNAL_POLL_MS, useOrderJournal, useOrders } from '../data/orders.js'
 import { forgetDraft, useLlm } from '../data/llm.js'
@@ -253,6 +253,7 @@ export function OfficePage({ ctx }) {
   const profiles = useMemo(() => withModelRoles(factProfiles, roleView.roles), [factProfiles, roleView])
   // wall art (the real milestones of the game), seating (the real hand-offs between agents) and thought bubbles (agents at work)
   const seatChoice = useValue($seatChoice)
+  const officeSize = useValue($officeSize)
   const pageVisible = usePageVisible()
   const sceneAgents = useMemo(() => toSceneModel(liveOffice, { nowMs: liveNow, profiles }).agents, [liveOffice, liveNow, profiles])
   const sceneByName = useMemo(() => new Map(sceneAgents.map(a => [a.name, a])), [sceneAgents])   // the portraits of the campaign editor
@@ -516,6 +517,7 @@ export function OfficePage({ ctx }) {
             exportRef={exportRef}
             project={project}
             onFit={setArt}
+            officeSize={officeSize}
             listNote={model.listBeside ? { onClose: () => toggleWide(true) } : null}
           />
           {replayOn ? (

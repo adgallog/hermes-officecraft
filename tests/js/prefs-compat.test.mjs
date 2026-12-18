@@ -23,7 +23,9 @@ const FROZEN = {
   motion: { atom: '$motionPref', setter: 'setMotionPref', default: 'auto', accepted: ['auto', 'reduced'] },
   panel: { atom: '$panelOpen', setter: 'setPanelOpen', default: true, accepted: [true, false] },
   // « Seating »: added on purpose, a new key (nothing stored before it: the default is what every user had)
-  seating: { atom: '$seatChoice', setter: 'setSeatChoice', default: 'relays', accepted: ['relays', 'model', 'default'] }
+  seating: { atom: '$seatChoice', setter: 'setSeatChoice', default: 'relays', accepted: ['relays', 'model', 'default'] },
+  // « Office size »: added on purpose, a new key (nothing stored before it: users get the large office by default)
+  officeSize: { atom: '$officeSize', setter: 'setOfficeSize', default: 'large', accepted: ['large', 'compact'] }
 }
 // « Night »: added on purpose, a new key (nothing stored before it; default 19 h – 7 h = what every user had); its object value is covered by tests/js/replay.test.mjs
 const FROZEN_KEYS = [...Object.keys(FROZEN), 'seen', 'night'].sort()
@@ -49,7 +51,7 @@ test('every accepted value written by the current version is read back unchanged
 })
 
 test('all choices together survive a restart', () => {
-  const chosen = { language: 'es', game: false, light: 'night', motion: 'reduced', panel: false, seating: 'default' }
+  const chosen = { language: 'es', game: false, light: 'night', motion: 'reduced', panel: false, seating: 'default', officeSize: 'compact' }
   const storage = fakeStorage()
   prefs.initPrefs({ storage })
   for (const [key, spec] of Object.entries(FROZEN)) prefs[spec.setter](chosen[key])
@@ -79,7 +81,7 @@ test('« seen » achievements keep their key and their shape (array of strings)'
 
 test('the set of keys the plugin stores is exactly the frozen one (a new or renamed key must be added here on purpose)', () => {
   const src = readFileSync(new URL('../../src/data/prefs.js', import.meta.url), 'utf8')
-  const keys = new Set([...src.matchAll(/storage\??\.(?:get|set)\??\.?\(\s*'([a-z]+)'/g)].map(m => m[1]))
+  const keys = new Set([...src.matchAll(/storage\??\.(?:get|set)\??\.?\(\s*'([a-zA-Z]+)'/g)].map(m => m[1]))
   assert.deepEqual([...keys].sort(), FROZEN_KEYS, `stored keys differ from the frozen list. ${MIGRATE}`)
   assert.doesNotMatch(src, /storage\??\.(remove|delete|clear)/, 'a preference is never removed (the host mirrors shared keys)')
 })

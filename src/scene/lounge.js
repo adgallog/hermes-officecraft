@@ -54,7 +54,11 @@ export const BLOCKS = Object.freeze({
   bean: { spots: [0.8, 1.7, 2.6].map(dx => sit('bean', dx, 1.55, 'front', 5)), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }] },
   arm: { spots: [0.7, 1.7, 2.7].map(dx => sit('arm', dx, 1.8, 'back')), foot: [{ x: 1.1, y: 0.45, w: 1.2, d: 0.55, h: 7 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
   foosball: { spots: [stand('foosball', 1.7, 0.5, 'front'), stand('foosball', 1.7, 2.5, 'back')], foot: [{ x: 0.85, y: 1.1, w: 1.7, d: 0.8, h: 13 }] },
-  coffee: { spots: [1.3, 2.3].map(dx => stand('coffee', dx, 1.7, 'back')), foot: [{ x: 0.6, y: 0.3, w: 2.4, d: 0.55, h: 22 }] }
+  coffee: { spots: [1.3, 2.3].map(dx => stand('coffee', dx, 1.7, 'back')), foot: [{ x: 0.6, y: 0.3, w: 2.4, d: 0.55, h: 22 }] },
+  // the kinds below belong to the zones of the large office (src/scene/zones.js); the compact room never uses them
+  meet: { spots: [sit('meet', 1.25, 0.55, 'front'), sit('meet', 2.15, 0.55, 'front'), sit('meet', 1.25, 2.45, 'back'), sit('meet', 2.15, 2.45, 'back')], foot: [{ x: 0.75, y: 1.0, w: 1.8, d: 1.0, h: 14 }, { x: 3.0, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
+  lib: { spots: [0.7, 1.7, 2.7].map(dx => sit('lib', dx, 1.8, 'back')), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
+  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] }   // a piece of the room without places
 })
 
 /** The blocks after the sofa corner, in the order they are added to the room (then the cycle starts again). 17 places a cycle. */

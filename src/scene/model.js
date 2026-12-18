@@ -96,6 +96,8 @@ export function toSceneModel(office, extras = {}) {
     // true = the first art direction, kept pixel for pixel: no light from the bays on the floor, flat walls, the 9-step
     // light. Nothing in the app sets it; tests/js/scene.test.mjs does, to keep comparing the engine's geometry with its reference.
     classic: Boolean(extras.classic),
+    // 'large': the common room is one zone of a larger office (src/scene/zones.js); absent = the compact office, pixel for pixel what it always was
+    ...(extras.officeSize === 'large' ? { officeSize: 'large' } : {}),
     selected: extras.selected ?? null,
     accent: Array.isArray(extras.accent) ? extras.accent : [61, 123, 253],
     decor: { ...DECOR_OFF, ...(extras.decor || {}), style: normalizeStyle(extras.decor?.style), posters: normalizePosters(extras.decor?.posters) },   // a fiche is made safe here: unknown values are ignored

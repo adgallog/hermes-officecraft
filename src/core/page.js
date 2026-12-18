@@ -59,13 +59,13 @@ export const FIT_MARGIN = 1.1
 export function sceneFitsBeside(paneW, art, margin = 1) {
   if (!art || !(paneW > 0)) return true
   const availW = (paneW - panelWidthOf(paneW) - MAIN_GAP - STAGE_EDGE) / margin
-  return fitScale({ availW, availH: art.availH / margin, W: art.W, H: art.H, dpr: art.dpr, people: art.people }).mode === 'scene'
+  return fitScale({ availW, availH: art.availH / margin, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === 'scene'
 }
 
 /** Would the office be drawn with the whole pane? (If even that is a list, folding the panel would not help.) */
 export function sceneFitsAlone(paneW, art) {
   if (!art || !(paneW > 0)) return true
-  return fitScale({ availW: paneW - STAGE_EDGE, availH: art.availH, W: art.W, H: art.H, dpr: art.dpr, people: art.people }).mode === 'scene'
+  return fitScale({ availW: paneW - STAGE_EDGE, availH: art.availH, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === 'scene'
 }
 
 /**

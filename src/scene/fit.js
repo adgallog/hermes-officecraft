@@ -3,6 +3,16 @@ import { SLAB, TH2, WH } from './constants.js'
 
 /** Scene scale under which pixel art stops being readable: the page shows the same facts as a list. */
 export const LIST_BELOW = 0.75
+/**
+ * The same threshold for the large office (src/scene/zones.js): it is about 1.5 times as big as the compact one, so at the same viewport its art
+ * is shown smaller; down to half a device pixel per art pixel the nearest-neighbour shrink still reads (a desk is 6 px, a bot 12) and the
+ * pane has the wheel and the drag (src/scene/view.js) to look closer. Under 0.5 the page shows the list.
+ */
+export const LIST_BELOW_LARGE = 0.5
+export const listBelowOf = large => (large ? LIST_BELOW_LARGE : LIST_BELOW)
+
+/** Dense labels (many people on a small scene) and the compact flag of a scene shown at scale `scale`. */
+export const densityOf = (scale, people = 0) => ({ dense: people > 14 || (people > 10 && scale < 1.4) || (people > 3 && scale < 1), compact: scale < 1.6 })
 
 /**
  * availW / availH: free CSS pixels (padding already removed). W / H: art size. dpr: devicePixelRatio.
@@ -10,15 +20,14 @@ export const LIST_BELOW = 0.75
  *  - whole device pixels per art pixel when that wastes at most 10 % of the pane, else fill it (nearest neighbour stays crisp enough);
  *  - between LIST_BELOW and 1 the scene shrinks (no sideways scroll) and labels go dense.
  */
-export function fitScale({ availW, availH, W, H, dpr = 1, people = 0 }) {
+export function fitScale({ availW, availH, W, H, dpr = 1, people = 0, listBelow = LIST_BELOW }) {
   const exact = Math.min(availW / W, availH / H)
-  if (!(exact >= LIST_BELOW)) return { mode: 'list', scale: exact > 0 ? exact : 0, dense: false, compact: false }
+  if (!(exact >= listBelow)) return { mode: 'list', scale: exact > 0 ? exact : 0, dense: false, compact: false }
   const d = dpr > 0 ? dpr : 1
   const whole = Math.floor(exact * d) / d
   const fit = whole >= exact * 0.9 ? whole : Math.floor(exact * 10) / 10
-  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(LIST_BELOW, Math.floor(exact * 20) / 20)
-  const dense = people > 14 || (people > 10 && scale < 1.4) || (people > 3 && scale < 1)
-  return { mode: 'scene', scale, dense, compact: scale < 1.6 }
+  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(listBelow, Math.floor(exact * 20) / 20)
+  return { mode: 'scene', scale, ...densityOf(scale, people) }
 }
 
 /**
@@ -86,4 +95,32 @@ export function liftOf(layout, S) {
   const top = layout.origin.oy - WH
   const bottom = layout.H - (layout.origin.oy + (layout.X + layout.Y) * TH2 + SLAB)
   return Math.max(0, Math.round(((top - bottom) / 2) * S))
+}
+
+/**
+ * The zoomed view: a viewport of `w` x `h` store pixels on the art (W x H), at `k` store pixels per art pixel (a whole number, so the art is never
+ * resampled unevenly), its top-left corner at (ox, oy) in zoomed store pixels (negative when the art is smaller than the viewport: the
+ * rest stays transparent). Nearest neighbour, one pass, the same art pixel always on the same store pixels. `out`: w * h * 4 bytes. -> out
+ */
+const CROP = { cols: new Int32Array(0) }   // the column table, kept from one frame to the next
+export function cropScale(src, W, H, out, w, h, k, ox, oy) {
+  const s = new Uint32Array(src.buffer, src.byteOffset, W * H)
+  const o = new Uint32Array(out.buffer, out.byteOffset, w * h)
+  if (CROP.cols.length < w) CROP.cols = new Int32Array(Math.max(w, CROP.cols.length * 2))
+  const xs = CROP.cols
+  for (let x = 0; x < w; x++) {
+    const a = Math.floor((x + ox) / k)
+    xs[x] = a >= 0 && a < W ? a : -1
+  }
+  let prev = -2
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor((y + oy) / k)
+    const row = y * w
+    if (sy < 0 || sy >= H) { o.fill(0, row, row + w); prev = -2; continue }
+    if (sy === prev) { o.copyWithin(row, row - w, row); continue }   // a repeated art row: copy the store row above
+    const base = sy * W
+    for (let x = 0; x < w; x++) o[row + x] = xs[x] < 0 ? 0 : s[base + xs[x]]
+    prev = sy
+  }
+  return out
 }

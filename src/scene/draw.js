@@ -7,7 +7,7 @@ import { beacon, bell, extinguisher, mascot, movingBox, nightLight, pumpkin, tro
 import { floorProps } from './floorprops.js'
 import { BLOCKS } from './lounge.js'
 import { pulledChairBox, restPose } from './wander.js'
-import { boardGame, foosTable, laidTable, teaBar, tvCorner } from './breakroom.js'
+import { boardGame, conferenceTable, foosTable, fridge, laidTable, teaBar, tvCorner } from './breakroom.js'
 import { cupOff, drawPile, pileOf } from './pile.js'
 import { deskProps, drawChairBack, drawChairSeat, drawMonitor, halo, haloOf, meetingTable, plant, screenGlow, screenLight, steam } from './furniture.js'
 import { mailRoom, pendingDecisions, powerCut, powerPanel, shiftBoard, yourDesk } from './infra.js'
@@ -101,6 +101,12 @@ export function podArea(layout, p) {
 
 /** Selection square of an agent at rest (no halo): a light neutral, readable on the floor by day and by night. */
 const RING_REST = [226, 230, 238]
+
+/**
+ * What each kind of block of the common room is made of, in painter's order (back to front): a number is its k-th place (a seat, a stand), a name is a piece of
+ * furniture of `prop` (drawBlocks). Every kind of lounge.js BLOCKS has its entry (the sofa corner is drawn apart: none).
+ */
+export const BLOCK_PIECES = Object.freeze({ sofa: [], console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1], meet: [0, 1, 'mtable', 2, 3], lib: ['shelf', 0, 1, 2], fridge: ['fridge'] })
 
 /** The frame buffers of the callers that paint frame after frame (`opts.reuse`): one per scene size (W x H), the last few sizes kept. A layout is made
  *  again at every walk of the common room, a size almost never changes: a buffer per layout would be a new 0.8 MB every few seconds. */
@@ -368,7 +374,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       const pose = a ? poseOf(a, s && s.pose !== undefined ? s : sp) : null
       const upright = art && sp.seat === 'stand' && pose   // it stands: no stool under it
       if (a) halo(px, sp.x, sp.y, a.state, frame, art)
-      const rimmed = sp.kind === 'arm' || sp.kind === 'console'   // an armchair has a back behind the bot
+      const rimmed = sp.kind === 'arm' || sp.kind === 'console' || sp.kind === 'lib'   // an armchair has a back behind the bot
       if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush)
       else if (sp.kind === 'bean') box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)))
       else if (!upright && !(art && sp.kind === 'foosball')) { box(px, sp.x - 0.04, sp.y - 0.04, 0, 0.08, 0.08, sp.z - 2, shadeFor(PAL.chairBase)); box(px, sp.x - 0.2, sp.y - 0.2, sp.z - 2, 0.4, 0.4, 2, { t: PAL.cushion, l: mulc(PAL.cushion, 0.84), r: mulc(PAL.cushion, 0.7) }) }
@@ -409,16 +415,21 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
         case 'bar':
           teaBar(px, X0, Y0, frame, steam)
           break
+        case 'mtable':
+          conferenceTable(px, X0, Y0, frame)
+          break
+        case 'fridge':
+          fridge(px, X0, Y0)
+          break
         default: break
       }
     }
-    const ORDER = { console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1] }
     // each piece is drawn after the walkers behind it: its own footprint, not the corner of its block (a walker goes through the block's aisles)
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
-      for (const step of ORDER[b.kind] || []) {
+      for (const step of BLOCK_PIECES[b.kind]) {   // a kind with no entry is a mistake: the corner would be left bare (tests/js/large-office.test.mjs asks every kind of BLOCKS)
         if (typeof step === 'number') {
           const sp = spotBy.get(b.spots[step])
-          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === 'arm' || sp.kind === 'console' ? 0.45 : 0.3)])
+          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === 'arm' || sp.kind === 'console' || sp.kind === 'lib' ? 0.45 : 0.3)])
           place(sp.id)
         } else {
           const f = BLOCKS[b.kind].foot[0]

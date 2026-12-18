@@ -29,6 +29,7 @@ import { CHAIR_PULL, SEAT_Z, TD } from './constants.js'
 import { floorProps } from './floorprops.js'
 import { loungeFurniture } from './layout.js'
 import { hash } from './util.js'
+import { zoneLiking, zoneOfSpot } from './zones.js'
 
 /** One grid cell = half a tile. */
 export const CELL = 0.5
@@ -54,7 +55,7 @@ export const WALK_MIN_S = 1.6
 export const CLEAR = 0.45
 
 /** What a bot does on a kind of place. `sofa` rests (no pose of its own: the seat says it) or naps. */
-export const ACTIVITY = Object.freeze({ sofa: null, console: 'console', table: 'eat', bean: 'read', arm: 'board', foosball: 'foosball', coffee: 'coffee' })
+export const ACTIVITY = Object.freeze({ sofa: null, console: 'console', table: 'eat', bean: 'read', arm: 'board', foosball: 'foosball', coffee: 'coffee', meet: null, lib: 'read' })
 /** Every pose of the common room (agent.js draws them). */
 export const POSES = Object.freeze(['walk', 'console', 'eat', 'read', 'board', 'foosball', 'coffee', 'nap', 'doze'])
 /** The poses that sleep: the only ones that carry the white zz. */
@@ -78,7 +79,7 @@ export function activityOf(name, kind, night, epoch = 0) {
 const GRIDS = new WeakMap()
 
 /** Per kind of block: [x, y, w, d] in tiles from its corner, the strip between its screen or low table and its seats. */
-const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5] }
+const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75] }
 
 /**
  * The box of the chair of a desk when its bot is out of it (draw.js pulls it back from the desk by CHAIR_PULL): [x0, y0, x1, y1] in tiles, the seat and its back.
@@ -399,6 +400,7 @@ function contextOf(agents, layout, season) {
     spotBy: new Map(spots.map(s => [s.id, s])),
     homeOf: new Map(layout.lounge.seats.map(s => [s.agent.name, s.spot])),   // the place of each bot that is in the room by the rule of presence
     deskOf,
+    large: Boolean(layout.large),
     list: [...agents].sort(byName)
   }
 }
@@ -446,6 +448,13 @@ function quiet(ctx, before, nowMs, night, j, ep) {
     }
   }
   return true
+}
+
+/** The large office's visits: the places by a hash of the bot and the block, those of the zone it likes now (its slot's, the common room at night, the café at noon) first. */
+function byLiking(free, name, j, nowMs, night, ep) {
+  const hour = new Date(nowMs).getHours()
+  const key = s => hash(`${name}|to|${j}|${s.id}`) / 4294967296 - zoneLiking(name, zoneOfSpot(s), { night, hour, epoch: ep })
+  return free.map(s => ({ s, k: key(s) })).sort((p, q) => p.k - q.k).map(e => e.s)
 }
 
 /**
@@ -685,7 +694,8 @@ function advance(ctx, before, nowMs, night) {
             if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 }   // somebody is passing its seat: it waits
             else {
               // no free place or no way now: it tries again in 3 s
-              const order = spots.filter(s => s.id !== b.spot && !occ.has(s.id) && !held.has(s.id) && !walkerPasses(a.name, s.x, s.y)).sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`))
+              const free = spots.filter(s => s.id !== b.spot && !occ.has(s.id) && !held.has(s.id) && !walkerPasses(a.name, s.x, s.y))
+              const order = ctx.large ? byLiking(free, a.name, j, nowMs, night, ep) : free.sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`))
               let gone = null
               for (const mode of ['wide', 'narrow', 'walkers']) {   // a way that goes well round first, then ones that squeeze by, to fewer places
                 for (const t of order.slice(0, mode === 'wide' ? 4 : 2)) {

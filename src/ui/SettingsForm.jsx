@@ -2,12 +2,13 @@ import { useValue } from '@hermes/plugin-sdk'
 import { useEffect, useId, useState } from 'react'
 
 import { LIGHT_PREFS, MOTION_PREFS } from '../core/daylight.js'
+import { OFFICE_SIZES } from '../core/officesize.js'
 import { SUPPORTED_LOCALES, resolveLocale } from '../core/locale.js'
 import { SETTINGS_TABS, llmTabBadge, tabAfterKey, tabOf } from '../core/settings.js'
 import { notifyTabBadge } from '../core/notify.js'
 import { useLlm } from '../data/llm.js'
 import { useNotify } from '../data/notify.js'
-import { $gameMode, $languagePref, $lightPref, $motionPref, $nightPref, setGameMode, setLanguagePref, setLightPref, setMotionPref, setNightPref } from '../data/prefs.js'
+import { $gameMode, $languagePref, $lightPref, $motionPref, $nightPref, $officeSize, setGameMode, setLanguagePref, setLightPref, setMotionPref, setNightPref, setOfficeSize } from '../data/prefs.js'
 import { ENDONYMS } from '../i18n/index.js'
 import { SettingsFormLlm } from './SettingsFormLlm.jsx'
 import { SettingsFormNotify } from './SettingsFormNotify.jsx'
@@ -49,6 +50,7 @@ export function SettingsForm({ llm = null }) {
   const light = useValue($lightPref)
   const motion = useValue($motionPref)
   const night = useValue($nightPref)
+  const officeSize = useValue($officeSize)
   const detected = resolveLocale('auto', useAppLocale(), systemLocales())
   const counts = { llm: llmTabBadge(useLlm()), notify: notifyTabBadge(useNotify()) }
   // on a narrow strip (it scrolls) the chosen tab is brought into view
@@ -104,6 +106,11 @@ export function SettingsForm({ llm = null }) {
                 control={({ describedBy }) => (
                   <Segmented label={t('settings.motion')} describedBy={describedBy} value={motion} onChange={setMotionPref}
                     options={MOTION_PREFS.map(code => [code, t(`settings.motion${code[0].toUpperCase()}${code.slice(1)}`)])} />
+                )} />
+              <SettingsRow id="officecraft-office-size" group label={t('settings.officeSize')} help={t('settings.officeSizeHint')} tip={t('settings.officeSizeTip')}
+                control={({ describedBy }) => (
+                  <Segmented label={t('settings.officeSize')} describedBy={describedBy} value={officeSize} onChange={setOfficeSize}
+                    options={OFFICE_SIZES.map(code => [code, t(`settings.officeSize${code[0].toUpperCase()}${code.slice(1)}`)])} />
                 )} />
               <h3 className="oc-sf-sec" data-sec="game">{t('settings.sec.game')}</h3>
               <SettingsRow id="officecraft-game" label={t('settings.gameOn')} help={t('settings.gameHint')} tip={t('settings.gameTip')}

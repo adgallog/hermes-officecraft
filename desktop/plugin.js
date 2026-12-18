@@ -3951,6 +3951,11 @@ function msUntilPageTick(date = /* @__PURE__ */ new Date()) {
 }
 var pageTickDelay = (hidden, date = /* @__PURE__ */ new Date()) => hidden ? null : msUntilPageTick(date);
 
+// src/core/officesize.js
+var OFFICE_SIZES = Object.freeze(["compact", "large"]);
+var DEFAULT_OFFICE_SIZE = "large";
+var isOfficeSize = (value) => OFFICE_SIZES.includes(value);
+
 // src/core/time.js
 function toMs(value) {
   const n = typeof value === "string" ? Number(value) : value;
@@ -5006,6 +5011,7 @@ var $motionPref = atom("auto");
 var $nightPref = atom({ from: 19, to: 7 });
 var $panelOpen = atom(true);
 var $seatChoice = atom("relays");
+var $officeSize = atom(DEFAULT_OFFICE_SIZE);
 var storage = null;
 function initPrefs(ctx) {
   storage = ctx?.storage ?? null;
@@ -5020,6 +5026,8 @@ function initPrefs(ctx) {
   $panelOpen.set(panelOpenOf(storage?.get?.("panel", true)));
   const seating = storage?.get?.("seating", "relays");
   $seatChoice.set(isSeatChoice(seating) ? seating : "relays");
+  const size = storage?.get?.("officeSize", DEFAULT_OFFICE_SIZE);
+  $officeSize.set(isOfficeSize(size) ? size : DEFAULT_OFFICE_SIZE);
 }
 var seenMemory = null;
 function readSeen() {
@@ -5064,6 +5072,11 @@ function setMotionPref(value) {
   $motionPref.set(next);
   storage?.set?.("motion", next);
 }
+function setOfficeSize(value) {
+  const next = isOfficeSize(value) ? value : DEFAULT_OFFICE_SIZE;
+  $officeSize.set(next);
+  storage?.set?.("officeSize", next);
+}
 
 // src/i18n/plural.js
 var isOne = (n) => n === 1 || n === "1";
@@ -5086,6 +5099,8 @@ var en = {
   chipTip: "Agents working / total — open Officecraft",
   rosterOnly: "Projects, scheduled jobs and history need Officecraft’s agent half. Turn it on in Capabilities → Plugins → hermes-officecraft → Agent, then restart the gateway (hermes gateway restart). Showing agents only for now.",
   hall: "Common room",
+  zone: { rest: "Lounge", cafe: "Cafeteria", meet: "Meeting room", lib: "Library", games: "Game room" },
+  zoom: { fit: "Fit", fitTip: "Fit the office to the window (0)", in: "Zoom in (+)", out: "Zoom out (-)", hint: "Wheel to zoom, drag to move, double-click the floor to fit." },
   boardCards: (done2, total) => `${done2}/${total} done`,
   blockedCards: (n) => n === 1 ? "1 blocked" : `${n} blocked`,
   // one discreet banner: the read of /live keeps failing (the data shown are from HH:MM) and/or sources the agent half could not read
@@ -5944,6 +5959,11 @@ var en = {
     motionReduced: "Reduced",
     motionHint: "Auto follows your system.",
     motionTip: "Automatic respects your system’s reduced-motion setting. Reduced keeps the office still.",
+    officeSize: "Office size",
+    officeSizeCompact: "Compact",
+    officeSizeLarge: "Large",
+    officeSizeHint: "Large adds a café, a meeting room, a library and a game room.",
+    officeSizeTip: "Compact is the single room with its islands and its common room. Large keeps them and adds open zones in front: café, meeting room, library and game room.",
     night: "Range of “Overnight”",
     nightFrom: "From",
     nightTo: "To",
@@ -6879,6 +6899,8 @@ var es = {
   chipTip: "Agentes trabajando / total — abrir Officecraft",
   rosterOnly: "Los proyectos, las tareas programadas y el historial necesitan la parte Agente de Officecraft: actívala en Capacidades → Plugins → hermes-officecraft → Agente y reinicia el gateway (hermes gateway restart). Por ahora solo se muestran los agentes.",
   hall: "Sala común",
+  zone: { rest: "Descanso", cafe: "Cafetería", meet: "Sala de reuniones", lib: "Biblioteca", games: "Sala de juegos" },
+  zoom: { fit: "Ajustar", fitTip: "Ajustar la oficina a la ventana (0)", in: "Acercar (+)", out: "Alejar (-)", hint: "Rueda para hacer zoom, arrastra para mover, doble clic en el suelo para ajustar." },
   boardCards: (done2, total) => `${done2}/${total} hechas`,
   blockedCards: (n) => n === 1 ? "1 bloqueada" : `${n} bloqueadas`,
   // un solo aviso discreto: la lectura de /live falla (los datos mostrados son de las HH:MM) y/o fuentes que la mitad agente no pudo leer
@@ -7737,6 +7759,11 @@ var es = {
     motionReduced: "Reducido",
     motionHint: "Auto sigue el ajuste del sistema.",
     motionTip: "Automático respeta el ajuste de movimiento reducido de tu sistema. Reducido mantiene la oficina quieta.",
+    officeSize: "Tamaño de la oficina",
+    officeSizeCompact: "Compacta",
+    officeSizeLarge: "Grande",
+    officeSizeHint: "Grande añade una cafetería, una sala de reuniones, una biblioteca y una sala de juegos.",
+    officeSizeTip: "Compacta es la sala única con sus islas y su sala común. Grande las mantiene y añade zonas abiertas delante: cafetería, sala de reuniones, biblioteca y sala de juegos.",
     night: "Franja de «Esta noche»",
     nightFrom: "Desde",
     nightTo: "Hasta",
@@ -8673,6 +8700,8 @@ var fr = {
   chipTip: "Agents au travail / total — ouvrir Officecraft",
   rosterOnly: "Pour afficher les projets, les tâches planifiées et l’historique, activez la partie agent d’Officecraft (Capacités → Plugins → hermes-officecraft → Agent), puis redémarrez le gateway (hermes gateway restart). En attendant, seuls les agents sont affichés.",
   hall: "Salle commune",
+  zone: { rest: "Détente", cafe: "Cafétéria", meet: "Salle de réunion", lib: "Bibliothèque", games: "Salle de jeux" },
+  zoom: { fit: "Ajuster", fitTip: "Ajuster le bureau à la fenêtre (0)", in: "Zoom avant (+)", out: "Zoom arrière (-)", hint: "Molette pour zoomer, glisser pour déplacer, double-clic sur le sol pour ajuster." },
   boardCards: (done2, total) => `${done2}/${total} terminées`,
   blockedCards: (n) => n === 1 ? "1 bloquée" : `${n} bloquées`,
   // un seul bandeau discret : la lecture de /live échoue (les données affichées sont de HH:MM) et/ou des sources que la moitié agent n’a pas pu lire
@@ -9531,6 +9560,11 @@ var fr = {
     motionReduced: "Réduit",
     motionHint: "Auto suit votre système.",
     motionTip: "Automatique respecte le réglage de mouvement réduit de votre système. Réduit garde le bureau immobile.",
+    officeSize: "Taille du bureau",
+    officeSizeCompact: "Compact",
+    officeSizeLarge: "Grand",
+    officeSizeHint: "Grand ajoute une cafétéria, une salle de réunion, une bibliothèque et une salle de jeux.",
+    officeSizeTip: "Compact est la salle unique avec ses îlots et sa salle commune. Grand les garde et ajoute des zones ouvertes devant : cafétéria, salle de réunion, bibliothèque et salle de jeux.",
     night: "Plage de « Cette nuit »",
     nightFrom: "De",
     nightTo: "À",
@@ -11714,15 +11748,17 @@ var leftOutcome = (info) => {
 
 // src/scene/fit.js
 var LIST_BELOW = 0.75;
-function fitScale({ availW, availH, W, H, dpr = 1, people = 0 }) {
+var LIST_BELOW_LARGE = 0.5;
+var listBelowOf = (large) => large ? LIST_BELOW_LARGE : LIST_BELOW;
+var densityOf = (scale, people = 0) => ({ dense: people > 14 || people > 10 && scale < 1.4 || people > 3 && scale < 1, compact: scale < 1.6 });
+function fitScale({ availW, availH, W, H, dpr = 1, people = 0, listBelow = LIST_BELOW }) {
   const exact = Math.min(availW / W, availH / H);
-  if (!(exact >= LIST_BELOW)) return { mode: "list", scale: exact > 0 ? exact : 0, dense: false, compact: false };
+  if (!(exact >= listBelow)) return { mode: "list", scale: exact > 0 ? exact : 0, dense: false, compact: false };
   const d = dpr > 0 ? dpr : 1;
   const whole = Math.floor(exact * d) / d;
   const fit = whole >= exact * 0.9 ? whole : Math.floor(exact * 10) / 10;
-  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(LIST_BELOW, Math.floor(exact * 20) / 20);
-  const dense = people > 14 || people > 10 && scale < 1.4 || people > 3 && scale < 1;
-  return { mode: "scene", scale, dense, compact: scale < 1.6 };
+  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(listBelow, Math.floor(exact * 20) / 20);
+  return { mode: "scene", scale, ...densityOf(scale, people) };
 }
 function backingOf({ W, H, S, dpr = 1 }) {
   const d = dpr > 0 ? dpr : 1;
@@ -11769,6 +11805,35 @@ function liftOf(layout2, S) {
   const bottom = layout2.H - (layout2.origin.oy + (layout2.X + layout2.Y) * TH2 + SLAB);
   return Math.max(0, Math.round((top - bottom) / 2 * S));
 }
+var CROP = { cols: new Int32Array(0) };
+function cropScale(src, W, H, out, w, h, k, ox, oy) {
+  const s = new Uint32Array(src.buffer, src.byteOffset, W * H);
+  const o = new Uint32Array(out.buffer, out.byteOffset, w * h);
+  if (CROP.cols.length < w) CROP.cols = new Int32Array(Math.max(w, CROP.cols.length * 2));
+  const xs = CROP.cols;
+  for (let x = 0; x < w; x++) {
+    const a = Math.floor((x + ox) / k);
+    xs[x] = a >= 0 && a < W ? a : -1;
+  }
+  let prev = -2;
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor((y + oy) / k);
+    const row = y * w;
+    if (sy < 0 || sy >= H) {
+      o.fill(0, row, row + w);
+      prev = -2;
+      continue;
+    }
+    if (sy === prev) {
+      o.copyWithin(row, row - w, row);
+      continue;
+    }
+    const base = sy * W;
+    for (let x = 0; x < w; x++) o[row + x] = xs[x] < 0 ? 0 : s[base + xs[x]];
+    prev = sy;
+  }
+  return out;
+}
 
 // src/core/tabs.js
 var TABS = Object.freeze(["decisions", "agent", "projects", "journal"]);
@@ -11808,11 +11873,11 @@ var FIT_MARGIN = 1.1;
 function sceneFitsBeside(paneW, art, margin = 1) {
   if (!art || !(paneW > 0)) return true;
   const availW = (paneW - panelWidthOf(paneW) - MAIN_GAP - STAGE_EDGE) / margin;
-  return fitScale({ availW, availH: art.availH / margin, W: art.W, H: art.H, dpr: art.dpr, people: art.people }).mode === "scene";
+  return fitScale({ availW, availH: art.availH / margin, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === "scene";
 }
 function sceneFitsAlone(paneW, art) {
   if (!art || !(paneW > 0)) return true;
-  return fitScale({ availW: paneW - STAGE_EDGE, availH: art.availH, W: art.W, H: art.H, dpr: art.dpr, people: art.people }).mode === "scene";
+  return fitScale({ availW: paneW - STAGE_EDGE, availH: art.availH, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === "scene";
 }
 function foldStep({ folded, wideOpen, paneW, art }) {
   if (!wideOpen || !art) return false;
@@ -11957,9 +12022,9 @@ function cardProgress(agent, nowMs) {
   const ms2 = nowMs - since;
   return { f: Math.min(1, ms2 / PROGRESS_FULL_MS), late: ms2 > PROGRESS_FULL_MS };
 }
-function chooseView({ availW, availH, W, H, dpr = 1, people = 0 }) {
+function chooseView({ availW, availH, W, H, dpr = 1, people = 0, listBelow }) {
   if (!(availW > 0) || !(availH > 0)) return { mode: "pending", scale: 0, dense: false, compact: false };
-  return fitScale({ availW, availH, W, H, dpr, people });
+  return fitScale({ availW, availH, W, H, dpr, people, listBelow });
 }
 var countPeople = (layout2) => layout2.pods.reduce((n, p) => n + p.seats.filter((s) => s.agent).length, 0) + layout2.lounge.seats.length;
 function listZones(layout2) {
@@ -13540,6 +13605,7 @@ import { useEffect as useEffect5, useId as useId4, useRef as useRef6, useState a
 var ROOM = 3.4;
 function floorProps(layout2) {
   const { lounge, X, Y } = layout2;
+  if (layout2.large) return [];
   const top = lounge.front;
   const out = [];
   const free = Y - top;
@@ -13569,7 +13635,12 @@ var BLOCKS = Object.freeze({
   bean: { spots: [0.8, 1.7, 2.6].map((dx) => sit("bean", dx, 1.55, "front", 5)), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }] },
   arm: { spots: [0.7, 1.7, 2.7].map((dx) => sit("arm", dx, 1.8, "back")), foot: [{ x: 1.1, y: 0.45, w: 1.2, d: 0.55, h: 7 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
   foosball: { spots: [stand("foosball", 1.7, 0.5, "front"), stand("foosball", 1.7, 2.5, "back")], foot: [{ x: 0.85, y: 1.1, w: 1.7, d: 0.8, h: 13 }] },
-  coffee: { spots: [1.3, 2.3].map((dx) => stand("coffee", dx, 1.7, "back")), foot: [{ x: 0.6, y: 0.3, w: 2.4, d: 0.55, h: 22 }] }
+  coffee: { spots: [1.3, 2.3].map((dx) => stand("coffee", dx, 1.7, "back")), foot: [{ x: 0.6, y: 0.3, w: 2.4, d: 0.55, h: 22 }] },
+  // the kinds below belong to the zones of the large office (src/scene/zones.js); the compact room never uses them
+  meet: { spots: [sit("meet", 1.25, 0.55, "front"), sit("meet", 2.15, 0.55, "front"), sit("meet", 1.25, 2.45, "back"), sit("meet", 2.15, 2.45, "back")], foot: [{ x: 0.75, y: 1, w: 1.8, d: 1, h: 14 }, { x: 3, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
+  lib: { spots: [0.7, 1.7, 2.7].map((dx) => sit("lib", dx, 1.8, "back")), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
+  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] }
+  // a piece of the room without places
 });
 var CYCLE = Object.freeze(["console", "table", "bean", "arm", "foosball", "coffee"]);
 function loungeKinds(n) {
@@ -13623,6 +13694,140 @@ function slotsOf(names) {
   return new Map(list.map((e, i) => [e.n, i]));
 }
 
+// src/scene/zones.js
+var ZONE_IDS = Object.freeze(["rest", "cafe", "meet", "lib", "games"]);
+var ANNEX_IDS = Object.freeze(["cafe", "meet", "lib", "games"]);
+var ZONE_PLAN = Object.freeze({
+  cafe: Object.freeze(["coffee", "table", "table", "coffee", "table"]),
+  meet: Object.freeze(["meet"]),
+  lib: Object.freeze(["lib", "bean"]),
+  games: Object.freeze(["foosball", "console"])
+});
+var BASE_BLOCKS = 4;
+var REST_SHARE = 0.4;
+var placesFor = (n) => 2 * n + 4;
+var ROW_D = BLOCK_D + 0.6;
+var HEADER = 1.5;
+var MARGIN_X = 1.5;
+var MARGIN_R = 0.7;
+var MARGIN_B = 0.9;
+var WIDE = MARGIN_X + 4 * 2 * BLOCK_W + MARGIN_R;
+var ZONE_GAP = 0;
+var restOf = (n) => Math.ceil(n * REST_SHARE);
+var blockKind = (zone, k) => ZONE_PLAN[zone][k % ZONE_PLAN[zone].length];
+var placesOf = (kinds) => kinds.reduce((s, k) => s + BLOCKS[k].spots.length, 0);
+function annexOf(n, X0, yStart) {
+  const X = Math.max(X0, MARGIN_X + 2 * 2 * BLOCK_W + MARGIN_R);
+  const per = X >= WIDE ? 4 : 2;
+  const zw = (X - MARGIN_X - MARGIN_R) / per;
+  const bc = Math.max(2, Math.floor(zw / BLOCK_W));
+  const count2 = Object.fromEntries(ANNEX_IDS.map((z) => [z, BASE_BLOCKS]));
+  const kindsOf = (z) => Array.from({ length: count2[z] }, (_, k) => blockKind(z, k));
+  const total = () => ANNEX_IDS.reduce((s, z) => s + placesOf(kindsOf(z)), 0);
+  let need = 0;
+  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - placesOf(loungeKinds(restOf(m))));
+  for (let i = 0; total() < need && i < 1e4; i++) count2[ANNEX_IDS[i % ANNEX_IDS.length]]++;
+  const rows = [];
+  ANNEX_IDS.forEach((z, i) => {
+    const r = Math.floor(i / per);
+    if (!rows[r]) rows[r] = [];
+    rows[r].push(z);
+  });
+  const zones = [];
+  const blocks = [];
+  const spots = [];
+  let y = yStart + 0.1;
+  rows.forEach((row, r) => {
+    const depthOf2 = (z) => HEADER + Math.ceil(count2[z] / bc) * ROW_D + 0.2;
+    const depth = Math.max(...row.map(depthOf2));
+    row.forEach((z, c) => {
+      const x0 = MARGIN_X + c * (zw + ZONE_GAP);
+      const zone = { id: z, x0, y0: y, w: zw, d: depth, row: r, cols: bc, blocks: [] };
+      const seen = {};
+      const left2 = x0 + (zw - bc * BLOCK_W) / 2;
+      for (let k = 0; k < count2[z]; k++) {
+        const kind = blockKind(z, k);
+        seen[kind] = (seen[kind] || 0) + 1;
+        const id = `${z}-${kind}-${seen[kind]}`;
+        const o = { x: left2 + k % bc * BLOCK_W, y: y + HEADER + Math.floor(k / bc) * ROW_D };
+        const ids = BLOCKS[kind].spots.map((s, j) => {
+          const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: s.facing, seat: s.seat, block: id, zone: z };
+          spots.push(sp);
+          return sp.id;
+        });
+        blocks.push({ id, kind, x: o.x, y: o.y, spots: ids, zone: z });
+        zone.blocks.push(id);
+      }
+      if (z === "cafe") {
+        const id = "cafe-fridge-1";
+        blocks.push({ id, kind: "fridge", x: x0 + zw - 1.3, y: y + 0.35, spots: [], zone: z });
+        zone.blocks.push(id);
+      }
+      zones.push(zone);
+    });
+    y += depth;
+  });
+  return { zones, blocks, spots, X, Y: y + MARGIN_B };
+}
+function slotsByZone(names, spots) {
+  const rank = slotsOf(names);
+  const free = new Map(ZONE_IDS.map((z) => [z, []]));
+  spots.forEach((s, i) => free.get(s.zone || "rest").push(i));
+  const out = /* @__PURE__ */ new Map();
+  const order2 = [...rank.entries()].sort((p, q) => p[1] - q[1]);
+  order2.forEach(([name], i) => {
+    for (let k = 0; k < ZONE_IDS.length; k++) {
+      const list = free.get(ZONE_IDS[(i + k) % ZONE_IDS.length]);
+      if (list.length) {
+        out.set(name, list.shift());
+        break;
+      }
+    }
+  });
+  return out;
+}
+var zoneOfSpot = (sp) => sp && sp.zone || "rest";
+function zoneLiking(name, zone, { night = false, hour = 12, epoch = 0 } = {}) {
+  let k = 0;
+  if (hash(`${name}|zone|${epoch}`) % ZONE_IDS.length === ZONE_IDS.indexOf(zone)) k += 0.45;
+  if (night && zone === "rest") k += 0.5;
+  if (!night && hour >= 12 && hour < 14 && zone === "cafe") k += 0.4;
+  return k;
+}
+var FLOOR_HUE = Object.freeze({ cafe: [28, 36, 66, 61], meet: [215, 22, 44, 40], lib: [150, 24, 40, 36], games: [275, 24, 38, 34] });
+function drawZoneFloor(px, zone) {
+  const [h, s, l1, l2] = FLOOR_HUE[zone.id];
+  const { x0, y0, w, d } = zone;
+  const ox = px.ox;
+  const oy = px.oy;
+  const pts = [px.P(x0, y0), px.P(x0 + w, y0), px.P(x0 + w, y0 + d), px.P(x0, y0 + d)];
+  px.poly(pts, (sx, sy) => {
+    const a = (sx - ox) / 16;
+    const b = (sy - oy) / 8;
+    const u = (a + b) / 2 - x0;
+    const v = (b - a) / 2 - y0;
+    const e = Math.min(u, v, w - u, d - v);
+    if (e < 0.1) return hslc(h, s, l1 - 16);
+    if (e < 0.26) return hslc(h, s - 4, l1 + 12);
+    const cu = Math.floor(u * 2);
+    const cv = Math.floor(v * 2);
+    switch (zone.id) {
+      case "cafe":
+        return (cu + cv) % 2 ? hslc(h, s, l1) : hslc(h, s - 8, l2 + 8);
+      // tiles, a checker
+      case "meet":
+        return cv % 3 === 0 ? hslc(h, s, l2) : hslc(h, s, l1);
+      // a carpet with fine stripes
+      case "lib":
+        return (cu + cv) % 4 === 0 ? hslc(h, s + 4, l2) : hslc(h, s, l1);
+      // a woven carpet
+      default:
+        return ((cu - cv) % 4 + 4) % 4 === 0 ? hslc(h, s + 6, l1 + 8) : hslc(h, s, l2);
+    }
+  });
+}
+var zoneLabel = (zone) => ({ x: zone.x0 + 1.7, y: zone.y0 + 0.62, span: 1.4 });
+
 // src/scene/projects.js
 var PROJECT_HUES = Object.freeze([178, 330, 45, 268, 95, 12, 230, 300]);
 function projectRanks(boards) {
@@ -13656,6 +13861,7 @@ var localeName = (p, q) => p.name.localeCompare(q.name, "en");
 var SIZE_WEIGHT = 1.5;
 function layoutScene(model) {
   const agents = model.agents || [];
+  const large = !model.classic && model.officeSize === "large";
   const classic = Boolean(model.classic);
   const boards = model.boards || [];
   const known2 = new Set(boards.map((b) => b.slug));
@@ -13685,6 +13891,7 @@ function layoutScene(model) {
     }
     return rows2;
   };
+  const restN = large ? restOf(agents.length) : agents.length;
   let rows = pack(1);
   let shape = null;
   let bestScore = Infinity;
@@ -13695,7 +13902,7 @@ function layoutScene(model) {
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W));
     let hall = null;
     for (let c = 2; c <= maxCols; c++) {
-      const sh = classic ? null : loungeShape(agents.length, c, hallFront(podsD));
+      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD));
       if (!hall || !classic && sh.d < hall.d) hall = sh;
       if (classic) break;
     }
@@ -13744,17 +13951,36 @@ function layoutScene(model) {
     if (roomy && i < ordered.length - 1) furniture.push(p.wx0 + p.ww + (slot - p.ww) / 2);
   });
   const L0 = podsEnd - 0.4;
-  const lounge = classic ? classicLounge(agents, known2, L0) : loungeOf(agents, known2, shape, L0);
+  const lounge = classic ? classicLounge(agents, known2, L0) : loungeOf(agents, known2, shape, L0, large);
   const podsY = TY + (rows.length - 1) * PITCH + TD + 1.9;
-  const X = L0 + 4.4 + 2.4;
-  const Y = classic ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9) : Math.max(podsY, lounge.d + 1.2);
+  let X = L0 + 4.4 + 2.4;
+  let Y = classic ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9) : Math.max(podsY, lounge.d + 1.2);
   delete lounge.armRows;
+  let zones = null;
+  const cabinetY = Math.max(4, Y - 2.2);
+  if (large) {
+    const annex = annexOf(agents.length, X, Y);
+    const slots = slotsByZone(agents.map((a) => a.name), [...lounge.spots, ...annex.spots]);
+    lounge.blocks.push(...annex.blocks);
+    lounge.spots.push(...annex.spots);
+    lounge.seats = [];
+    for (const a of agents) {
+      if (presenceOf(a, known2) !== "lounge") continue;
+      const sp = lounge.spots[slots.get(a.name)];
+      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat, hall: !a.home || !known2.has(a.home) });
+    }
+    lounge.seats.sort((p, q) => p.index - q.index);
+    for (const s of lounge.seats) delete s.index;
+    zones = [{ id: "rest", x0: lounge.left, y0: 0, w: L0 + lounge.w - lounge.left, d: Y, label: lounge.label }, ...annex.zones];
+    X = annex.X;
+    Y = annex.Y;
+  }
   lounge.you = { x: L0 + 4.4 + 1.35, y: 2.6 };
   const ox = Math.ceil((Y + CAP) * TW2) + 10;
   const oy = WH + 46;
   const W = Math.ceil(ox + (X + CAP) * TW2) + 10;
   const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6;
-  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: Math.max(4, Y - 2.2), X, Y, you: lounge.you, origin: { ox, oy } };
+  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...large ? { large, zones } : {}, you: lounge.you, origin: { ox, oy } };
 }
 function classicLounge(agents, known2, L0) {
   const hall = agents.filter((a) => !a.home || !known2.has(a.home));
@@ -13771,12 +13997,12 @@ function classicLounge(agents, known2, L0) {
   lounge.front = Math.max(5.9, ...lounge.seats.filter((s) => s.kind === "arm").map((s) => s.y + 1.5));
   return lounge;
 }
-function loungeOf(agents, known2, shape, L0) {
-  const spots = shape.spots.map((s) => ({ ...s, x: L0 + s.x }));
-  const blocks = shape.blocks.map((b) => ({ ...b, x: L0 + b.x }));
+function loungeOf(agents, known2, shape, L0, large = false) {
+  const spots = shape.spots.map((s) => ({ ...s, x: L0 + s.x, ...large ? { zone: "rest" } : {} }));
+  const blocks = shape.blocks.map((b) => ({ ...b, x: L0 + b.x, ...large ? { zone: "rest" } : {} }));
   const slots = slotsOf(agents.map((a) => a.name));
   const seats = [];
-  for (const a of agents) {
+  for (const a of large ? [] : agents) {
     if (presenceOf(a, known2) !== "lounge") continue;
     const index = slots.get(a.name);
     const sp = spots[index];
@@ -13970,6 +14196,8 @@ function toSceneModel(office, extras = {}) {
     // true = the first art direction, kept pixel for pixel: no light from the bays on the floor, flat walls, the 9-step
     // light. Nothing in the app sets it; tests/js/scene.test.mjs does, to keep comparing the engine's geometry with its reference.
     classic: Boolean(extras.classic),
+    // 'large': the common room is one zone of a larger office (src/scene/zones.js); absent = the compact office, pixel for pixel what it always was
+    ...extras.officeSize === "large" ? { officeSize: "large" } : {},
     selected: extras.selected ?? null,
     accent: Array.isArray(extras.accent) ? extras.accent : [61, 123, 253],
     decor: { ...DECOR_OFF, ...extras.decor || {}, style: normalizeStyle(extras.decor?.style), posters: normalizePosters(extras.decor?.posters) },
@@ -14104,6 +14332,7 @@ function buildBase(layout2, model) {
   pods.forEach((p) => lamp(p.x0 + p.w / 2, p.y0 + TD / 2));
   lamp(lounge.x0 + 2, 3);
   for (const b of (lounge.blocks || []).slice(1)) {
+    if (b.kind === "fridge") continue;
     const [x, y] = P(b.x + 1.7, b.y + 1.5, 10);
     lights.push({ x, y, rx: 62, ry: 34, p: night ? art ? 0.7 : 0.9 : 0.1, c: [1, 0.82, 0.55] });
   }
@@ -14268,9 +14497,10 @@ function buildBase(layout2, model) {
     if (e < 0.2) return hslc(h, 28, 72);
     return (Math.floor(u * 6) + Math.floor(v * 6)) % 2 ? hslc(h, 32, 58) : hslc(h, 32, 55);
   });
+  for (const z of layout2.zones || []) if (z.id !== "rest") drawZoneFloor(px, z);
   pods.forEach((p) => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, TD + 2.4, p.hue));
   rug(lounge.x0 + 0.3, 1.6, 3.4, 3.6, 30);
-  const RUGS = { console: 215, arm: 30, bean: 150 };
+  const RUGS = { console: 215, arm: 30, bean: 150, lib: 150 };
   for (const b of lounge.blocks || []) if (RUGS[b.kind]) rug(b.x + 0.2, b.y + 0.15, 3, 2.6, RUGS[b.kind]);
   pods.forEach((p) => {
     shadow(px, p.x0 + (art ? 0.22 : 0.1), p.y0 + 0.15, p.w, TD, art ? 0.66 : 0.78);
@@ -14579,7 +14809,7 @@ var SPEED = 2.4;
 var WALK_MAX_S = 6.5;
 var WALK_MIN_S = 1.6;
 var CLEAR = 0.45;
-var ACTIVITY = Object.freeze({ sofa: null, console: "console", table: "eat", bean: "read", arm: "board", foosball: "foosball", coffee: "coffee" });
+var ACTIVITY = Object.freeze({ sofa: null, console: "console", table: "eat", bean: "read", arm: "board", foosball: "foosball", coffee: "coffee", meet: null, lib: "read" });
 var POSES = Object.freeze(["walk", "console", "eat", "read", "board", "foosball", "coffee", "nap", "doze"]);
 var SLEEPING = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
 var LIVELY = /* @__PURE__ */ new Set(["idle", "queued"]);
@@ -14590,7 +14820,7 @@ function activityOf(name, kind, night, epoch = 0) {
   return ACTIVITY[kind] ?? null;
 }
 var GRIDS = /* @__PURE__ */ new WeakMap();
-var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5] };
+var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75] };
 function pulledChairBox(s, pad = 0) {
   const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
@@ -14889,6 +15119,7 @@ function contextOf(agents, layout2, season) {
     homeOf: new Map(layout2.lounge.seats.map((s) => [s.agent.name, s.spot])),
     // the place of each bot that is in the room by the rule of presence
     deskOf,
+    large: Boolean(layout2.large),
     list: [...agents].sort(byName2)
   };
 }
@@ -14935,6 +15166,11 @@ function quiet2(ctx, before, nowMs, night, j, ep) {
     }
   }
   return true;
+}
+function byLiking(free, name, j, nowMs, night, ep) {
+  const hour = new Date(nowMs).getHours();
+  const key = (s) => hash(`${name}|to|${j}|${s.id}`) / 4294967296 - zoneLiking(name, zoneOfSpot(s), { night, hour, epoch: ep });
+  return free.map((s) => ({ s, k: key(s) })).sort((p, q) => p.k - q.k).map((e) => e.s);
 }
 function advance(ctx, before, nowMs, night) {
   const { g, spots, spotBy, homeOf, deskOf, list } = ctx;
@@ -15181,7 +15417,8 @@ function advance(ctx, before, nowMs, night) {
           else if (nowMs >= at0 && nowMs >= (b.retry || 0)) {
             if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 };
             else {
-              const order2 = spots.filter((s) => s.id !== b.spot && !occ.has(s.id) && !held2.has(s.id) && !walkerPasses(a.name, s.x, s.y)).sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`));
+              const free = spots.filter((s) => s.id !== b.spot && !occ.has(s.id) && !held2.has(s.id) && !walkerPasses(a.name, s.x, s.y));
+              const order2 = ctx.large ? byLiking(free, a.name, j, nowMs, night, ep) : free.sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`));
               let gone = null;
               for (const mode of ["wide", "narrow", "walkers"]) {
                 for (const t of order2.slice(0, mode === "wide" ? 4 : 2)) {
@@ -15942,6 +16179,37 @@ function teaBar(px, X0, Y0, frame, steam2) {
   box(px, X0 + 2.62, Y0 + 0.45, 15, 0.2, 0.2, 5, { t: hx("#e8c27a"), l: hx("#d9a84f"), r: hx("#b98a3c"), hi: hx("#fff3c9") });
   steam2(px, X0 + 1, Y0 + 0.53, 22, frame);
 }
+function conferenceTable(px, X0, Y0, frame) {
+  const top = 13;
+  const x0 = X0 + 0.75;
+  const y0 = Y0 + 1;
+  for (const [lx, ly] of [[0.08, 0.08], [1.64, 0.08], [0.08, 0.84], [1.64, 0.84]]) box(px, x0 + lx, y0 + ly, 0, 0.08, 0.08, top - 2, shadeFor(PAL.leg));
+  box(px, x0, y0, top - 2, 1.8, 1, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx("#ffffff") });
+  const laptop = (x, y, open) => {
+    box(px, x, y, top, 0.34, 0.24, 0.8, shadeFor(hx("#cfd6df")));
+    if (open) box(px, x + 0.02, y + (open > 0 ? 0 : 0.2), top + 0.8, 0.3, 0.05, 5, { t: PAL.bezel, l: hx("#bfe4ff"), r: PAL.bezel });
+  };
+  laptop(x0 + 0.25, y0 + 0.1, 1);
+  laptop(x0 + 1.1, y0 + 0.1, 1);
+  laptop(x0 + 0.25, y0 + 0.66, -1);
+  laptop(x0 + 1.1, y0 + 0.66, -1);
+  box(px, x0 + 0.72, y0 + 0.4, top, 0.28, 0.2, 0.4, shadeFor(hx("#f4f1ea")));
+  box(px, x0 + 0.84, y0 + 0.44, top, 0.1, 0.1, 4, shadeFor(hx("#9fd3f0")));
+  px.put(...px.P(x0 + 0.45, y0 + 0.45, top + 1).map(Math.round), E(frame % 8 < 4 ? hx("#5cd68a") : hx("#2f6f4a")), true);
+  const ex = X0 + 3;
+  const ey = Y0 + 0.9;
+  box(px, ex, ey + 0.05, 0, 0.06, 0.06, 26, shadeFor(PAL.leg));
+  box(px, ex, ey + 1, 0, 0.06, 0.06, 26, shadeFor(PAL.leg));
+  box(px, ex, ey, 14, 0.1, 1.1, 16, { t: hx("#e9edf1"), l: hx("#f7f9fb"), r: hx("#c3cbd3") });
+  for (let i = 0; i < 4; i++) box(px, ex + 0.1, ey + 0.12 + i * 0.22, 14 + 4 + i % 3 * 3, 0.02, 0.1, 0.8 + i % 2 * 2 + Math.floor(frame / 4) % 3, shadeFor(i % 2 ? hx("#4d8cff") : hx("#d9534f")));
+}
+function fridge(px, X0, Y0) {
+  box(px, X0, Y0, 0, 0.8, 0.7, 42, { t: hx("#f4f1ea"), l: hx("#e3e9ee"), r: hx("#b9c3cd"), hi: hx("#ffffff") });
+  box(px, X0 + 0.05, Y0 + 0.7, 28, 0.7, 0.04, 1, shadeFor(hx("#9aa5b0")));
+  box(px, X0 + 0.66, Y0 + 0.7, 30, 0.05, 0.05, 7, shadeFor(hx("#8a95a0")));
+  box(px, X0 + 0.66, Y0 + 0.7, 14, 0.05, 0.05, 10, shadeFor(hx("#8a95a0")));
+  box(px, X0 + 0.2, Y0 + 0.7, 36, 0.12, 0.04, 2, shadeFor(hx("#e76f51")));
+}
 
 // src/scene/kits.js
 var KITS = {
@@ -16348,6 +16616,7 @@ function podArea(layout2, p) {
   return { box: box2, inFloor };
 }
 var RING_REST = [226, 230, 238];
+var BLOCK_PIECES = Object.freeze({ sofa: [], console: ["tv", 0, 1, 2], table: [0, 1, "table", 2, 3], bean: ["shelf", 0, 1, 2], arm: ["low", 0, 1, 2], foosball: [0, "fb", 1], coffee: ["bar", 0, 1], meet: [0, 1, "mtable", 2, 3], lib: ["shelf", 0, 1, 2], fridge: ["fridge"] });
 var FRAME_BUFFERS = /* @__PURE__ */ new Map();
 var FRAME_BUFFERS_KEPT = 3;
 function frameBuffer(w, h) {
@@ -16606,7 +16875,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       const pose = a ? poseOf2(a, s && s.pose !== void 0 ? s : sp) : null;
       const upright = art && sp.seat === "stand" && pose;
       if (a) halo(px, sp.x, sp.y, a.state, frame, art);
-      const rimmed = sp.kind === "arm" || sp.kind === "console";
+      const rimmed = sp.kind === "arm" || sp.kind === "console" || sp.kind === "lib";
       if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush);
       else if (sp.kind === "bean") box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)));
       else if (!upright && !(art && sp.kind === "foosball")) {
@@ -16653,16 +16922,21 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
         case "bar":
           teaBar(px, X0, Y0, frame, steam);
           break;
+        case "mtable":
+          conferenceTable(px, X0, Y0, frame);
+          break;
+        case "fridge":
+          fridge(px, X0, Y0);
+          break;
         default:
           break;
       }
     };
-    const ORDER3 = { console: ["tv", 0, 1, 2], table: [0, 1, "table", 2, 3], bean: ["shelf", 0, 1, 2], arm: ["low", 0, 1, 2], foosball: [0, "fb", 1], coffee: ["bar", 0, 1] };
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
-      for (const step of ORDER3[b.kind] || []) {
+      for (const step of BLOCK_PIECES[b.kind]) {
         if (typeof step === "number") {
           const sp = spotBy.get(b.spots[step]);
-          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === "arm" || sp.kind === "console" ? 0.45 : 0.3)]);
+          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === "arm" || sp.kind === "console" || sp.kind === "lib" ? 0.45 : 0.3)]);
           place(sp.id);
         } else {
           const f = BLOCKS[b.kind].foot[0];
@@ -16856,6 +17130,43 @@ function stateIconCells(state2) {
     for (let x = 0; x < row.length; x++) if (row[x] === "#") out.push([x, y]);
   });
   return out;
+}
+
+// src/scene/view.js
+var ZOOM_MAX = 6;
+var STEPS = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32]);
+var PAN_SLACK = 0.25;
+function zoomStops(fitS, dpr = 1) {
+  const d = dpr > 0 ? dpr : 1;
+  return STEPS.map((m) => m / d).filter((S) => S > fitS * 1.04 && S <= ZOOM_MAX + 1e-9);
+}
+var screenToArt = (view, sx, sy) => [(sx - view.px) / view.S, (sy - view.py) / view.S];
+function clampView(view, { W, H, vw, vh, dpr = 1 }) {
+  const d = dpr > 0 ? dpr : 1;
+  const axis = (p, art, win) => {
+    if (art <= win) return (win - art) / 2;
+    const slack = win * PAN_SLACK;
+    return Math.min(slack, Math.max(win - art - slack, p));
+  };
+  const snap = (v) => Math.round(v * d) / d;
+  return { S: view.S, px: snap(axis(view.px, W * view.S, vw)), py: snap(axis(view.py, H * view.S, vh)) };
+}
+function fittedView(layout2, fitS, { vw, vh }) {
+  return { S: fitS, px: (vw - layout2.W * fitS) / 2, py: (vh - layout2.H * fitS) / 2 - liftOf(layout2, fitS) };
+}
+function zoomAt(view, S2, cx, cy, geo) {
+  const [ax, ay] = screenToArt(view, cx, cy);
+  return clampView({ S: S2, px: cx - ax * S2, py: cy - ay * S2 }, geo);
+}
+function stepStop(S, dir, stops, fitIsScene = true) {
+  if (!stops.length) return null;
+  if (dir > 0) return stops.find((s) => s > S * 1.001) ?? stops[stops.length - 1];
+  const lower = [...stops].reverse().find((s) => s < S * 0.999);
+  return lower ?? (fitIsScene ? null : stops[0]);
+}
+function cropOf(view, { vw, vh, dpr = 1 }) {
+  const d = dpr > 0 ? dpr : 1;
+  return { w: Math.max(1, Math.round(vw * d)), h: Math.max(1, Math.round(vh * d)), k: Math.round(view.S * d), ox: Math.round(-view.px * d), oy: Math.round(-view.py * d) };
 }
 
 // src/scene/backdrop.js
@@ -23050,6 +23361,13 @@ var SCENE_CSS = `
 .oc-ground{position:absolute;z-index:-1;display:block;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-hud{position:absolute;inset:0;pointer-events:none}
+.oc-stage[data-zoomed]{touch-action:none;cursor:grab}
+.oc-stage[data-dragging]{cursor:grabbing}
+.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD2};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px)}
+.oc-zbtn{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--foreground);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.oc-zbtn:hover:not(:disabled){background:color-mix(in oklab, var(--ui-accent) 14%, transparent)}
+.oc-zbtn:disabled{opacity:.45;cursor:default}
+.oc-zbtn:focus-visible{outline:2px solid var(--ui-accent);outline-offset:1px}
 .oc-station{position:absolute;pointer-events:auto;border:0;background:transparent;padding:0;cursor:pointer;border-radius:10px;font:inherit;color:var(--foreground)}
 .oc-station[data-walking]:not([aria-pressed="true"]){visibility:hidden}
 .oc-station:focus-visible,.oc-lrow:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
@@ -23244,6 +23562,8 @@ function focusBackTarget(candidates) {
 import { jsx as jsx28, jsxs as jsxs25 } from "react/jsx-runtime";
 var HUD_SPRITES = Object.freeze({ art: true, marker: false });
 var ACCENT = { at: -Infinity, rgb: null, el: null, g: null };
+var SESSION_ZOOM = { size: null, view: null };
+var DRAG_MIN = 4;
 var NAME_MIN = 40;
 var TIP_LEAVE_MS = 350;
 var forgetAccent = () => {
@@ -23274,15 +23594,16 @@ function storeOf(store, w, h) {
   if (!store.cap || store.cap.length < need || store.cap.length > need * 2) store.cap = new Uint8ClampedArray(Math.ceil(need * 1.25));
   return new ImageData(new Uint8ClampedArray(store.cap.buffer, 0, need), w, h);
 }
-function blit(cv, d, W, H, store) {
+function blit(cv, d, W, H, store, crop = null) {
   const g = cv.getContext("2d");
-  if (cv.width === W && cv.height === H) {
+  if (!crop && cv.width === W && cv.height === H) {
     g.putImageData(new ImageData(d, W, H), 0, 0);
     return;
   }
   let img = store.current;
   if (!img || img.width !== cv.width || img.height !== cv.height) img = store.current = storeOf(store, cv.width, cv.height);
-  upscale(d, W, H, img.data, cv.width, cv.height);
+  if (crop) cropScale(d, W, H, img.data, cv.width, cv.height, crop.k, crop.ox, crop.oy);
+  else upscale(d, W, H, img.data, cv.width, cv.height);
   g.putImageData(img, 0, 0);
 }
 var BASE_KEYS = /* @__PURE__ */ new WeakMap();
@@ -23374,13 +23695,19 @@ function Island({ board, hall, count: count2, dim, active, onPick, t }) {
     }
   );
 }
+function ZoneTag({ id, count: count2, dim, t }) {
+  return /* @__PURE__ */ jsxs25("div", { className: "oc-zone", "data-zone": true, "data-hall": true, "data-zid": id, "data-dim": dim ? "" : void 0, title: t(`zone.${id}`), children: [
+    /* @__PURE__ */ jsx28("b", { children: t(`zone.${id}`) }),
+    /* @__PURE__ */ jsx28("span", { className: "oc-mono", children: count2 })
+  ] });
+}
 var say = (t, parts2) => parts2 ? t(...parts2) : "";
 function ListDot({ slug }) {
   return /* @__PURE__ */ jsx28("span", { className: "oc-pdot", "aria-hidden": "true", style: useProjectStyle(slug) });
 }
 var ROOM_BUDGET_MS = 16;
 var roomClock = () => performance.now();
-function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = "auto", readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null }) {
+function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = "auto", readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null, officeSize = "compact" }) {
   const t = useT();
   const thoughtId = useId16();
   const boxRef = useRef20(null);
@@ -23431,16 +23758,37 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   useEffect16(() => watchDpr(window, setDpr), []);
   useEffect16(() => forgetAccent, []);
   const packs = useSyncExternalStore3(subscribePacks, packsVersion);
-  const fresh = useMemo11(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || void 0, seating }), [office, profiles, nowMs, night, decor, seating]);
+  const fresh = useMemo11(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || void 0, seating, officeSize }), [office, profiles, nowMs, night, decor, seating, officeSize]);
   const factsKey = useMemo11(() => sceneFacts(fresh), [fresh]);
   const kept2 = useRef20({ key: null, model: null });
   if (kept2.current.key !== factsKey) kept2.current = { key: factsKey, model: fresh };
   const model = kept2.current.model;
   const layout2 = useMemo11(() => layoutScene(model), [model]);
   const people = countPeople(layout2);
-  const view = chooseView({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, dpr, people });
+  const listBelow = listBelowOf(layout2.large === true);
+  const fitted = chooseView({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, dpr, people, listBelow });
+  const geo = { W: layout2.W, H: layout2.H, vw: size.w, vh: size.h, dpr };
+  const [zoomState, setZoomState] = useState19(() => SESSION_ZOOM.size === officeSize ? SESSION_ZOOM.view : null);
+  const setZoom = useCallback7((v) => {
+    SESSION_ZOOM.size = officeSize;
+    SESSION_ZOOM.view = v;
+    setZoomState(v);
+  }, [officeSize]);
+  useEffect16(() => {
+    if (SESSION_ZOOM.size !== officeSize) {
+      SESSION_ZOOM.size = officeSize;
+      SESSION_ZOOM.view = null;
+      setZoomState(null);
+    }
+  }, [officeSize]);
+  const zoomed = Boolean(zoomState) && size.w > 0 && size.h > 0;
+  const zv = zoomed ? clampView(zoomState, geo) : null;
+  const crop = zoomed ? cropOf(zv, geo) : null;
+  const view = zoomed ? { mode: "scene", scale: zv.S, ...densityOf(zv.S, people) } : fitted;
   const asScene = view.mode === "scene";
   const S = view.scale;
+  const zoomCtx = useRef20(null);
+  zoomCtx.current = { zv, fitS: fitted.scale, fitScene: fitted.mode === "scene", geo, layout: layout2, scene: asScene, setZoom };
   const byName3 = useMemo11(() => new Map(office.agents.map((a) => [a.name, a])), [office]);
   const labelBy = (name) => byName3.get(name)?.label || name;
   const upstream = useMemo11(() => {
@@ -23452,13 +23800,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const live = useRef20(null);
   const dim = useMemo11(() => dimOf(filter, layout2), [filter, layout2]);
   const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout2.lounge.spots?.length || 0) > 0;
-  live.current = { layout: layout2, model, selected, asScene, dim, roaming };
+  live.current = { layout: layout2, model, selected, asScene, dim, roaming, crop };
   const roomNow = roaming && roamRef.current.res ? withMotion(layout2, roamRef.current.res) : layout2;
   useEffect16(() => {
-    if (onFit && size.h > 0) onFit({ W: layout2.W, H: layout2.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode });
-  }, [onFit, layout2.W, layout2.H, size.w, size.h, dpr, people, view.mode]);
-  const lift = asScene ? liftOf(layout2, S) : 0;
-  const bleed = useMemo11(() => asScene ? bleedOf({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, S, shift: lift }) : null, [asScene, size.w, size.h, layout2.W, layout2.H, S, lift]);
+    if (onFit && size.h > 0) onFit({ W: layout2.W, H: layout2.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode, listBelow });
+  }, [onFit, layout2.W, layout2.H, size.w, size.h, dpr, people, view.mode, listBelow]);
+  const lift = asScene && !zoomed ? liftOf(layout2, S) : 0;
+  const bleed = useMemo11(() => asScene && !zoomed ? bleedOf({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, S, shift: lift }) : null, [asScene, zoomed, size.w, size.h, layout2.W, layout2.H, S, lift]);
   const groundKey = bleed ? JSON.stringify([layout2.X, layout2.Y, layout2.lounge.x0, layout2.W, layout2.H, layout2.origin, !!model.night, bleed]) : "";
   const groundRef = useRef20(null);
   const groundBuf = useRef20(null);
@@ -23490,6 +23838,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       exportRef.current = null;
     };
   }, [exportRef]);
+  const cropKey = crop ? `${crop.w}x${crop.h}@${crop.k}:${crop.ox},${crop.oy}` : "";
   const paint = useCallback7((frame, animated = false) => {
     const cur = live.current;
     const cv = canvasRef.current;
@@ -23511,7 +23860,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     }
     const drawn2 = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
     const px = drawScene(drawn2, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
-    blit(cv, px.d, cur.layout.W, cur.layout.H, artStore);
+    blit(cv, px.d, cur.layout.W, cur.layout.H, artStore, cur.crop);
     paintedRef.current += 1;
     cv.dataset.frames = String(paintedRef.current);
     if (animated) animatedRef.current += 1;
@@ -23519,7 +23868,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   }, []);
   useLayoutEffect8(() => {
     if (asScene) paint(frameRef.current);
-  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h, packs]);
+  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h, packs, cropKey]);
   useEffect16(() => {
     if (!roaming) {
       setWalkers("");
@@ -23591,12 +23940,16 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       return c ? { name: s.dataset.agent, w: c.offsetWidth, h: c.offsetHeight, state: s.dataset.state, selected: s.getAttribute("aria-pressed") === "true", dot: c.offsetWidth <= 20 } : null;
     }).filter(Boolean);
     const modes = (z) => z.hasAttribute("data-hall") ? ["full", "dot"] : ["full", "short", "dot"];
+    const zoneBy = new Map((layout2.zones || []).map((z) => [z.id, z]));
+    const keyOf2 = (z) => z.dataset.zid ? `zone:${z.dataset.zid}` : z.hasAttribute("data-hall") ? "hall" : z.dataset.board;
     const bas = new Map(boardAnchors(layout2).map((b) => [b.slug, b]));
     const hallLabel = layout2.lounge.label ?? { x: layout2.lounge.x0 + 2, y: 5.2, span: 1.6 };
     const [hx0, hy0] = project(layout2, hallLabel.x, hallLabel.y, 0);
     const islands = zones.map((z) => {
       const hall = z.hasAttribute("data-hall");
       const b = hall ? null : bas.get(z.dataset.board);
+      const zone = z.dataset.zid ? zoneBy.get(z.dataset.zid) : null;
+      const [zx0, zy0] = zone ? project(layout2, zone.id === "rest" ? hallLabel.x : zoneLabel(zone).x, zone.id === "rest" ? hallLabel.y : zoneLabel(zone).y, 0) : [hx0, hy0];
       z.style.width = "";
       const nm = z.querySelector("b");
       const sizes = modes(z).map((mode) => {
@@ -23605,12 +23958,11 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         const text3 = mode === "dot" || !nm ? 0 : nm.scrollWidth;
         return { w, h: z.offsetHeight, mode, min: text3 > NAME_MIN ? w - text3 + NAME_MIN : w };
       });
-      return hall ? { key: "hall", sizes, spots: [{ a: [hx0, hy0], span: hallLabel.span * TW2, kind: "floor" }] } : { key: z.dataset.board, sizes, spots: islandSpots(b) };
+      return hall ? { key: keyOf2(z), sizes, spots: [{ a: [zx0, zy0], span: (zone && zone.id !== "rest" ? zoneLabel(zone).span : hallLabel.span) * TW2, kind: "floor" }] } : { key: z.dataset.board, sizes, spots: islandSpots(b) };
     });
     const res = placeLabels({ agents, islands, sprites, frac, solids, S, size: { w: layout2.W * S, h: layout2.H * S } });
     zones.forEach((z) => {
-      const key = z.hasAttribute("data-hall") ? "hall" : z.dataset.board;
-      const r = res.islands.get(key);
+      const r = res.islands.get(keyOf2(z));
       if (!r) return;
       z.dataset.isl = r.mode;
       z.style.left = `${Math.round(r.rect.x0)}px`;
@@ -23679,6 +24031,95 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       placed.push(spot.m);
     }
   }, [asScene, layout2, roomKey, S, view.dense, view.compact, office, nowMs, t, selected, grades, thoughts, filter]);
+  const windowPoint = (cx, cy) => {
+    const el = boxRef.current;
+    if (!el) return [0, 0];
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return [cx - r.left - el.clientLeft - (parseFloat(cs.paddingLeft) || 0), cy - r.top - el.clientTop - (parseFloat(cs.paddingTop) || 0)];
+  };
+  const zoomBy = useCallback7((dir, px = null, py = null) => {
+    const c = zoomCtx.current;
+    if (!c || !c.scene || !(c.geo.vw > 0)) return;
+    const cur = c.zv || fittedView(c.layout, c.fitS, c.geo);
+    const to = stepStop(cur.S, dir, zoomStops(c.fitS, c.geo.dpr), c.fitScene);
+    if (to == null) {
+      c.setZoom(null);
+      return;
+    }
+    c.setZoom(zoomAt(cur, to, px ?? c.geo.vw / 2, py ?? c.geo.vh / 2, c.geo));
+  }, []);
+  useEffect16(() => {
+    const el = boxRef.current;
+    if (!el) return void 0;
+    let last = 0;
+    const onWheel = (e) => {
+      const c = zoomCtx.current;
+      if (!c || !c.scene || !e.deltaY) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - last < 70) return;
+      last = now;
+      const [x, y] = windowPoint(e.clientX, e.clientY);
+      zoomBy(e.deltaY < 0 ? 1 : -1, x, y);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomBy]);
+  const dragRef = useRef20(null);
+  const dragged = useRef20(false);
+  const [dragging, setDragging] = useState19(false);
+  const onDown = (e) => {
+    if (!zoomCtx.current?.zv || e.button !== 0 && e.button !== 1) return;
+    if (e.button === 1) e.preventDefault();
+    dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomCtx.current.zv, moved: false, middle: e.button === 1 };
+  };
+  const onMove = (e) => {
+    const d = dragRef.current;
+    const c = zoomCtx.current;
+    if (!d || d.id !== e.pointerId || !c?.zv) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (!d.middle && Math.hypot(dx, dy) < DRAG_MIN) return;
+      d.moved = true;
+      setDragging(true);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+      }
+    }
+    c.setZoom(clampView({ S: d.from.S, px: d.from.px + dx, py: d.from.py + dy }, c.geo));
+  };
+  const onUp = (e) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    if (d.moved) {
+      setDragging(false);
+      dragged.current = true;
+      setTimeout(() => {
+        dragged.current = false;
+      }, 0);
+    }
+  };
+  const swallowClick = (e) => {
+    if (dragged.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  const onKeys = (e) => {
+    if (!asScene || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "+" || e.key === "=") zoomBy(1);
+    else if (e.key === "-" || e.key === "_") zoomBy(-1);
+    else if (e.key === "0") setZoom(null);
+    else return;
+    e.preventDefault();
+  };
+  const fitOnFloor = (e) => {
+    if (zoomed && !e.target.closest?.("button, [data-zone], [data-tip]")) setZoom(null);
+  };
   const fire = (fn, name) => () => {
     if (typeof fn === "function") fn(name);
   };
@@ -23715,7 +24156,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     return () => document.removeEventListener("keydown", onKey, true);
   }, [tip]);
   const show = (id, el) => {
-    const stage = stageRef.current;
+    const stage = hudRef.current;
     if (!stage || !el) return;
     keepTip();
     const sr = stage.getBoundingClientRect();
@@ -23799,6 +24240,12 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     });
     const islands = layout2.pods.map((p) => /* @__PURE__ */ jsx28(Island, { board: p.b, dim: Boolean(filter) && filter !== p.b.slug, active: filter === p.b.slug, onPick: onProject, t }, `b:${p.b.slug}`));
     const shown = tipContent();
+    const spotZone = new Map(roomNow.lounge.spots.map((sp) => [sp.id, zoneOfSpot(sp)]));
+    const zoneCounts = /* @__PURE__ */ new Map();
+    for (const sc of roomNow.lounge.seats) {
+      const z = spotZone.get(sc.spot);
+      if (z) zoneCounts.set(z, (zoneCounts.get(z) || 0) + 1);
+    }
     body = /* @__PURE__ */ jsxs25(
       "div",
       {
@@ -23806,11 +24253,19 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         className: "oc-stage",
         role: "group",
         "aria-label": t("sceneLabel"),
-        "data-store": `${back.w}x${back.h}`,
+        "data-store": crop ? `${crop.w}x${crop.h}` : `${back.w}x${back.h}`,
         "data-lift": lift,
-        style: { width: back.cssW, height: back.cssH, top: -lift },
+        "data-zoomed": zoomed ? "" : void 0,
+        "data-dragging": dragging ? "" : void 0,
+        style: crop ? { width: crop.w / dpr, height: crop.h / dpr, top: 0, overflow: "hidden" } : { width: back.cssW, height: back.cssH, top: -lift },
+        onPointerDown: onDown,
+        onPointerMove: onMove,
+        onPointerUp: onUp,
+        onPointerCancel: onUp,
+        onClickCapture: swallowClick,
+        onDoubleClick: fitOnFloor,
         children: [
-          ground ? /* @__PURE__ */ jsx28(
+          ground && !zoomed ? /* @__PURE__ */ jsx28(
             "canvas",
             {
               ref: groundRef,
@@ -23832,16 +24287,16 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
             {
               ref: canvasRef,
               "aria-hidden": "true",
-              width: back.w,
-              height: back.h,
-              style: { width: back.cssW, height: back.cssH }
+              width: crop ? crop.w : back.w,
+              height: crop ? crop.h : back.h,
+              style: crop ? { width: crop.w / dpr, height: crop.h / dpr } : { width: back.cssW, height: back.cssH }
             }
           ),
-          /* @__PURE__ */ jsxs25("div", { ref: hudRef, className: "oc-hud", children: [
+          /* @__PURE__ */ jsxs25("div", { ref: hudRef, className: "oc-hud", style: zv ? { inset: "auto", left: zv.px, top: zv.py, width: layout2.W * S, height: layout2.H * S } : void 0, children: [
             /* @__PURE__ */ jsx28("svg", { ref: leadsRef, className: "oc-leads", width: layout2.W * S, height: layout2.H * S, "aria-hidden": "true", focusable: "false" }),
             stations,
             islands,
-            /* @__PURE__ */ jsx28(Island, { hall: true, count: layout2.lounge.seats.length, dim: Boolean(filter), t }),
+            layout2.large ? ZONE_IDS.map((id) => /* @__PURE__ */ jsx28(ZoneTag, { id, count: zoneCounts.get(id) || 0, dim: Boolean(filter), t }, id)) : /* @__PURE__ */ jsx28(Island, { hall: true, count: layout2.lounge.seats.length, dim: Boolean(filter), t }),
             spots.map((sp) => {
               const label = say(t, tipFor(sp).name);
               const box2 = hitBox({ left: sp.rect.x * S, top: sp.rect.y * S, width: sp.rect.w * S, height: sp.rect.h * S });
@@ -23954,10 +24409,17 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       className: `oc-box${view.mode === "list" ? " oc-listing" : ""}${asScene && view.dense ? " oc-dense" : ""}${asScene && view.compact ? " oc-compact" : ""}`,
       "data-view": view.mode,
       "data-scale": S,
+      "data-zoomed": zoomed ? "" : void 0,
+      onKeyDown: onKeys,
       children: [
         /* @__PURE__ */ jsx28("style", { children: SCENE_CSS }),
         /* @__PURE__ */ jsx28("span", { ref: accentRef, style: { display: "none", color: "var(--ui-accent)" }, "aria-hidden": "true" }),
-        body
+        body,
+        asScene ? /* @__PURE__ */ jsxs25("div", { className: "oc-zoom", role: "group", "aria-label": t("zoom.hint"), "data-zoom-bar": true, children: [
+          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "out", "aria-label": t("zoom.out"), disabled: !zoomed && fitted.mode === "scene", onClick: () => zoomBy(-1), children: "−" }),
+          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn oc-zfit", "data-zoom": "fit", title: t("zoom.fitTip"), disabled: !zoomed, onClick: () => setZoom(null), children: t("zoom.fit") }),
+          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "in", "aria-label": t("zoom.in"), onClick: () => zoomBy(1), children: "+" })
+        ] }) : null
       ]
     }
   );
@@ -27855,6 +28317,7 @@ function SettingsForm({ llm = null }) {
   const light = useValue3($lightPref);
   const motion = useValue3($motionPref);
   const night = useValue3($nightPref);
+  const officeSize = useValue3($officeSize);
   const detected = resolveLocale("auto", useAppLocale(), systemLocales());
   const counts = { llm: llmTabBadge(useLlm()), notify: notifyTabBadge(useNotify()) };
   useEffect26(() => {
@@ -27947,6 +28410,26 @@ function SettingsForm({ llm = null }) {
                   value: motion,
                   onChange: setMotionPref,
                   options: MOTION_PREFS.map((code) => [code, t(`settings.motion${code[0].toUpperCase()}${code.slice(1)}`)])
+                }
+              )
+            }
+          ),
+          /* @__PURE__ */ jsx43(
+            SettingsRow,
+            {
+              id: "officecraft-office-size",
+              group: true,
+              label: t("settings.officeSize"),
+              help: t("settings.officeSizeHint"),
+              tip: t("settings.officeSizeTip"),
+              control: ({ describedBy }) => /* @__PURE__ */ jsx43(
+                Segmented,
+                {
+                  label: t("settings.officeSize"),
+                  describedBy,
+                  value: officeSize,
+                  onChange: setOfficeSize,
+                  options: OFFICE_SIZES.map((code) => [code, t(`settings.officeSize${code[0].toUpperCase()}${code.slice(1)}`)])
                 }
               )
             }
@@ -28498,6 +28981,7 @@ function OfficePage({ ctx }) {
   const roleView = useMemo17(() => llmView(llmState, sober), [llmState, sober]);
   const profiles = useMemo17(() => withModelRoles(factProfiles, roleView.roles), [factProfiles, roleView]);
   const seatChoice = useValue5($seatChoice);
+  const officeSize = useValue5($officeSize);
   const pageVisible = usePageVisible();
   const sceneAgents = useMemo17(() => toSceneModel(liveOffice, { nowMs: liveNow, profiles }).agents, [liveOffice, liveNow, profiles]);
   const sceneByName = useMemo17(() => new Map(sceneAgents.map((a) => [a.name, a])), [sceneAgents]);
@@ -28754,6 +29238,7 @@ function OfficePage({ ctx }) {
             exportRef,
             project: project2,
             onFit: setArt,
+            officeSize,
             listNote: model.listBeside ? { onClose: () => toggleWide(true) } : null
           }
         ),
