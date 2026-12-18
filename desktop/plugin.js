@@ -13725,16 +13725,17 @@ var HEADER = 1.5;
 var MARGIN_X = 1.5;
 var MARGIN_R = 0.7;
 var MARGIN_B = 0.9;
-var WIDE = MARGIN_X + 4 * 2 * BLOCK_W + MARGIN_R;
+var ZONE_W_MIN = 2 * BLOCK_W + 2;
+var WIDE = MARGIN_X + 4 * ZONE_W_MIN + MARGIN_R;
 var ZONE_GAP = 0;
 var restOf = (n) => Math.ceil(n * REST_SHARE);
 var blockKind = (zone, k) => ZONE_PLAN[zone][k % ZONE_PLAN[zone].length];
 var placesOf = (kinds) => kinds.reduce((s, k) => s + BLOCKS[k].spots.length, 0);
 function annexOf(n, X0, yStart) {
-  const X = Math.max(X0, MARGIN_X + 2 * 2 * BLOCK_W + MARGIN_R);
+  const X = Math.max(X0, MARGIN_X + 2 * ZONE_W_MIN + MARGIN_R);
   const per = X >= WIDE ? 4 : 2;
   const zw = (X - MARGIN_X - MARGIN_R) / per;
-  const bc = Math.max(2, Math.floor(zw / BLOCK_W));
+  const bc = Math.max(2, Math.floor((zw - 2) / BLOCK_W));
   const count2 = Object.fromEntries(ANNEX_IDS.map((z) => [z, BASE_BLOCKS]));
   const kindsOf = (z) => Array.from({ length: count2[z] }, (_, k) => blockKind(z, k));
   const total = () => ANNEX_IDS.reduce((s, z) => s + placesOf(kindsOf(z)), 0);
@@ -14868,7 +14869,7 @@ function activityOf(name, kind, night, epoch = 0) {
   return ACTIVITY[kind] ?? null;
 }
 var GRIDS = /* @__PURE__ */ new WeakMap();
-var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55] };
+var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55], libF: [0.35, 0.6, 2.7, 0.45] };
 function pulledChairBox(s, pad = 0) {
   const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
@@ -16715,6 +16716,54 @@ var BLOCK_PIECES = Object.freeze({
   meetF: [0, 1, 2, "mtable"],
   libF: ["shelf", 0, 1, 2]
 });
+var WALL_PIXELS = /* @__PURE__ */ new WeakMap();
+function wallPixelsOf(px, w) {
+  const sig = [PAL.base, PAL.wainB, PAL.wainL, PAL.rail, PAL.wallB, PAL.wallL, PAL.cap].join("|");
+  let per = WALL_PIXELS.get(px.L);
+  if (!per || per.sig !== sig) {
+    per = { sig, map: /* @__PURE__ */ new Map(), scratch: null };
+    WALL_PIXELS.set(px.L, per);
+  }
+  const key = `${w.x},${w.y},${w.w},${w.d}`;
+  const hit = per.map.get(key);
+  if (hit) return hit;
+  if (!per.scratch || per.scratch.w !== px.w || per.scratch.h !== px.h) per.scratch = new Px(px.w, px.h, px.ox, px.oy);
+  const q = per.scratch;
+  q.L = px.L;
+  partitionWall(q, w);
+  const pts = [];
+  for (const x of [w.x - 0.02, w.x + w.w + 0.02]) for (const y of [w.y - 0.02, w.y + w.d + 0.02]) for (const z of [0, PART_H]) pts.push(q.P(x, y, z));
+  const x0 = Math.max(0, Math.floor(Math.min(...pts.map((a) => a[0]))) - 2);
+  const x1 = Math.min(q.w - 1, Math.ceil(Math.max(...pts.map((a) => a[0]))) + 2);
+  const y0 = Math.max(0, Math.floor(Math.min(...pts.map((a) => a[1]))) - 2);
+  const y1 = Math.min(q.h - 1, Math.ceil(Math.max(...pts.map((a) => a[1]))) + 2);
+  const idx = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (q.d[(y * q.w + x) * 4 + 3]) idx.push(y * q.w + x);
+  const rgb = new Uint8Array(idx.length * 3);
+  idx.forEach((i, k) => {
+    rgb[k * 3] = q.d[i * 4];
+    rgb[k * 3 + 1] = q.d[i * 4 + 1];
+    rgb[k * 3 + 2] = q.d[i * 4 + 2];
+    q.d.fill(0, i * 4, i * 4 + 4);
+  });
+  const out = { idx: Int32Array.from(idx), rgb };
+  per.map.set(key, out);
+  return out;
+}
+function stampWall(px, w) {
+  if (!px.L) {
+    partitionWall(px, w);
+    return;
+  }
+  const { idx, rgb } = wallPixelsOf(px, w);
+  const c = [0, 0, 0];
+  for (let k = 0; k < idx.length; k++) {
+    c[0] = rgb[k * 3];
+    c[1] = rgb[k * 3 + 1];
+    c[2] = rgb[k * 3 + 2];
+    px.put(idx[k] % px.w, idx[k] / px.w | 0, c, true);
+  }
+}
 var FRAME_BUFFERS = /* @__PURE__ */ new Map();
 var FRAME_BUFFERS_KEPT = 3;
 function frameBuffer(w, h) {
@@ -16920,6 +16969,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       box(px, p.x0, TY2, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx("#ffffff") });
       if (art && night) {
         for (const s of p.seats) {
+          if ((s.strip || 0) !== k) continue;
           const c = s.agent ? screenLight(s.agent.state) : null;
           if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY2 + TD / 2 + 0.16 : TY2 + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY2 + TD - 0.02 : TY2 + 0.5, DESK_Z, c, s.agent.state === "working" ? 0.22 : 0.13);
         }
@@ -17061,7 +17111,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     for (const w of layout2.partitions || []) {
       const box2 = [w.x, w.y, w.x + w.w, w.y + w.d];
       const at2 = pieces.findIndex((q) => (q.box[0] >= box2[2] || q.box[1] >= box2[3]) && !(q.box[2] <= box2[0] || q.box[3] <= box2[1]));
-      pieces.splice(at2 < 0 ? pieces.length : at2, 0, { box: box2, run: () => partitionWall(px, w) });
+      pieces.splice(at2 < 0 ? pieces.length : at2, 0, { box: box2, run: () => stampWall(px, w) });
     }
     for (const q of pieces) {
       flush(q.box);

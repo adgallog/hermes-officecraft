@@ -79,7 +79,7 @@ export function activityOf(name, kind, night, epoch = 0) {
 const GRIDS = new WeakMap()
 
 /** Per kind of block: [x, y, w, d] in tiles from its corner, the strip between its screen or low table and its seats. */
-const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55] }
+const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55], libF: [0.35, 0.6, 2.7, 0.45] }
 
 /**
  * The box of the chair of a desk when its bot is out of it (draw.js pulls it back from the desk by CHAIR_PULL): [x0, y0, x1, y1] in tiles, the seat and its back.

@@ -39,7 +39,9 @@ export const HEADER = 1.5          // the strip of a zone where its label hangs
 const MARGIN_X = 1.5               // from the left wall to the first zone
 const MARGIN_R = 0.7
 const MARGIN_B = 0.9
-const WIDE = MARGIN_X + 4 * 2 * BLOCK_W + MARGIN_R   // the room is this wide (tiles): the four zones stand in one row
+/** A zone is at least two blocks and two tiles wide: its furniture keeps a tile from its side edges, where the partition walls (and their doorways) are. */
+const ZONE_W_MIN = 2 * BLOCK_W + 2.0
+const WIDE = MARGIN_X + 4 * ZONE_W_MIN + MARGIN_R   // the room is this wide (tiles): the four zones stand in one row
 const ZONE_GAP = 0
 
 /** The team the common room of the large office is sized for. */
@@ -54,10 +56,10 @@ const placesOf = kinds => kinds.reduce((s, k) => s + BLOCKS[k].spots.length, 0)
  * zones: [{ id, x0, y0, w, d, row, cols, blocks: [blockId] }]   blocks / spots as lounge.js lists them, plus `zone`
  */
 export function annexOf(n, X0, yStart) {
-  const X = Math.max(X0, MARGIN_X + 2 * 2 * BLOCK_W + MARGIN_R)
+  const X = Math.max(X0, MARGIN_X + 2 * ZONE_W_MIN + MARGIN_R)
   const per = X >= WIDE ? 4 : 2   // zones in a row
   const zw = (X - MARGIN_X - MARGIN_R) / per
-  const bc = Math.max(2, Math.floor(zw / BLOCK_W))   // block columns of a zone
+  const bc = Math.max(2, Math.floor((zw - 2.0) / BLOCK_W))   // block columns of a zone
   const count = Object.fromEntries(ANNEX_IDS.map(z => [z, BASE_BLOCKS]))
   const kindsOf = z => Array.from({ length: count[z] }, (_, k) => blockKind(z, k))
   const total = () => ANNEX_IDS.reduce((s, z) => s + placesOf(kindsOf(z)), 0)

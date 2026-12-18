@@ -2,7 +2,7 @@
 import { agentSpriteKept, GREY_STATES } from './agent.js'
 import { drawClockHands } from './clock.js'
 import { E, hslc, hx, mulc } from './color.js'
-import { CHAIR_PULL, DESK_Z, SEAT_Z, STRIP_PITCH, TD } from './constants.js'
+import { CHAIR_PULL, DESK_Z, PART_H, SEAT_Z, STRIP_PITCH, TD } from './constants.js'
 import { beacon, bell, extinguisher, mascot, movingBox, nightLight, pumpkin, trophyCabinetLeft, xmasTree } from './decor.js'
 import { floorProps } from './floorprops.js'
 import { BLOCKS } from './lounge.js'
@@ -112,6 +112,47 @@ export const BLOCK_PIECES = Object.freeze({
   // the large office's front versions: the bots first, what they use after them (it stands between them and the camera)
   consoleF: [0, 1, 2, 'tvBack'], tableF: [0, 1, 2, 3, 'table'], armF: [0, 1, 2, 'lowF'], foosballF: [0, 1, 'fb'], coffeeF: [0, 1, 'barF'], meetF: [0, 1, 2, 'mtable'], libF: ['shelf', 0, 1, 2]
 })
+
+/** The pixels of the partition walls, per base (the light of the room is baked into it) and per piece: a wall is the same in every frame, so it is rasterised once. */
+const WALL_PIXELS = new WeakMap()
+
+/** What `partitionWall` writes for a piece, as { idx, rgb }: drawn into an empty scratch buffer with the room's light, then read back (the pixels as they are in the frame). */
+function wallPixelsOf(px, w) {
+  const sig = [PAL.base, PAL.wainB, PAL.wainL, PAL.rail, PAL.wallB, PAL.wallL, PAL.cap].join('|')
+  let per = WALL_PIXELS.get(px.L)
+  if (!per || per.sig !== sig) { per = { sig, map: new Map(), scratch: null }; WALL_PIXELS.set(px.L, per) }
+  const key = `${w.x},${w.y},${w.w},${w.d}`
+  const hit = per.map.get(key)
+  if (hit) return hit
+  if (!per.scratch || per.scratch.w !== px.w || per.scratch.h !== px.h) per.scratch = new Px(px.w, px.h, px.ox, px.oy)
+  const q = per.scratch
+  q.L = px.L
+  partitionWall(q, w)
+  const pts = []
+  for (const x of [w.x - 0.02, w.x + w.w + 0.02]) for (const y of [w.y - 0.02, w.y + w.d + 0.02]) for (const z of [0, PART_H]) pts.push(q.P(x, y, z))
+  const x0 = Math.max(0, Math.floor(Math.min(...pts.map(a => a[0]))) - 2)
+  const x1 = Math.min(q.w - 1, Math.ceil(Math.max(...pts.map(a => a[0]))) + 2)
+  const y0 = Math.max(0, Math.floor(Math.min(...pts.map(a => a[1]))) - 2)
+  const y1 = Math.min(q.h - 1, Math.ceil(Math.max(...pts.map(a => a[1]))) + 2)
+  const idx = []
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (q.d[(y * q.w + x) * 4 + 3]) idx.push(y * q.w + x)
+  const rgb = new Uint8Array(idx.length * 3)
+  idx.forEach((i, k) => { rgb[k * 3] = q.d[i * 4]; rgb[k * 3 + 1] = q.d[i * 4 + 1]; rgb[k * 3 + 2] = q.d[i * 4 + 2]; q.d.fill(0, i * 4, i * 4 + 4) })
+  const out = { idx: Int32Array.from(idx), rgb }
+  per.map.set(key, out)
+  return out
+}
+
+/** Put a piece of wall into the frame, pixel by pixel in the order it was drawn (the same overwrites as drawing it; through `put`, which the benches watch). */
+function stampWall(px, w) {
+  if (!px.L) { partitionWall(px, w); return }
+  const { idx, rgb } = wallPixelsOf(px, w)
+  const c = [0, 0, 0]
+  for (let k = 0; k < idx.length; k++) {
+    c[0] = rgb[k * 3]; c[1] = rgb[k * 3 + 1]; c[2] = rgb[k * 3 + 2]
+    px.put(idx[k] % px.w, (idx[k] / px.w) | 0, c, true)
+  }
+}
 
 /** The frame buffers of the callers that paint frame after frame (`opts.reuse`): one per scene size (W x H), the last few sizes kept. A layout is made
  *  again at every walk of the common room, a size almost never changes: a buffer per layout would be a new 0.8 MB every few seconds. */
@@ -332,6 +373,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       if (art && night) {
         // a lit screen lights the desk top before it, on its agent's side (what stands on the desk is drawn over it)
         for (const s of p.seats) {
+          if ((s.strip || 0) !== k) continue   // the glow is of the desk of its own strip
           const c = s.agent ? screenLight(s.agent.state) : null
           if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY + TD / 2 + 0.16 : TY + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY + TD - 0.02 : TY + 0.5, DESK_Z, c, s.agent.state === 'working' ? 0.22 : 0.13)
         }
@@ -465,7 +507,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     for (const w of layout.partitions || []) {
       const box = [w.x, w.y, w.x + w.w, w.y + w.d]
       const at = pieces.findIndex(q => (q.box[0] >= box[2] || q.box[1] >= box[3]) && !(q.box[2] <= box[0] || q.box[3] <= box[1]))
-      pieces.splice(at < 0 ? pieces.length : at, 0, { box, run: () => partitionWall(px, w) })
+      pieces.splice(at < 0 ? pieces.length : at, 0, { box, run: () => stampWall(px, w) })
     }
     for (const q of pieces) { flush(q.box); q.run() }
   }

@@ -41,7 +41,7 @@ test('partitions exist only in the large office, and every run of them has a doo
 })
 
 test('partitions follow the zones: four zones in a row make three side walls, two by two make one a row', () => {
-  const wide = team(14, 8).layout
+  const wide = team(70, 8).layout
   const narrow = team(14, 2).layout
   const west = l => new Set(l.partitions.filter(w => w.run.endsWith('west')).map(w => w.run))
   assert.equal(wide.zones.filter(z => z.row === 0).length, 4)
@@ -100,4 +100,54 @@ test('a wall hides what is behind it and is hidden by what is before it: the pie
   let diff = 0
   for (let i = 0; i < withWalls.length; i += 4) if (withWalls[i] !== bare[i] || withWalls[i + 1] !== bare[i + 1]) diff++
   assert.ok(diff > 3000, `${diff} pixels of walls`)
+})
+
+/* ---------- the doorways are walkable, the reading chairs are entered from the front ---------- */
+
+test('every doorway has at least 2 straight-through rows of free cells (0 to 8 boards, 0 to 70 bots, two and four zones a row)', () => {
+  let rooms = 0
+  const cols = new Set()
+  for (const p of [0, 1, 2, 3, 5, 8]) {
+    for (const n of [0, 5, 14, 27, 33, 40, 55, 70]) {
+      const { layout } = team(n, p, { state: () => 'idle' })
+      cols.add(layout.zones.filter(z => z.row === 0).length)
+      const g = gridOf(layout)
+      const free = (x, y) => { const i = Math.floor(x / 0.5); const j = Math.floor(y / 0.5); return i >= 0 && j >= 0 && i < g.nx && j < g.ny && !g.blocked[j * g.nx + i] }
+      for (const [run, list] of Map.groupBy(layout.partitions, w => w.run)) {
+        const alongX = run.endsWith('north')
+        const ends = list.map(w => (alongX ? [w.x, w.x + w.w] : [w.y, w.y + w.d])).sort((u, v) => u[0] - v[0])
+        let gap = null
+        for (let i = 1; i < ends.length; i++) if (!gap || ends[i][0] - ends[i - 1][1] > gap[1] - gap[0]) gap = [ends[i - 1][1], ends[i][0]]
+        const w0 = list[0]
+        const line = alongX ? w0.y + w0.d / 2 : w0.x + w0.w / 2   // where the wall stands
+        let straight = 0
+        for (let a = gap[0] + 0.25; a < gap[1]; a += 0.5) {
+          // the cells before, in and after the wall in line with this row (or column) of the doorway
+          const ok = [-0.5, 0, 0.5].every(d => (alongX ? free(a, line + d) : free(line + d, a)))
+          if (ok) straight++
+        }
+        assert.ok(straight >= 2, `${p} boards, ${n} bots: ${run} has ${straight} straight rows`)
+      }
+      rooms++
+    }
+  }
+  assert.ok(rooms >= 40 && cols.has(2) && cols.has(4), 'both sizes of room are covered')
+})
+
+test('large: a reading chair is entered from the front, never from the slot between the shelf and the chairs', () => {
+  for (const [n, p] of [[14, 2], [27, 3], [40, 3], [40, 8], [55, 8]]) {
+    const { layout } = team(n, p, { state: () => 'idle' })
+    const g = gridOf(layout)
+    let seen = 0
+    for (const b of layout.lounge.blocks.filter(q => q.kind === 'libF')) {
+      for (const id of b.spots) {
+        const sp = layout.lounge.spots.find(q => q.id === id)
+        const c = accessOf(g, sp.x, sp.y)
+        const cy = (Math.floor(c / g.nx) + 0.5) * 0.5
+        assert.ok(!(cy > b.y + 0.65 && cy < b.y + 1.0), `${n} bots, ${p} boards: ${id} is entered at y ${cy}, behind its chair`)
+        seen++
+      }
+    }
+    assert.ok(seen > 0)
+  }
 })
