@@ -10,6 +10,7 @@
      games  foosball tables ('foosball') and a screen with its sofa ('console')
    Every block kind is one of lounge.js (its front version: a bot that sits or stands still faces the camera, and what it uses stands in front of it), and every kind does one of the actions a sprite pack may hold (spritePacks.js ACTIONS): no new action. */
 import { BLOCKS, BLOCK_D, BLOCK_W, CYCLE_FRONT, loungeKinds, restingFacing, slotsOf } from './lounge.js'
+import { CAP } from './constants.js'
 import { hslc } from './color.js'
 import { hash } from './util.js'
 
@@ -142,6 +143,41 @@ export function zoneLiking(name, zone, { night = false, hour = 12, epoch = 0 } =
   if (night && zone === 'rest') k += 0.5
   if (!night && hour >= 12 && hour < 14 && zone === 'cafe') k += 0.4
   return k
+}
+
+/* ---------- the partition walls ---------- */
+
+/** The doorway of every run of a partition wall: the gap between the two ends of the wall (tiles). A bot passes at 0.5 tile from a wall's end, so 1.8 is free. */
+export const DOOR = 2.4
+/** A wall is made of short pieces so that a bot who walks along it is drawn in front of one and behind the next, in the right order. */
+const PIECE = 1
+
+/** The pieces of a run along an axis: [{ a, b }] from `from` to `to`, a doorway in the middle, none shorter than a bit and none longer than PIECE. */
+function piecesOf(from, to) {
+  const mid = (from + to) / 2
+  const out = []
+  for (const [a, b] of [[from, mid - DOOR / 2], [mid + DOOR / 2, to]]) {
+    const n = Math.max(1, Math.ceil((b - a) / PIECE - 1e-9))
+    for (let i = 0; i < n; i++) out.push({ a: a + ((b - a) * i) / n, b: a + ((b - a) * (i + 1)) / n })
+  }
+  return out
+}
+
+/**
+ * The low partition walls of the large office, along the borders of its zones: the north edge of every zone (against the common room and the islands for the
+ * first row, against the zone above for the next ones) and the west edge of every zone that has a neighbour on its left. Each run has a doorway in the middle
+ * (DOOR), so that every zone stays reachable. Derived from the zone rectangles, never from coordinates: any size of room gives its own walls.
+ * -> [{ x, y, w, d, zone, run }] boxes in tiles, thickness `t` (the wall caps' CAP), in the order of the runs (north edges first, then west edges).
+ */
+export function partitionsOf(zones, t = CAP) {
+  const annex = zones.filter(z => z.id !== 'rest')
+  const out = []
+  for (const z of annex) for (const { a, b } of piecesOf(z.x0, z.x0 + z.w)) out.push({ x: a, y: z.y0 - t / 2, w: b - a, d: t, zone: z.id, run: `${z.id}-north` })
+  for (const z of annex) {
+    if (!annex.some(o => o.row === z.row && o.x0 < z.x0 - 1e-9)) continue   // the first zone of its row has the room's left wall on its left
+    for (const { a, b } of piecesOf(z.y0 + t / 2, z.y0 + z.d - t / 2)) out.push({ x: z.x0 - t / 2, y: a, w: t, d: b - a, zone: z.id, run: `${z.id}-west` })
+  }
+  return out
 }
 
 /* ---------- the floors (drawn into the base) ---------- */

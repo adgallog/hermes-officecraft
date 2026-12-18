@@ -13,7 +13,7 @@ import { agentSprite } from './agent.js'
 import { floorProps } from './floorprops.js'
 import { loungeFurniture, restingFacing } from './layout.js'
 import { restPose } from './wander.js'
-import { DESK_Z, SEAT_Z, STRIP_PITCH, TD, TH2, TW2, WH, projectAt } from './constants.js'
+import { DESK_Z, PART_H, SEAT_Z, STRIP_PITCH, TD, TH2, TW2, WH, projectAt } from './constants.js'
 
 /** What a label says: the display name and the card's code (nothing else; no state word, no time, no count). */
 export function labelOf(agent, tag) {
@@ -106,6 +106,7 @@ function decorHulls(layout) {
   } else {
     for (const s of layout.lounge.seats) if (s.kind === 'arm') H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16))
   }
+  for (const w of layout.partitions || []) H.push(boxHull(w.x, w.y, 0, w.w, w.d, PART_H))   // the low walls between the zones of the large office
   H.push(boxHull(layout.you.x - 0.6, layout.you.y - 0.35, 12, 1.2, 1.4, DESK_Z + 12), boxHull(0.2, layout.Y - 0.95, 0, 0.7, 0.7, 34))
   // the meeting table and the plants of the front of the room
   for (const f of floorProps(layout)) H.push(f.kind === 'table' ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32))

@@ -316,6 +316,7 @@ export function buildBase(layout, model) {
   })
   shadow(px, lounge.x0 + (art ? 0.62 : 0.5), 1.45, 2.8, 0.95, art ? 0.66 : 0.75)
   for (const f of loungeFurniture(layout)) if (f.kind !== 'sofa') shadow(px, f.x + 0.22, f.y + 0.15, f.w, f.d, 0.66)
+  for (const w of layout.partitions || []) shadow(px, w.x + 0.22, w.y + 0.15, w.w, w.d, 0.66)   // the large office's partition walls (src/scene/zones.js)
   for (const sp of lounge.spots || []) if (sp.kind !== 'sofa') shadow(px, sp.x - 0.26, sp.y - 0.28, 0.6, 0.56, 0.7)
   if (art) for (const f of floorProps(layout)) (f.kind === 'table' ? shadow(px, f.x - 0.78, f.y - 0.45, 1.8, 1.0, 0.68) : shadow(px, f.x - 0.2, f.y - 0.3, 0.6, 0.6, 0.72))
   return { W, H, d: px.d, L: px.L }

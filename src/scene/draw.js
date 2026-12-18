@@ -8,7 +8,7 @@ import { floorProps } from './floorprops.js'
 import { BLOCKS } from './lounge.js'
 import { restingFacing } from './layout.js'
 import { pulledChairBox, restPose } from './wander.js'
-import { boardGame, conferenceTable, foosTable, fridge, laidTable, teaBar, tvBack, tvCorner } from './breakroom.js'
+import { boardGame, conferenceTable, foosTable, fridge, laidTable, partitionWall, teaBar, tvBack, tvCorner } from './breakroom.js'
 import { cupOff, drawPile, pileOf } from './pile.js'
 import { deskProps, drawChairBack, drawChairSeat, drawMonitor, halo, haloOf, meetingTable, plant, screenGlow, screenLight, steam } from './furniture.js'
 import { mailRoom, pendingDecisions, powerCut, powerPanel, shiftBoard, yourDesk } from './infra.js'
@@ -459,6 +459,13 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
           pieces.push({ box: [b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d], run: () => prop(b, step) })
         }
       }
+    }
+    // the partition walls of the large office (a piece each, a tile long): each goes before the first piece that stands wholly in front of it (nearer on one axis
+    // and not wholly behind it on the other), so that the furniture and the bots of a zone are drawn over the wall that is behind them and under the one that is before them
+    for (const w of layout.partitions || []) {
+      const box = [w.x, w.y, w.x + w.w, w.y + w.d]
+      const at = pieces.findIndex(q => (q.box[0] >= box[2] || q.box[1] >= box[3]) && !(q.box[2] <= box[0] || q.box[3] <= box[1]))
+      pieces.splice(at < 0 ? pieces.length : at, 0, { box, run: () => partitionWall(px, w) })
     }
     for (const q of pieces) { flush(q.box); q.run() }
   }

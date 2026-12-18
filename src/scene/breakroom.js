@@ -2,6 +2,7 @@
    a board game on a low table, a tea bar. It is the room, not the game: nothing here stands for a fact (no trophy, no tooltip); a corner has at most
    a name. Each function stands its piece at a block's corner (tiles) and stays inside the box lounge.js gives that block (shadows, labels, way finding). */
 import { E, hx, mulc } from './color.js'
+import { PART_H } from './constants.js'
 import { PAL } from './palette.js'
 import { box, onY, shadeFor } from './raster.js'
 
@@ -194,4 +195,18 @@ export function tvBack(px, X0, Y0, frame, night) {
   if (night) {
     px.poly([px.P(X0 + 0.5, Y0 + 1.0, 0), px.P(X0 + 2.9, Y0 + 1.0, 0), px.P(X0 + 2.7, Y0 + 1.7, 0), px.P(X0 + 0.7, Y0 + 1.7, 0)], (x, y) => { px.mix(Math.floor(x), Math.floor(y), [120, 170, 255], 0.13); return null })
   }
+}
+
+/**
+ * A piece of the low partition wall between two zones of the large office (src/scene/zones.js partitionsOf): the walls' own build at half their height, a
+ * baseboard, the wainscot band, the rail, a band of plaster and the light cap. The face toward +x is the lit one (as the left wall), the one toward +y the shaded one
+ * (as the back wall). `w`: { x, y, w, d } in tiles, as partitionsOf lists it.
+ */
+export function partitionWall(px, w) {
+  const band = (z, h, l, r, t = l) => box(px, w.x, w.y, z, w.w, w.d, h, { l, r, t })
+  band(0, 2, mulc(PAL.base, 0.9), PAL.base)
+  band(2, 18, PAL.wainB, PAL.wainL)
+  band(20, 2, mulc(PAL.rail, 0.94), PAL.rail)
+  band(22, 6, PAL.wallB, PAL.wallL)
+  box(px, w.x - 0.02, w.y - 0.02, 28, w.w + 0.04, w.d + 0.04, PART_H - 28, { l: mulc(PAL.cap, 0.92), r: PAL.cap, t: PAL.cap })
 }

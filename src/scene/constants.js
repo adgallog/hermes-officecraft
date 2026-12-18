@@ -4,6 +4,7 @@ export const TH2 = 8
 export const WH = 80          // wall height
 export const SLAB = 7         // floor slab thickness
 export const CAP = 0.2        // wall cap thickness
+export const PART_H = 31     // the large office's partition walls: a little under half of a wall (WH)
 export const TY = 2.5         // first pod row (y)
 export const TD = 1.5         // desk depth
 export const SW = 1.9         // seat width

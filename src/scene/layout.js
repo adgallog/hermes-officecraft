@@ -4,7 +4,7 @@
 import { CAP, SEAT_Z, SLAB, STRIP_PITCH, SW, TD, TW2, TH2, TY, WH, projectAt } from './constants.js'
 import { BLOCK_W, CYCLE_FRONT, footprints, hallFront, loungeShape, presenceOf, restingFacing, slotsOf } from './lounge.js'
 import { seatOrder } from './seating.js'
-import { annexOf, restOf, slotsByZone } from './zones.js'
+import { annexOf, partitionsOf, restOf, slotsByZone } from './zones.js'
 import { hueOfSlug, projectRanks } from './projects.js'
 
 export { restingFacing } from './lounge.js'
@@ -141,7 +141,7 @@ export function layoutScene(model) {
   const oy = WH + 46
   const W = Math.ceil(ox + (X + CAP) * TW2) + 10
   const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6
-  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...(large ? { large, zones } : {}), you: lounge.you, origin: { ox, oy } }
+  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...(large ? { large, zones, partitions: partitionsOf(zones) } : {}), you: lounge.you, origin: { ox, oy } }
 }
 
 /** The first art direction's common room, pixel for pixel: a sofa for 3, then armchairs in rows of 3 (the bots whose board is not in the list). */

@@ -91,6 +91,9 @@ export function pulledChairBox(s, pad = 0) {
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28]
 }
 
+/** How far a bot keeps from a partition wall (tiles). */
+const WALL_PAD = 0.3
+
 /** The boxes nobody walks through (tiles): [x0, y0, x1, y1]. Walls, desks and their chairs, the furniture of the room, what stands in front of it. */
 export function obstacles(layout, season = null) {
   const { X, Y, pods, you, lounge } = layout
@@ -108,6 +111,8 @@ export function obstacles(layout, season = null) {
   if (you) B.push([you.x - 0.8, you.y - 0.6, you.x + 0.8, you.y + 1.0])
   B.push([lounge.x0 + 2.65, 3.2, lounge.x0 + 3.45, 4.0])   // the mascot
   if (season) B.push([lounge.x0 + 3.4, 0.8, lounge.x0 + 4.4, 1.8])
+  // the partition walls of the large office (a wall is 0.2 thick: widened so that it always shuts at least one cell, and the bot keeps off it)
+  for (const w of layout.partitions || []) B.push([w.x - WALL_PAD, w.y - WALL_PAD, w.x + w.w + WALL_PAD, w.y + w.d + WALL_PAD])
   return B
 }
 

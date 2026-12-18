@@ -652,6 +652,7 @@ var TH2 = 8;
 var WH = 80;
 var SLAB = 7;
 var CAP = 0.2;
+var PART_H = 31;
 var TY = 2.5;
 var TD = 1.5;
 var SW = 1.9;
@@ -13807,6 +13808,27 @@ function zoneLiking(name, zone, { night = false, hour = 12, epoch = 0 } = {}) {
   if (!night && hour >= 12 && hour < 14 && zone === "cafe") k += 0.4;
   return k;
 }
+var DOOR = 2.4;
+var PIECE = 1;
+function piecesOf(from, to) {
+  const mid2 = (from + to) / 2;
+  const out = [];
+  for (const [a, b] of [[from, mid2 - DOOR / 2], [mid2 + DOOR / 2, to]]) {
+    const n = Math.max(1, Math.ceil((b - a) / PIECE - 1e-9));
+    for (let i = 0; i < n; i++) out.push({ a: a + (b - a) * i / n, b: a + (b - a) * (i + 1) / n });
+  }
+  return out;
+}
+function partitionsOf(zones, t = CAP) {
+  const annex = zones.filter((z) => z.id !== "rest");
+  const out = [];
+  for (const z of annex) for (const { a, b } of piecesOf(z.x0, z.x0 + z.w)) out.push({ x: a, y: z.y0 - t / 2, w: b - a, d: t, zone: z.id, run: `${z.id}-north` });
+  for (const z of annex) {
+    if (!annex.some((o) => o.row === z.row && o.x0 < z.x0 - 1e-9)) continue;
+    for (const { a, b } of piecesOf(z.y0 + t / 2, z.y0 + z.d - t / 2)) out.push({ x: z.x0 - t / 2, y: a, w: t, d: b - a, zone: z.id, run: `${z.id}-west` });
+  }
+  return out;
+}
 var FLOOR_HUE = Object.freeze({ cafe: [28, 36, 66, 61], meet: [215, 22, 44, 40], lib: [150, 24, 40, 36], games: [275, 24, 38, 34] });
 function drawZoneFloor(px, zone) {
   const [h, s, l1, l2] = FLOOR_HUE[zone.id];
@@ -14002,7 +14024,7 @@ function layoutScene(model) {
   const oy = WH + 46;
   const W = Math.ceil(ox + (X + CAP) * TW2) + 10;
   const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6;
-  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...large ? { large, zones } : {}, you: lounge.you, origin: { ox, oy } };
+  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: large ? cabinetY : Math.max(4, Y - 2.2), X, Y, ...large ? { large, zones, partitions: partitionsOf(zones) } : {}, you: lounge.you, origin: { ox, oy } };
 }
 function classicLounge(agents, known2, L0) {
   const hall = agents.filter((a) => !a.home || !known2.has(a.home));
@@ -14533,6 +14555,7 @@ function buildBase(layout2, model) {
   });
   shadow(px, lounge.x0 + (art ? 0.62 : 0.5), 1.45, 2.8, 0.95, art ? 0.66 : 0.75);
   for (const f of loungeFurniture(layout2)) if (f.kind !== "sofa") shadow(px, f.x + 0.22, f.y + 0.15, f.w, f.d, 0.66);
+  for (const w of layout2.partitions || []) shadow(px, w.x + 0.22, w.y + 0.15, w.w, w.d, 0.66);
   for (const sp of lounge.spots || []) if (sp.kind !== "sofa") shadow(px, sp.x - 0.26, sp.y - 0.28, 0.6, 0.56, 0.7);
   if (art) for (const f of floorProps(layout2)) f.kind === "table" ? shadow(px, f.x - 0.78, f.y - 0.45, 1.8, 1, 0.68) : shadow(px, f.x - 0.2, f.y - 0.3, 0.6, 0.6, 0.72);
   return { W, H, d: px.d, L: px.L };
@@ -14850,6 +14873,7 @@ function pulledChairBox(s, pad = 0) {
   const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
 }
+var WALL_PAD = 0.3;
 function obstacles(layout2, season = null) {
   const { X, Y, pods, you, lounge } = layout2;
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]];
@@ -14867,6 +14891,7 @@ function obstacles(layout2, season = null) {
   if (you) B.push([you.x - 0.8, you.y - 0.6, you.x + 0.8, you.y + 1]);
   B.push([lounge.x0 + 2.65, 3.2, lounge.x0 + 3.45, 4]);
   if (season) B.push([lounge.x0 + 3.4, 0.8, lounge.x0 + 4.4, 1.8]);
+  for (const w of layout2.partitions || []) B.push([w.x - WALL_PAD, w.y - WALL_PAD, w.x + w.w + WALL_PAD, w.y + w.d + WALL_PAD]);
   return B;
 }
 function gridOf(layout2, season = null) {
@@ -15702,6 +15727,7 @@ function decorHulls(layout2) {
   } else {
     for (const s of layout2.lounge.seats) if (s.kind === "arm") H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16));
   }
+  for (const w of layout2.partitions || []) H.push(boxHull(w.x, w.y, 0, w.w, w.d, PART_H));
   H.push(boxHull(layout2.you.x - 0.6, layout2.you.y - 0.35, 12, 1.2, 1.4, DESK_Z + 12), boxHull(0.2, layout2.Y - 0.95, 0, 0.7, 0.7, 34));
   for (const f of floorProps(layout2)) H.push(f.kind === "table" ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32));
   return H;
@@ -16254,6 +16280,14 @@ function tvBack(px, X0, Y0, frame, night) {
       return null;
     });
   }
+}
+function partitionWall(px, w) {
+  const band2 = (z, h, l, r, t = l) => box(px, w.x, w.y, z, w.w, w.d, h, { l, r, t });
+  band2(0, 2, mulc(PAL.base, 0.9), PAL.base);
+  band2(2, 18, PAL.wainB, PAL.wainL);
+  band2(20, 2, mulc(PAL.rail, 0.94), PAL.rail);
+  band2(22, 6, PAL.wallB, PAL.wallL);
+  box(px, w.x - 0.02, w.y - 0.02, 28, w.w + 0.04, w.d + 0.04, PART_H - 28, { l: mulc(PAL.cap, 0.92), r: PAL.cap, t: PAL.cap });
 }
 
 // src/scene/kits.js
@@ -17023,6 +17057,11 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
           pieces.push({ box: [b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d], run: () => prop(b, step) });
         }
       }
+    }
+    for (const w of layout2.partitions || []) {
+      const box2 = [w.x, w.y, w.x + w.w, w.y + w.d];
+      const at2 = pieces.findIndex((q) => (q.box[0] >= box2[2] || q.box[1] >= box2[3]) && !(q.box[2] <= box2[0] || q.box[3] <= box2[1]));
+      pieces.splice(at2 < 0 ? pieces.length : at2, 0, { box: box2, run: () => partitionWall(px, w) });
     }
     for (const q of pieces) {
       flush(q.box);
