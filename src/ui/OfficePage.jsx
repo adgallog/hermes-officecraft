@@ -21,6 +21,7 @@ import { badgesOf, cardRef, newAttention, newBadges, newQuiet, quietNow, topStat
 import { formatSpan } from '../core/hud.js'
 import { alertsOf } from '../core/alerts.js'
 import { isSort } from '../core/decisions.js'
+import { factoryOn } from '../core/factory.js'
 import { isTab } from '../core/tabs.js'
 import { recallSelection, rememberSelection, rememberedSelection } from '../core/uistate.js'
 import { $gameMode, $lightPref, $motionPref, $nightPref, $officeSize, $panelOpen, $seatChoice, readSeen, setPanelOpen, setSeatChoice, writeSeen } from '../data/prefs.js'
@@ -31,6 +32,7 @@ import { reviseDraftToForget } from '../core/reviseDraft.js'
 import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
+import { useFactory } from '../data/factory.js'
 import { HISTORY_POLL_MS, LIVE_KEY, PAGE_POLL_MS, ROSTER_KEY, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
 import { useSprites } from '../data/sprites.js'
 import { AlertRail } from './AlertRail.jsx'
@@ -137,6 +139,11 @@ export function OfficePage({ ctx }) {
   const [held, setHeld] = useState(null)   // pane width at which the user opened the panel by hand (the page does not fold it again there)
   const [refused, setRefused] = useState('')   // key of the inputs of the last fold (src/core/page.js foldPlan)
   const [officeView, setOfficeView] = useState(true)
+  // the « Factory » tab: only while the agent half announces the read (a software factory was found); read only while the tab is shown
+  const hasFactory = factoryOn(health.data)
+  const [factoryProduct, setFactoryProduct] = useState(null)
+  const factoryQuery = useFactory(ctx, { enabled: hasFactory && tab === 'factory', product: factoryProduct })
+  const factory = hasFactory ? { query: factoryQuery, product: factoryProduct, onProduct: setFactoryProduct } : null
   const drawerOpen = !officeView
   const setDrawerOpen = useCallback(v => setOfficeView(prev => !(typeof v === 'function' ? v(!prev) : v)), [])
   const [project, setProject] = useState(null)   // the project filter of the dock, the lists and the journal
@@ -604,6 +611,7 @@ export function OfficePage({ ctx }) {
             onModelFollowUp={followUpModel}
             onPick={pickAgent}
             bots={bots}
+            factory={factory}
           />
         ) : null}
         {replayOn ? null : <OrderBar orders={orders} onFocusBack={focusAfterOrder} onModelFollowUp={followUpModel} />}
@@ -646,7 +654,7 @@ export function OfficePage({ ctx }) {
         ) : null}
         <AlertRail alerts={alerts} narrow={narrow} t={t} failingNames={failingNames} />
         {body}
-        {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} t={t} /> : null}
+        {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} factory={hasFactory} t={t} /> : null}
         {roster.data ? <HireDialog open={hireOpen} onClose={closeHire} profiles={hireList} orders={orders} onSeeBot={name => { setHireOpen(false); pickAgent(name) }} /> : null}
         {roster.data && writes.includes('campaign') ? <CampaignDialog open={campaignOpen} onClose={closeCampaign} desks={desks} boards={liveOffice.boards} sceneBy={sceneByName} orders={orders} writes={writes} replay={replayOn} /> : null}
         {usageOpen ? <UsageDialog open={usageOpen} onClose={closeUsage} ctx={ctx} usageServed={reads.includes('usage')} replayServed={replayServed} /> : null}

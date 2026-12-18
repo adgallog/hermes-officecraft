@@ -387,6 +387,25 @@ export const PAGE_CSS = `
 .ux-pjc .ac{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 /* journal tab */
 .ux-nightc{margin:0 0 12px}
+/* ---------- the factory tab: the scorecard table and the lists of outcomes ---------- */
+.ux-fab-s{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.ux-fab-s h3{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600}
+.ux-fab-s h3 .n{font-size:11.5px;font-weight:400;color:${T3}}
+.ux-ftw{overflow-x:auto;border:1px solid ${EDGE};border-radius:8px}
+.ux-ftab{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+.ux-ftab th,.ux-ftab td{padding:4px 8px;text-align:right;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent)}
+.ux-ftab th[scope="row"],.ux-ftab th[data-col="agent"]{text-align:left;font-weight:600}
+.ux-ftab thead th{font-weight:600;color:${T2};font-size:11.5px;background:${CARD}}
+.ux-ftab thead th button{display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit}
+.ux-ftab tbody tr:last-child th,.ux-ftab tbody tr:last-child td{border-bottom:0}
+.ux-ftab td:last-child{text-align:left}
+.ux-fflag{display:inline-block;margin:0 4px 0 0;padding:0 8px;border-radius:8px;font-size:11px;background:color-mix(in oklab, ${ORANGE} 18%, ${CARD});color:${ink(ORANGE)}}
+.ux-fl{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.ux-fl li{display:grid;grid-template-columns:64px minmax(0,96px) minmax(0,1fr);gap:8px;align-items:center;min-height:32px;padding:4px 0;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent);font-size:12.5px}
+.ux-fl time{font-size:11.5px;color:${T3};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ux-fl .pj{display:flex;min-width:0}
+.ux-fl .tx{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.ux-fl .who,.ux-fl .ttl{color:${T2}}
 .ux-jl{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .ux-jl li{display:grid;grid-template-columns:52px 20px minmax(0,112px) minmax(0,1fr);gap:8px;align-items:center;min-height:36px;padding:4px 0;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent);font-size:12.5px}
 .ux-jl time{font-size:11.5px;color:${T3};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -497,7 +516,7 @@ export const PAGE_CSS = `
   [data-inbox] > .ux-pbar:not(.flt) + div > .ux-grp .ln{display:none}   /* the name of the project gets the room the rule would take */
   [data-inbox] > .ux-pbar:not(.flt) + div > ul{order:2;flex:1 0 100%;margin-top:8px}
   [data-inbox] > .ux-pbar:not(.flt) + ul{margin-top:12px}
-  .ux-bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 auto;margin:0 -16px -12px;border-top:1px solid ${EDGE};background:${CARD}}
+  .ux-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:0 0 auto;margin:0 -16px -12px;border-top:1px solid ${EDGE};background:${CARD}}
   .ux-panel{border-radius:12px}
 }
 @container ux (max-width: 420px){ .ux-brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)} }

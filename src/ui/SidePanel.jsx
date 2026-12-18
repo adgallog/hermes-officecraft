@@ -1,28 +1,31 @@
 import { useMemo } from 'react'
 
-import { TABS, tabForKey } from '../core/tabs.js'
+import { tabForKey, tabsFor } from '../core/tabs.js'
 import { toSceneModel } from '../scene/index.js'
 import { AgentTab } from './AgentTab.jsx'
 import { DecisionsTab } from './DecisionsTab.jsx'
+import { FactoryTab } from './FactoryTab.jsx'
 import { Icon } from './icons.jsx'
 import { JournalTab } from './JournalTab.jsx'
 import { ProjectsTab } from './ProjectsTab.jsx'
 import { useT } from './useT.js'
 
-const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list' }
+const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers' }
 
 /**
- * The Details panel: four tabs next to the office — Decisions (first), Agent, Projects, Journal. In a wide pane the tab list
+ * The Details panel: four tabs next to the office — Decisions (first), Agent, Projects, Journal — and a fifth, Factory, while a software factory is configured. In a wide pane the tab list
  * is on top (WAI-ARIA tabs: arrows, Home, End); in a narrow pane (<= 700 px) the page's bottom bar picks the view and this panel shows
  * that one view only. Only the body scrolls. The decisions are grouped by project and drawn as cards
  * (src/ui/DecisionsTab.jsx).
  */
 export function SidePanel({
-  office, history, profiles, selected, nowMs, onOpen, canOpen, frozen = false, game = null, readMs = null, tab, onTab, narrow, headRef,
+  office, history, profiles, selected, nowMs, onOpen, canOpen, frozen = false, game = null, readMs = null, tab: tabAsked, onTab, narrow, headRef,
   orders = null, writes = [], openCard = null, journal = { served: false }, approvals = [], answer = null, night = null,
-  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null
+  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null
 }) {
   const t = useT()
+  const TABS = tabsFor(Boolean(factory))   // the factory's tab only while a factory is configured
+  const tab = TABS.includes(tabAsked) ? tabAsked : 'decisions'
   const agent = office.agents.find(a => a.name === selected) ?? null
   const sceneBy = useMemo(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map(a => [a.name, a])), [office, profiles, nowMs])
   const sceneAgent = agent ? sceneBy.get(agent.name) ?? null : null
@@ -48,6 +51,8 @@ export function SidePanel({
     )
   } else if (tab === 'projects') {
     body = <ProjectsTab office={office} project={project} onProject={onProject} onDecide={frozen ? null : slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null} t={t} />
+  } else if (tab === 'factory') {
+    body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={frozen ? null : onPick} t={t} />
   } else if (tab === 'journal') {
     body = <JournalTab history={history} office={office} game={game} journal={journal} night={night} project={project} filter={jfilter} onFilter={onJfilter} nowMs={nowMs} readMs={readMs} t={t} />
   } else {

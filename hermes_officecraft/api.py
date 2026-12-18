@@ -11,6 +11,7 @@
 - ``GET /notify`` / ``POST /notify`` : the notification settings (types, routes per type, quiet hours; server side, all OFF by default), the recipients
   Hermes knows (no chat id) and the last sends; ``POST /notify/test`` (one test message) and ``POST /notify/trophy`` (the open page reports
   unlocked trophies); the hook that sends lives in ``notify.py``.
+- ``GET /factory[?product=]`` : the software factory's scorecard, outcomes and alerts (``factory_view.py``); announced in ``reads`` only when a factory is configured.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
 - ``GET /history`` : profiles (session aggregates, skills) + boards with runs
@@ -38,7 +39,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, llm, notify, orders, replay, sprites, usage
+from . import __version__, audit, campaign, factory_view, llm, notify, orders, replay, sprites, usage
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -57,7 +58,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": list(READS),
+        "reads": [*READS, *(["factory"] if factory_view.configured() else [])],   # `factory`: only when a factory is found (the page shows its tab then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -115,6 +116,16 @@ def live() -> dict:
     from .snapshot import hermes_boards, hermes_ops
     return _with_partial("live", lambda: _sources({"boards": (lambda: hermes_boards(history=False, reasons=True, links=True), []),
                                                    "ops": (hermes_ops, None)}))
+
+
+@router.get("/factory")
+def get_factory(product: Optional[str] = Query(None, pattern=orders.BOARD_RE)) -> dict:
+    """The « Fábrica » tab: the per-agent scorecard, what went well / badly / repeats / was not done, and the alerts of the software
+    factory (``factory_view.py``). Read-only, cached 60 s, time-limited; ``{ok: true, configured: false}`` when there is no factory."""
+    body = factory_view.read(product)
+    if body.get("reason") == "unknown_product" and not body.get("ok"):
+        raise HTTPException(status_code=404, detail="unknown product")
+    return {"at": time.time(), **body}
 
 
 @router.get("/sprites")

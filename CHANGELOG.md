@@ -7,6 +7,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Software factory, in Decisions: an unassigned `✋ <name> gate` card in `ready` is a **Factory approval** (board, gate name, the card's text and latest comments) with
+  **Approve** (Done) and **Reject…** (Blocked, with a required reason that lands in the `blocked` event, where the factory's watcher reads it); an unassigned `⚠` card on the
+  board `factory` is a **Factory alert** with **Got it** (hides it in Officecraft only). New orders `approve_gate`, `reject_gate` and `ack_alert` on `POST /orders` (validated
+  server side: only a gate that is unassigned and `ready`, never a checkpoint or a work card; journaled), counted in the decisions chip and in each project's card.
+- **Fábrica** tab and `GET /factory` (announced in `/health` `reads` only when a factory is found: `OFFICECRAFT_FACTORY_ROOT`, `factory.json` in the data folder, or the folder
+  `Fabrica de APPS` next to the Hermes root): the factory's per-agent scorecard (same definitions as `factory scorecard`, read directly, no subprocess) and what went well, badly,
+  repeats and could not be done, with a product filter. Read-only, cached 60 s, time-limited, outside `/live`. See the README.
 - Large office: a bot that sits or stands still always faces you, and only turns its back while it walks (towards -x / -y). The desks are one-sided (a long team sits in
   several strips, one behind the other; the pile of folders lies beside the screens), and the places of the zones are on the far side of what they use: the table, the
   meeting table, the foosball table, the coffee bar, the game table and the screen of the console (seen from behind) are in front of the bots. Low partition walls, with a

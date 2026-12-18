@@ -8,7 +8,11 @@ export const BAR = Object.freeze(['office', 'decisions', 'projects', 'journal'])
 /** At or below this pane width (CSS px) the page shows one view at a time. */
 export const NARROW_AT = 700
 
-export const isTab = v => TABS.includes(v)
+/** The factory's tab: offered only while a factory is configured (`/health` announces the `factory` read), after the four others. */
+export const FACTORY_TAB = 'factory'
+export const tabsFor = factory => (factory ? [...TABS, FACTORY_TAB] : TABS)
+export const barFor = factory => (factory ? [...BAR, FACTORY_TAB] : BAR)
+export const isTab = v => TABS.includes(v) || v === FACTORY_TAB
 export const isNarrow = width => width > 0 && width <= NARROW_AT
 
 /** Next tab for a key on the tab list (roving focus): arrows wrap, Home / End jump; null for any other key. */

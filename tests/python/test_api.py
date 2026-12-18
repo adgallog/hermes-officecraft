@@ -22,7 +22,8 @@ def _client():
     return TestClient(app)
 
 
-def test_health_reports_identity_and_exactly_the_implemented_orders():
+def test_health_reports_identity_and_exactly_the_implemented_orders(monkeypatch):
+    monkeypatch.setenv("OFFICECRAFT_FACTORY_ROOT", "/nonexistent-factory")   # no factory configured: no `factory` read announced
     response = _client().get("/api/plugins/hermes-officecraft/health")
     assert response.status_code == 200
     body = response.json()

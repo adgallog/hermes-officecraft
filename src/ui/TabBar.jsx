@@ -1,14 +1,15 @@
-import { BAR, barOf, tabForKey } from '../core/tabs.js'
+import { barFor, barOf, tabForKey } from '../core/tabs.js'
 import { Icon } from './icons.jsx'
 
-const ICON = { office: 'office', decisions: 'inbox', projects: 'folder', journal: 'list' }
+const ICON = { office: 'office', decisions: 'inbox', projects: 'folder', journal: 'list', factory: 'layers' }
 
 /**
  * The bar of a narrow pane (<= 700 px): Office, Decisions, Projects, Journal, one view at a time. Each entry is a tab of its own list
  * (arrows move, Home / End jump), the decisions carry their count and the Office the number of agents at work (the header of a narrow pane
  * keeps only the decisions). The Agent view belongs to the Office entry (it opens from an agent).
  */
-export function TabBar({ view, onView, decisions, working = 0, t }) {
+export function TabBar({ view, onView, decisions, working = 0, factory = false, t }) {
+  const BAR = barFor(factory)   // the factory's entry only while a factory is configured
   const onKey = e => {
     const next = tabForKey(BAR, barOf(view), e.key)
     if (!next) return
