@@ -7,6 +7,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Large office: a bot that sits or stands still always faces you, and only turns its back while it walks (towards -x / -y). The desks are one-sided (a long team sits in
+  several strips, one behind the other; the pile of folders lies beside the screens), and the places of the zones are on the far side of what they use: the table, the
+  meeting table, the foosball table, the coffee bar, the game table and the screen of the console (seen from behind) are in front of the bots. The compact office is unchanged pixel for pixel.
 - Large office (the new default; **Office size: Compact / Large** in the settings, the compact office is unchanged pixel for pixel): the common room becomes the
   Lounge zone and an open annex of zones lies in front of it, each with a floor and a label of its own: Cafeteria, Meeting room, Library and Game room, with at
   least `2n + 4` places for `n` bots, bots spread over the zones, visits that prefer the lounge at night and the cafeteria around noon, and a way on foot to every place.

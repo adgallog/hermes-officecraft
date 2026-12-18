@@ -66,10 +66,16 @@ export function pileSpot(x, ty) {
  */
 export const cupOff = n => n > 0
 
-/** The pile at a seat (no-op without folders or on a back-row seat). */
-export function drawPile(px, x, ty, row, n) {
-  if (!n || !pileRow(row)) return
-  const s = pileSpot(x, ty)
+/** Where the pile lies on a one-sided desk (the large office: the bot sits behind it, facing us): on the desk top, right of its screens, clear of the bot (whose lap
+ *  is behind them) and of the next bot's screens. A pair of screens is wider: the pile goes further right. */
+export function frontPileSpot(x, ty, dual = false) {
+  return { x: x + (dual ? 0.7 : 0.46), y: ty + 0.62, w: 0.22, d: 0.14 }
+}
+
+/** The pile at a seat (no-op without folders, or on a back-row seat unless `front`: a one-sided desk of the large office, where every seat carries its pile). */
+export function drawPile(px, x, ty, row, n, front = false, dual = false) {
+  if (!n || !(front || pileRow(row))) return
+  const s = front ? frontPileSpot(x, ty, dual) : pileSpot(x, ty)
   folderPile(px, s.x, s.y, s.w, s.d, Math.min(PILE_MAX, n))
 }
 

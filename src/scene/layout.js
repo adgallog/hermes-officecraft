@@ -1,14 +1,19 @@
 /* Room layout: one pod per board, sized by its members, rows chosen for a pleasant aspect. Every bot keeps its desk on the island of its
    board; a bot that is not at work is in the common room (src/scene/lounge.js), a bot without a board always is. The islands never
    depend on who is at work. Works from 0 to 30 agents and 0 to 8 boards (and beyond). */
-import { CAP, SEAT_Z, SLAB, SW, TD, TW2, TH2, TY, WH, projectAt } from './constants.js'
-import { BLOCK_W, footprints, hallFront, loungeShape, presenceOf, slotsOf } from './lounge.js'
+import { CAP, SEAT_Z, SLAB, STRIP_PITCH, SW, TD, TW2, TH2, TY, WH, projectAt } from './constants.js'
+import { BLOCK_W, CYCLE_FRONT, footprints, hallFront, loungeShape, presenceOf, restingFacing, slotsOf } from './lounge.js'
 import { seatOrder } from './seating.js'
 import { annexOf, restOf, slotsByZone } from './zones.js'
 import { hueOfSlug, projectRanks } from './projects.js'
 
+export { restingFacing } from './lounge.js'
+
 const localeName = (p, q) => p.name.localeCompare(q.name, 'en')
 const SIZE_WEIGHT = 1.5
+/** The large office's desks are one-sided (every bot sits behind its desk and faces the camera): an island is a strip of at most this many seats,
+ *  and a longer team takes more strips, one behind the other, `STRIP_PITCH` tiles apart (a desk, the aisle of the strip behind it). */
+const STRIP_COLS = 8
 
 export function layoutScene(model) {
   const agents = model.agents || []
@@ -22,9 +27,10 @@ export function layoutScene(model) {
   for (const b of boards) {
     const members = seatOrder(agents.filter(a => a.home === b.slug).sort(localeName), model.seating)   // seating: by name unless the user chose hand-offs or a model order; every owner of a desk, at work or not
     const n = Math.max(2, members.length)
-    const cols = Math.ceil(n / 2)
+    const strips = large ? Math.ceil(n / STRIP_COLS) : 1
+    const cols = large ? Math.ceil(n / strips) : Math.ceil(n / 2)
     const w = Math.max(2.6, cols * SW)
-    pods.push({ b, w, n, cols, members, hue: hueOfSlug(b.slug, ranks) })
+    pods.push({ b, w, n, cols, strips, d: TD + (strips - 1) * STRIP_PITCH, members, hue: hueOfSlug(b.slug, ranks) })
   }
   // 2. rows of pods: keep the room close to a pleasant aspect whatever the number of boards (1 row for a small setup).
   // The common room is sized for the whole team: a strip on the right, then rows of corners under the islands' floor. How many corners a row of
@@ -43,6 +49,9 @@ export function layoutScene(model) {
     }
     return rows
   }
+  // the top of each row of islands (tiles) and how deep the islands end: the compact office's rows are all one desk deep
+  const topsOf = rs => (large ? rs.reduce((acc, row, i) => { acc.push(i ? acc[i - 1] + Math.max(TD, ...rs[i - 1].map(p => p.d)) + 3.6 : TY); return acc }, []) : rs.map((_, i) => TY + i * PITCH))
+  const depthOf = rs => (large ? topsOf(rs)[rs.length - 1] + Math.max(TD, ...rs[rs.length - 1].map(p => p.d)) + 1.9 : TY + (rs.length - 1) * PITCH + TD + 1.9)
   const restN = large ? restOf(agents.length) : agents.length   // the places the common room is sized for
   let rows = pack(1)
   let shape = null
@@ -50,12 +59,12 @@ export function layoutScene(model) {
   for (let r = 1; r <= Math.max(1, Math.min(4, pods.length)); r++) {
     const rs = pack(r)
     const podsW = Math.max(...rs.map(row => row.reduce((s, p) => s + p.w + GAP, GAP)))
-    const podsD = TY + (rs.length - 1) * PITCH + TD + 1.9
+    const podsD = depthOf(rs)
     // a row of the hall reaches left under the islands' floor, never past the left wall
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W))
     let hall = null   // the hall that makes the shallowest room (the fewest corners a row that does it)
     for (let c = 2; c <= maxCols; c++) {
-      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD))
+      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD), large ? CYCLE_FRONT : undefined)
       if (!hall || (!classic && sh.d < hall.d)) hall = sh
       if (classic) break
     }
@@ -65,18 +74,20 @@ export function layoutScene(model) {
       + (classic ? 0 : SIZE_WEIGHT * Math.log((podsW + 2 * BLOCK_W + 0.4 + Math.max(podsD, hall.d + 1.2)) / (podsW + LOUNGE_W + podsD)))
     if (score < bestScore) { bestScore = score; rows = rs; shape = hall }
   }
+  const tops = topsOf(rows)
   rows.forEach((row, ri) => {
     let x = GAP
-    const y0 = TY + ri * PITCH
+    const y0 = tops[ri]
     for (const p of row) {
       p.x0 = x; p.y0 = p.yc = y0; p.row = ri; p.seats = []
       for (let i = 0; i < p.n; i++) {
-        const sr = i < p.cols ? 0 : 1
-        const col = sr ? i - p.cols : i
+        const strip = large ? Math.floor(i / p.cols) : 0   // the large office: one-sided strips (src/scene/layout.js STRIP_PITCH), every seat is a back row's seat
+        const sr = large ? 0 : i < p.cols ? 0 : 1
+        const col = large ? i - strip * p.cols : sr ? i - p.cols : i
         const sx = x + (p.w - p.cols * SW) / 2 + col * SW + SW / 2
         const owner = p.members[i] || null
         const away = Boolean(owner) && !classic && presenceOf(owner, known) === 'lounge'   // its desk stays, empty: screen off, chair pushed back, nobody on the floor ring
-        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 - 0.5, agent: away ? null : owner, owner, away })
+        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 + strip * STRIP_PITCH - 0.5, ...(large ? { strip } : {}), agent: away ? null : owner, owner, away })
       }
       x += p.w + GAP
     }
@@ -99,7 +110,7 @@ export function layoutScene(model) {
   // 3. common room
   const L0 = podsEnd - 0.4
   const lounge = classic ? classicLounge(agents, known, L0) : loungeOf(agents, known, shape, L0, large)
-  const podsY = TY + (rows.length - 1) * PITCH + TD + 1.9
+  const podsY = depthOf(rows)
   let X = L0 + 4.4 + 2.4
   let Y = classic
     ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9)
@@ -117,7 +128,7 @@ export function layoutScene(model) {
     for (const a of agents) {
       if (presenceOf(a, known) !== 'lounge') continue
       const sp = lounge.spots[slots.get(a.name)]
-      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat, hall: !a.home || !known.has(a.home) })
+      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: restingFacing({ large }, sp.facing), seat: sp.seat, hall: !a.home || !known.has(a.home) })
     }
     lounge.seats.sort((p, q) => p.index - q.index)
     for (const s of lounge.seats) delete s.index
@@ -185,7 +196,7 @@ export function anchors(layout) {
   }
   for (const s of layout.lounge.seats) {
     const [sx, sy] = project(layout, s.x, s.y, 7)
-    out.push({ name: s.agent.name, sx, sy, below: s.facing === 'back', pod: null })
+    out.push({ name: s.agent.name, sx, sy, below: restingFacing(layout, s.facing) === 'back', pod: null })
   }
   return out
 }
@@ -199,7 +210,7 @@ export const loungeFurniture = layout => footprints(layout.lounge.blocks || [])
  */
 export function boardAnchors(layout) {
   return layout.pods.map(p => {
-    const [sx, sy] = project(layout, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0)
+    const [sx, sy] = project(layout, p.x0 + p.w / 2, p.y0 + p.d + 1.2, 0)
     const [wx, wy] = project(layout, p.wx0 + p.ww / 2, 0, 67)
     return { slug: p.b.slug, sx, sy, span: (p.w / 2) * TW2, wx, wy, wspan: (p.ww / 2) * TW2 }
   })

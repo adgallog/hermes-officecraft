@@ -11,9 +11,9 @@
    An island label sits on the FRONT EDGE of its rug and slides only along that edge. */
 import { agentSprite } from './agent.js'
 import { floorProps } from './floorprops.js'
-import { loungeFurniture } from './layout.js'
+import { loungeFurniture, restingFacing } from './layout.js'
 import { restPose } from './wander.js'
-import { DESK_Z, SEAT_Z, TD, TH2, TW2, WH, projectAt } from './constants.js'
+import { DESK_Z, SEAT_Z, STRIP_PITCH, TD, TH2, TW2, WH, projectAt } from './constants.js'
 
 /** What a label says: the display name and the card's code (nothing else; no state word, no time, no count). */
 export function labelOf(agent, tag) {
@@ -75,14 +75,14 @@ export function spriteBoxes(layout, opt) {
     const [ax, ay] = projectAt(ox, oy, x, y, z).map(Math.round)
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 })
   }
-  for (const p of layout.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, s.row ? 'back' : 'front')
+  for (const p of layout.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, restingFacing(layout, s.row ? 'back' : 'front'))
   // a bot of the room is boxed with its pose (an activity makes it wider or taller); one that walks is listed at its goal, standing
   const night = Boolean(opt?.night)
   for (const s of layout.lounge.seats) {
     const pose = s.walking ? 'walk' : opt?.art ? (s.pose !== undefined ? s.pose : restPose(s.agent, s, night)) : null
     if (s.walking) add(s.agent, s.x, s.y, s.z ?? SEAT_Z, s.facing ?? 'back', undefined, pose)
     else if (s.kind === 'sofa') add(s.agent, s.x, s.y, 6, 'front', 'sofa', pose)
-    else add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? 'back', undefined, pose)
+    else add(s.agent, s.x, s.y, s.z ?? 7, restingFacing(layout, s.facing ?? 'back'), undefined, pose)
   }
   return out
 }
@@ -97,7 +97,7 @@ function decorHulls(layout) {
   ;(layout.furniture || []).forEach((ax, i, a) => H.push(i === 0 && a.length > 1 ? boxHull(ax - 0.65, 0.05, 0, 1.3, 0.4, 40) : boxHull(ax - 0.5, 0.05, 0, 1, 0.6, 40)))
   H.push(boxHull(L0 + 0.25, 0.05, 0, 2.3, 0.55, 28), boxHull(L0 + 2.7, 0.1, 0, 0.4, 0.4, 30))
   for (const p of layout.pods) {
-    H.push(Object.assign(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }))
+    for (let k = 0; k < (p.strips || 1); k++) H.push(Object.assign(boxHull(p.x0, p.y0 + k * STRIP_PITCH, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }))
     if (p.wx0 != null) H.push(Object.assign([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)], { board: p.b.slug }))
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3.0, 0, 1.6, 0.8, 9))

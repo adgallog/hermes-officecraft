@@ -58,17 +58,35 @@ export const BLOCKS = Object.freeze({
   // the kinds below belong to the zones of the large office (src/scene/zones.js); the compact room never uses them
   meet: { spots: [sit('meet', 1.25, 0.55, 'front'), sit('meet', 2.15, 0.55, 'front'), sit('meet', 1.25, 2.45, 'back'), sit('meet', 2.15, 2.45, 'back')], foot: [{ x: 0.75, y: 1.0, w: 1.8, d: 1.0, h: 14 }, { x: 3.0, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
   lib: { spots: [0.7, 1.7, 2.7].map(dx => sit('lib', dx, 1.8, 'back')), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
-  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] }   // a piece of the room without places
+  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] },   // a piece of the room without places
+  // the kinds below are the large office's FRONT versions (the camera sees every bot from the front when it sits or stands still, src/scene/layout.js restingFacing):
+  // the bots stand on the far side of what they use and the piece is drawn after them. The places keep the kind of their old version (what a bot does there, and
+  // what a sprite pack draws, is the same); the compact room never uses them.
+  consoleF: { spots: [0.7, 1.7, 2.7].map(dx => sit('console', dx, 0.8, 'front')), foot: [{ x: 0.75, y: 1.75, w: 1.9, d: 0.45, h: 19 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 0.3, w: 0.7, d: 0.8, h: 16 }))] },
+  tableF: { spots: [1.0, 1.7, 2.4].map(dx => sit('table', dx, 0.55, 'front')).concat(sit('table', 0.55, 1.55, 'front')), foot: [{ x: 0.95, y: 1.1, w: 1.5, d: 0.8, h: 14 }] },
+  armF: { spots: [0.7, 1.7, 2.7].map(dx => sit('arm', dx, 0.9, 'front')), foot: [{ x: 1.1, y: 1.75, w: 1.2, d: 0.55, h: 7 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 0.4, w: 0.7, d: 0.8, h: 16 }))] },
+  foosballF: { spots: [stand('foosball', 1.25, 0.5, 'front'), stand('foosball', 2.15, 0.5, 'front')], foot: [{ x: 0.85, y: 1.1, w: 1.7, d: 0.8, h: 13 }] },
+  coffeeF: { spots: [1.3, 2.3].map(dx => stand('coffee', dx, 1.3, 'front')), foot: [{ x: 0.6, y: 1.9, w: 2.4, d: 0.55, h: 22 }] },
+  meetF: { spots: [sit('meet', 1.25, 0.55, 'front'), sit('meet', 2.15, 0.55, 'front'), sit('meet', 0.5, 1.5, 'front')], foot: [{ x: 0.75, y: 1.0, w: 1.8, d: 1.0, h: 14 }, { x: 3.0, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
+  libF: { spots: [0.7, 1.7, 2.7].map(dx => sit('lib', dx, 1.5, 'front')), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map(dx => ({ x: dx - 0.35, y: 1.0, w: 0.7, d: 0.8, h: 16 }))] }
 })
+
+/**
+ * What a bot that is not walking looks at. In the large office a bot that sits or stands still always faces the camera ('front'); only a walking bot turns its
+ * back, as its way goes (src/scene/wander.js). The compact office keeps what its places say. `layout`: a layout, or anything with a `large` flag.
+ */
+export const restingFacing = (layout, facing) => (layout && layout.large ? 'front' : facing)
 
 /** The blocks after the sofa corner, in the order they are added to the room (then the cycle starts again). 17 places a cycle. */
 export const CYCLE = Object.freeze(['console', 'table', 'bean', 'arm', 'foosball', 'coffee'])
+/** The same cycle with the large office's front versions (every place of them faces the camera). 17 places a cycle. */
+export const CYCLE_FRONT = Object.freeze(['consoleF', 'tableF', 'bean', 'armF', 'foosballF', 'coffeeF'])
 
 /** The kinds of the blocks a team of `n` needs, the sofa corner first: enough places for all of them and one more (a bot can always go for a visit). */
-export function loungeKinds(n) {
+export function loungeKinds(n, cycle = CYCLE) {
   const kinds = ['sofa']
   let cap = BLOCKS.sofa.spots.length
-  for (let i = 0; cap < n + 1; i++) { const k = CYCLE[i % CYCLE.length]; kinds.push(k); cap += BLOCKS[k].spots.length }
+  for (let i = 0; cap < n + 1; i++) { const k = cycle[i % cycle.length]; kinds.push(k); cap += BLOCKS[k].spots.length }
   return kinds
 }
 
@@ -91,14 +109,14 @@ function cellAt(k, cols, front) {
  * (2 at least), `front` = where the hall starts (hallFront). Blocks and spots are listed in a stable order; a larger team only appends.
  * The strip is 2 corners wide (`w`); the hall reaches `left` (<= 0) to the left of the origin.
  */
-export function loungeShape(n, cols, front) {
+export function loungeShape(n, cols, front, cycle = CYCLE) {
   const c = Math.max(2, cols)
   const blocks = []
   const spots = []
   const seen = {}
   let d = SOFA_BOTTOM
   let left = 0
-  loungeKinds(n).forEach((kind, i) => {
+  loungeKinds(n, cycle).forEach((kind, i) => {
     const o = i === 0 ? { x: 0, y: 0 } : cellAt(i - 1, c, front)
     seen[kind] = (seen[kind] || 0) + 1
     const id = kind === 'sofa' ? 'sofa' : `${kind}-${seen[kind]}`

@@ -25,9 +25,9 @@
      walkers  the bots that walk now (the subset of `bots` with walking = true), in name order
      key      a string that changes when a bot starts or ends a walk or changes place or activity (the page re-places its labels then)
    withMotion(layout, result) -> the layout as it stands now (bots on the places they occupy, walkers set apart): draw.js, labels.js and the page read it. */
-import { CHAIR_PULL, SEAT_Z, TD } from './constants.js'
+import { CHAIR_PULL, SEAT_Z, STRIP_PITCH, TD } from './constants.js'
 import { floorProps } from './floorprops.js'
-import { loungeFurniture } from './layout.js'
+import { loungeFurniture, restingFacing } from './layout.js'
 import { hash } from './util.js'
 import { zoneLiking, zoneOfSpot } from './zones.js'
 
@@ -79,7 +79,7 @@ export function activityOf(name, kind, night, epoch = 0) {
 const GRIDS = new WeakMap()
 
 /** Per kind of block: [x, y, w, d] in tiles from its corner, the strip between its screen or low table and its seats. */
-const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75] }
+const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55] }
 
 /**
  * The box of the chair of a desk when its bot is out of it (draw.js pulls it back from the desk by CHAIR_PULL): [x0, y0, x1, y1] in tiles, the seat and its back.
@@ -96,7 +96,8 @@ export function obstacles(layout, season = null) {
   const { X, Y, pods, you, lounge } = layout
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]]
   for (const p of pods) {
-    B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8])
+    if (layout.large) for (let k = 0; k < (p.strips || 1); k++) B.push([p.x0 - 0.2, p.y0 + k * STRIP_PITCH - 0.8, p.x0 + p.w + 0.2, p.y0 + k * STRIP_PITCH + TD + 0.3])   // one-sided desks: nobody sits on their far side
+    else B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8])
     // the chair of every desk that has an owner: whoever sits there may go for a visit at any time, and the chair then stands out of the island's box
     for (const s of p.seats) if (s.owner) B.push(pulledChairBox(s, 0.1))
   }
@@ -149,7 +150,7 @@ export function gridOf(layout, season = null) {
     }
     if (size > biggest) { biggest = size; main = s }
   }
-  const g = { nx, ny, blocked, area, main, season, seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout.large), seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
   GRIDS.set(layout, g)
   return g
 }
@@ -277,12 +278,12 @@ function sees(g, hard, x0, y0, x1, y1, keep = null) {
     }
   }
   const n = Math.max(1, Math.ceil(len / 0.1))
-  const nx = len ? (y1 - y0) / len : 0   // the line's normal: a bot is not a point, the line keeps 0.2 tile clear on each side
+  const nx = len ? (y1 - y0) / len : 0   // the line's normal: a bot is not a point, the line keeps 0.2 tile clear on each side (0.3 in the large office, whose furniture is a cell's fringe past the cells it shuts)
   const ny = len ? (x0 - x1) / len : 0
   for (let k = 0; k <= n; k++) {
     const x = x0 + ((x1 - x0) * k) / n
     const y = y0 + ((y1 - y0) * k) / n
-    for (const s of [0, 0.2, -0.2]) {
+    for (const s of g.large ? [0, 0.3, -0.3] : [0, 0.2, -0.2]) {
       const c = cellOf(g, x + nx * s, y + ny * s)
       if (g.blocked[c] || (hard && hard.has(c))) return false
     }
@@ -740,7 +741,7 @@ function present(ctx, state, nowMs, night) {
   }
   const sitting = a => {
     const d = deskOf.get(a.name)
-    return { name: a.name, at: 'desk', spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? 'back' : 'front', seat: 'sit', pose: null, sleeping: false, walking: false, step: 0 }
+    return { name: a.name, at: 'desk', spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: restingFacing(ctx, d && d.row ? 'back' : 'front'), seat: 'sit', pose: null, sleeping: false, walking: false, step: 0 }
   }
   for (const a of list) {
     const b = state.get(a.name)

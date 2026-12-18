@@ -173,3 +173,25 @@ export function fridge(px, X0, Y0) {
   box(px, X0 + 0.66, Y0 + 0.7, 14, 0.05, 0.05, 10, shadeFor(hx('#8a95a0')))
   box(px, X0 + 0.2, Y0 + 0.7, 36, 0.12, 0.04, 2, shadeFor(hx('#e76f51')))
 }
+
+/**
+ * The screen of tvCorner seen from behind, for the large office, where the bots sit on its far side and face the camera: a low cabinet, the back of the set (a dark
+ * housing with its vents and a small light), a speaker at each end, and the console and its pads on the floor between the set and the sofas. The picture faces
+ * the bots, so the camera sees none of it; by night the floor before the set glows with it. Kept low (the bots' heads stay above it).
+ */
+export function tvBack(px, X0, Y0, frame, night) {
+  box(px, X0 + 0.75, Y0 + 1.75, 0, 1.9, 0.45, 8, wood())
+  const sx0 = X0 + 1.05
+  box(px, sx0 - 0.06, Y0 + 1.82, 8, 1.42, 0.1, 11, { t: PAL.bezel, l: mulc(PAL.bezel, 1.5), r: PAL.bezel })
+  box(px, sx0 + 0.25, Y0 + 1.92, 8, 0.8, 0.1, 8, { t: mulc(PAL.bezel, 1.3), l: mulc(PAL.bezel, 1.9), r: mulc(PAL.bezel, 1.1) })   // the bulge of the housing
+  for (let i = 0; i < 3; i++) box(px, sx0 + 0.35 + i * 0.22, Y0 + 2.02, 11 + i % 2, 0.12, 0.02, 1, shadeFor(PAL.bezel))   // vents
+  px.put(...px.P(sx0 + 1.1, Y0 + 1.93, 10).map(Math.round), E(night || frame % 4 < 2 ? hx('#5cd68a') : hx('#2f6f4a')), true)
+  box(px, X0 + 0.8, Y0 + 1.82, 8, 0.22, 0.3, 6, { t: PAL.rackT, l: PAL.rack, r: mulc(PAL.rack, 0.8) })
+  box(px, X0 + 2.4, Y0 + 1.82, 8, 0.22, 0.3, 6, { t: PAL.rackT, l: PAL.rack, r: mulc(PAL.rack, 0.8) })
+  box(px, X0 + 1.55, Y0 + 1.3, 0, 0.5, 0.26, 2, { t: hx('#e9edf1'), l: hx('#c3cbd3'), r: hx('#9aa5b0') })
+  box(px, X0 + 1.15, Y0 + 1.5, 0, 0.2, 0.14, 1, { t: hx('#2c3040'), l: hx('#23262f'), r: hx('#1b1d25') })
+  box(px, X0 + 2.0, Y0 + 1.55, 0, 0.2, 0.14, 1, { t: hx('#4a2c3a'), l: hx('#3a2230'), r: hx('#2b1a24') })
+  if (night) {
+    px.poly([px.P(X0 + 0.5, Y0 + 1.0, 0), px.P(X0 + 2.9, Y0 + 1.0, 0), px.P(X0 + 2.7, Y0 + 1.7, 0), px.P(X0 + 0.7, Y0 + 1.7, 0)], (x, y) => { px.mix(Math.floor(x), Math.floor(y), [120, 170, 255], 0.13); return null })
+  }
+}

@@ -2,12 +2,13 @@
 import { agentSpriteKept, GREY_STATES } from './agent.js'
 import { drawClockHands } from './clock.js'
 import { E, hslc, hx, mulc } from './color.js'
-import { CHAIR_PULL, DESK_Z, SEAT_Z, TD } from './constants.js'
+import { CHAIR_PULL, DESK_Z, SEAT_Z, STRIP_PITCH, TD } from './constants.js'
 import { beacon, bell, extinguisher, mascot, movingBox, nightLight, pumpkin, trophyCabinetLeft, xmasTree } from './decor.js'
 import { floorProps } from './floorprops.js'
 import { BLOCKS } from './lounge.js'
+import { restingFacing } from './layout.js'
 import { pulledChairBox, restPose } from './wander.js'
-import { boardGame, conferenceTable, foosTable, fridge, laidTable, teaBar, tvCorner } from './breakroom.js'
+import { boardGame, conferenceTable, foosTable, fridge, laidTable, teaBar, tvBack, tvCorner } from './breakroom.js'
 import { cupOff, drawPile, pileOf } from './pile.js'
 import { deskProps, drawChairBack, drawChairSeat, drawMonitor, halo, haloOf, meetingTable, plant, screenGlow, screenLight, steam } from './furniture.js'
 import { mailRoom, pendingDecisions, powerCut, powerPanel, shiftBoard, yourDesk } from './infra.js'
@@ -86,7 +87,7 @@ export function podArea(layout, p) {
   const rx0 = p.x0 - 0.45
   const ry0 = p.y0 - 1.2
   const rw = p.w + 0.9
-  const rd = TD + 2.4
+  const rd = (p.d ?? TD) + 2.4
   const pts = [P(rx0, ry0, 0), P(rx0 + rw, ry0, 0), P(rx0, ry0 + rd, 0), P(rx0 + rw, ry0 + rd, 0)]
   const box = { x0: Math.min(...pts.map(q => q[0])) - 2, x1: Math.max(...pts.map(q => q[0])) + 2, y0: Math.min(...pts.map(q => q[1])) - 56, y1: Math.max(...pts.map(q => q[1])) + 3 }
   const inFloor = (x, y) => {
@@ -106,7 +107,11 @@ const RING_REST = [226, 230, 238]
  * What each kind of block of the common room is made of, in painter's order (back to front): a number is its k-th place (a seat, a stand), a name is a piece of
  * furniture of `prop` (drawBlocks). Every kind of lounge.js BLOCKS has its entry (the sofa corner is drawn apart: none).
  */
-export const BLOCK_PIECES = Object.freeze({ sofa: [], console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1], meet: [0, 1, 'mtable', 2, 3], lib: ['shelf', 0, 1, 2], fridge: ['fridge'] })
+export const BLOCK_PIECES = Object.freeze({
+  sofa: [], console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1], meet: [0, 1, 'mtable', 2, 3], lib: ['shelf', 0, 1, 2], fridge: ['fridge'],
+  // the large office's front versions: the bots first, what they use after them (it stands between them and the camera)
+  consoleF: [0, 1, 2, 'tvBack'], tableF: [0, 1, 2, 3, 'table'], armF: [0, 1, 2, 'lowF'], foosballF: [0, 1, 'fb'], coffeeF: [0, 1, 'barF'], meetF: [0, 1, 2, 'mtable'], libF: ['shelf', 0, 1, 2]
+})
 
 /** The frame buffers of the callers that paint frame after frame (`opts.reuse`): one per scene size (W x H), the last few sizes kept. A layout is made
  *  again at every walk of the common room, a size almost never changes: a buffer per layout would be a new 0.8 MB every few seconds. */
@@ -305,56 +310,62 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     // the project filter washes the whole island in one go, the walkers who pass between its pieces excepted
     const a = dimPods.has(p.b.slug) ? podArea(layout, p) : null
     washing = a ? washOpen(px, a.box, a.inFloor, night) : null
-    for (const s of p.seats) if (s.away && !s.row) pulledChair(p, s)
-    const TY = p.y0
-    const r0 = p.seats.filter(s => s.row === 0)
-    const r1 = p.seats.filter(s => s.row === 1)
-    // each piece of the island is drawn after the walkers behind it: the seats of the back row, the desk, the seats of the front row
-    for (const s of r0) {
-      if (s.away) continue
-      flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3])
-      if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null)
-      drawChairSeat(px, s.x, s.y)
-      if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
-      if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'front')
-    }
-    flush([p.x0, TY, p.x0 + p.w, TY + TD])
-    for (const [lx, ly] of [[p.x0 + 0.08, TY + 0.08], [p.x0 + p.w - 0.16, TY + 0.08], [p.x0 + 0.08, TY + TD - 0.16], [p.x0 + p.w - 0.16, TY + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg))
-    box(px, p.x0, TY, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx('#ffffff') })
-    if (art && night) {
-      // a lit screen lights the desk top before it, on its agent's side (what stands on the desk is drawn over it)
-      for (const s of p.seats) {
-        const c = s.agent ? screenLight(s.agent.state) : null
-        if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY + TD / 2 + 0.16 : TY + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY + TD - 0.02 : TY + 0.5, DESK_Z, c, s.agent.state === 'working' ? 0.22 : 0.13)
+    // the strips of the island (one in the compact office; the large office's desks are one-sided, a long team sits in several strips, one behind the other)
+    for (let k = 0; k < (p.strips || 1); k++) {
+      const TY = p.y0 + k * STRIP_PITCH
+      for (const s of p.seats) if (s.away && !s.row && (s.strip || 0) === k) pulledChair(p, s)
+      const r0 = p.seats.filter(s => s.row === 0 && (s.strip || 0) === k)
+      const r1 = p.seats.filter(s => s.row === 1)
+      // each piece of the island is drawn after the walkers behind it: the seats of the back row, the desk, the seats of the front row
+      for (const s of r0) {
+        if (s.away) continue
+        flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3])
+        if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
+        drawChairBack(px, s.x, s.y, -1, art ? p.hue : null)
+        drawChairSeat(px, s.x, s.y)
+        if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
+        if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, restingFacing(layout, 'front'))
+      }
+      flush([p.x0, TY, p.x0 + p.w, TY + TD])
+      for (const [lx, ly] of [[p.x0 + 0.08, TY + 0.08], [p.x0 + p.w - 0.16, TY + 0.08], [p.x0 + 0.08, TY + TD - 0.16], [p.x0 + p.w - 0.16, TY + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg))
+      box(px, p.x0, TY, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx('#ffffff') })
+      if (art && night) {
+        // a lit screen lights the desk top before it, on its agent's side (what stands on the desk is drawn over it)
+        for (const s of p.seats) {
+          const c = s.agent ? screenLight(s.agent.state) : null
+          if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY + TD / 2 + 0.16 : TY + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY + TD - 0.02 : TY + 0.5, DESK_Z, c, s.agent.state === 'working' ? 0.22 : 0.13)
+        }
+      }
+      for (const s of r0) {
+        deskProps(px, s.x, TY + 0.12, s.owner, 0, sober, art ? frame : null)
+        const L = s.owner ? lookOf(s.owner.name) : null
+        if (L && L.dual) { drawMonitor(px, s.x - 0.62, TY + 0.5, 0.58, false); drawMonitor(px, s.x + 0.02, TY + 0.5, 0.58, false) } else drawMonitor(px, s.x - 0.36, TY + 0.5, 0.72, false)
+        if (art && layout.large) drawPile(px, s.x, TY, 0, pileOf(s.owner), true, Boolean(L && L.dual))   // a one-sided desk: the pile lies on the desk beside the screens
+      }
+      // the partition between the two halves of the desk; a one-sided desk has the island's colour on its front panel instead (under the desk top)
+      if (layout.large) box(px, p.x0 + 0.05, TY + TD - 0.07, DESK_Z - 9, p.w - 0.1, 0.06, 7, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) })
+      else box(px, p.x0 + 0.05, TY + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) })
+      for (const s of r1) {
+        const L = s.owner ? lookOf(s.owner.name) : null
+        if (L && L.dual) { drawMonitor(px, s.x - 0.6, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night); drawMonitor(px, s.x + 0.02, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night) } else drawMonitor(px, s.x - 0.36, TY + TD / 2 + 0.1, 0.72, true, s.agent, frame, night)
+        if (art) drawPile(px, s.x, TY, 1, pileOf(s.owner))   // the pile of folders, between its screens and its keyboard (front row only)
+        deskProps(px, s.x, TY + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)))   // no cup beside the pile
+      }
+
+      for (const s of r1) {
+        if (s.away) continue
+        flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45])
+        if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
+        drawChairSeat(px, s.x, s.y)
+        if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
+        const hung = art && s.agent?.state === 'new'   // the jacket hangs on the chair's back, not behind it
+        if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'back')
+        drawChairBack(px, s.x, s.y, 1, art ? p.hue : null)
+        if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, 'back')
       }
     }
-    for (const s of r0) {
-      deskProps(px, s.x, TY + 0.12, s.owner, 0, sober, art ? frame : null)
-      const L = s.owner ? lookOf(s.owner.name) : null
-      if (L && L.dual) { drawMonitor(px, s.x - 0.62, TY + 0.5, 0.58, false); drawMonitor(px, s.x + 0.02, TY + 0.5, 0.58, false) } else drawMonitor(px, s.x - 0.36, TY + 0.5, 0.72, false)
-    }
-    box(px, p.x0 + 0.05, TY + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) })
-    for (const s of r1) {
-      const L = s.owner ? lookOf(s.owner.name) : null
-      if (L && L.dual) { drawMonitor(px, s.x - 0.6, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night); drawMonitor(px, s.x + 0.02, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night) } else drawMonitor(px, s.x - 0.36, TY + TD / 2 + 0.1, 0.72, true, s.agent, frame, night)
-      if (art) drawPile(px, s.x, TY, 1, pileOf(s.owner))   // the pile of folders, between its screens and its keyboard (front row only)
-      deskProps(px, s.x, TY + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)))   // no cup beside the pile
-    }
-
-    for (const s of r1) {
-      if (s.away) continue
-      flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45])
-      if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairSeat(px, s.x, s.y)
-      if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
-      const hung = art && s.agent?.state === 'new'   // the jacket hangs on the chair's back, not behind it
-      if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'back')
-      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null)
-      if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, 'back')
-    }
-    if (has('owl') && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY + TD - 0.25, night)
-    if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, TY + TD / 2, frame)
+    if (has('owl') && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, p.y0 + p.d - 0.25, night)
+    if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, p.y0 + p.d / 2, frame)
     if (!sober) for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1))
     for (const s of p.seats) if (s.away && s.row) pulledChair(p, s)
     if (washing) washClose(px, washing)
@@ -375,15 +386,18 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       const upright = art && sp.seat === 'stand' && pose   // it stands: no stool under it
       if (a) halo(px, sp.x, sp.y, a.state, frame, art)
       const rimmed = sp.kind === 'arm' || sp.kind === 'console' || sp.kind === 'lib'   // an armchair has a back behind the bot
+      const facing = restingFacing(layout, sp.facing)
+      const toUs = rimmed && facing === 'front'   // it faces the camera: the chair's back is behind it, drawn before it
+      if (toUs) box(px, sp.x - 0.35, sp.y - 0.5, 0, 0.7, 0.18, 15, cush)
       if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush)
       else if (sp.kind === 'bean') box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)))
       else if (!upright && !(art && sp.kind === 'foosball')) { box(px, sp.x - 0.04, sp.y - 0.04, 0, 0.08, 0.08, sp.z - 2, shadeFor(PAL.chairBase)); box(px, sp.x - 0.2, sp.y - 0.2, sp.z - 2, 0.4, 0.4, 2, { t: PAL.cushion, l: mulc(PAL.cushion, 0.84), r: mulc(PAL.cushion, 0.7) }) }
-      const hung = rimmed && art && a?.state === 'new'
+      const hung = rimmed && !toUs && art && a?.state === 'new'
       if (a) {
         if (a.name === selected) ring(sp.x, sp.y, a.state)
-        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, undefined, washHall(a), pose, 0, sp.kind)   // the kind of seat: the legs, a book on a bean bag
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, facing, undefined, washHall(a), pose, 0, sp.kind)   // the kind of seat: the legs, a book on a bean bag
       }
-      if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush)
+      if (rimmed && !toUs) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush)
       if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, 'back', undefined, washHall(a))
     }
     const prop = (b, name) => {
@@ -409,6 +423,15 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
         case 'low':
           boardGame(px, X0, Y0)
           break
+        case 'lowF':
+          boardGame(px, X0, Y0 + 1.3)
+          break
+        case 'tvBack':
+          tvBack(px, X0, Y0, frame, night)
+          break
+        case 'barF':
+          teaBar(px, X0, Y0 + 1.6, frame, steam)
+          break
         case 'fb':
           foosTable(px, X0, Y0, frame)
           break
@@ -425,19 +448,19 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       }
     }
     // each piece is drawn after the walkers behind it: its own footprint, not the corner of its block (a walker goes through the block's aisles)
+    const pieces = []
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
       for (const step of BLOCK_PIECES[b.kind]) {   // a kind with no entry is a mistake: the corner would be left bare (tests/js/large-office.test.mjs asks every kind of BLOCKS)
         if (typeof step === 'number') {
           const sp = spotBy.get(b.spots[step])
-          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === 'arm' || sp.kind === 'console' || sp.kind === 'lib' ? 0.45 : 0.3)])
-          place(sp.id)
+          pieces.push({ box: [sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === 'arm' || sp.kind === 'console' || sp.kind === 'lib' ? 0.45 : 0.3)], run: () => place(sp.id) })
         } else {
           const f = BLOCKS[b.kind].foot[0]
-          flush([b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d])
-          prop(b, step)
+          pieces.push({ box: [b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d], run: () => prop(b, step) })
         }
       }
     }
+    for (const q of pieces) { flush(q.box); q.run() }
   }
   // lounge: sofa (faces +y), coffee table, armchairs (face -y)
   flush([L0 + 0.35, 1.4, L0 + 3.45, 2.45])

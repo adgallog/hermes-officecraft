@@ -183,7 +183,7 @@ test('every furnished kind of the large office changes the picture where it stan
     assert.ok(changed > 25, `${b.id}: ${changed} pixels drawn`)
     kinds.add(b.kind)
   }
-  for (const kind of ['coffee', 'table', 'meet', 'lib', 'bean', 'foosball', 'console', 'fridge']) assert.ok(kinds.has(kind), `${kind} is in the large office`)
+  for (const kind of ['coffeeF', 'tableF', 'meetF', 'libF', 'bean', 'foosballF', 'consoleF', 'fridge']) assert.ok(kinds.has(kind), `${kind} is in the large office`)
 })
 
 test('every kind of place does an action a sprite pack may hold: no new action', () => {

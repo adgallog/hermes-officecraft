@@ -8,8 +8,8 @@
      meet   meeting tables with chairs round them (sit)
      lib    shelves and armchairs ('read')
      games  foosball tables ('foosball') and a screen with its sofa ('console')
-   Every block kind is one of lounge.js, and every kind does one of the actions a sprite pack may hold (spritePacks.js ACTIONS): no new action. */
-import { BLOCKS, BLOCK_D, BLOCK_W, loungeKinds, slotsOf } from './lounge.js'
+   Every block kind is one of lounge.js (its front version: a bot that sits or stands still faces the camera, and what it uses stands in front of it), and every kind does one of the actions a sprite pack may hold (spritePacks.js ACTIONS): no new action. */
+import { BLOCKS, BLOCK_D, BLOCK_W, CYCLE_FRONT, loungeKinds, restingFacing, slotsOf } from './lounge.js'
 import { hslc } from './color.js'
 import { hash } from './util.js'
 
@@ -18,12 +18,12 @@ export const ZONE_IDS = Object.freeze(['rest', 'cafe', 'meet', 'lib', 'games'])
 /** The zones of the annex only. */
 export const ANNEX_IDS = Object.freeze(['cafe', 'meet', 'lib', 'games'])
 
-/** The blocks of each zone, in the order they are added (the cycle starts again when it ends). */
+/** The blocks of each zone, in the order they are added (the cycle starts again when it ends). The front versions of lounge.js: every bot faces the camera. */
 export const ZONE_PLAN = Object.freeze({
-  cafe: Object.freeze(['coffee', 'table', 'table', 'coffee', 'table']),
-  meet: Object.freeze(['meet']),
-  lib: Object.freeze(['lib', 'bean']),
-  games: Object.freeze(['foosball', 'console'])
+  cafe: Object.freeze(['coffeeF', 'tableF', 'tableF', 'coffeeF', 'tableF']),
+  meet: Object.freeze(['meetF']),
+  lib: Object.freeze(['libF', 'bean']),
+  games: Object.freeze(['foosballF', 'consoleF'])
 })
 /** How many blocks a zone has at least (a zone is never a bare floor). */
 const BASE_BLOCKS = 4
@@ -61,7 +61,7 @@ export function annexOf(n, X0, yStart) {
   const kindsOf = z => Array.from({ length: count[z] }, (_, k) => blockKind(z, k))
   const total = () => ANNEX_IDS.reduce((s, z) => s + placesOf(kindsOf(z)), 0)
   let need = 0
-  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - placesOf(loungeKinds(restOf(m))))
+  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - placesOf(loungeKinds(restOf(m), CYCLE_FRONT)))
   for (let i = 0; total() < need && i < 10_000; i++) count[ANNEX_IDS[i % ANNEX_IDS.length]]++
   // rows of zones: the depth of a row is that of its deepest zone
   const rows = []
@@ -88,7 +88,7 @@ export function annexOf(n, X0, yStart) {
         const id = `${z}-${kind}-${seen[kind]}`
         const o = { x: left + (k % bc) * BLOCK_W, y: y + HEADER + Math.floor(k / bc) * ROW_D }
         const ids = BLOCKS[kind].spots.map((s, j) => {
-          const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: s.facing, seat: s.seat, block: id, zone: z }
+          const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: restingFacing({ large: true }, s.facing), seat: s.seat, block: id, zone: z }
           spots.push(sp)
           return sp.id
         })

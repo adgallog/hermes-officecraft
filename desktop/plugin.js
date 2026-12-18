@@ -659,6 +659,7 @@ var DESK_Z = 14;
 var SEAT_Z = 9;
 var CHAIR_PULL = 0.34;
 var projectAt = (ox, oy, x, y, z = 0) => [ox + (x - y) * TW2, oy + (x + y) * TH2 - z];
+var STRIP_PITCH = 3.9;
 
 // src/scene/util.js
 function hash(str4) {
@@ -13639,15 +13640,27 @@ var BLOCKS = Object.freeze({
   // the kinds below belong to the zones of the large office (src/scene/zones.js); the compact room never uses them
   meet: { spots: [sit("meet", 1.25, 0.55, "front"), sit("meet", 2.15, 0.55, "front"), sit("meet", 1.25, 2.45, "back"), sit("meet", 2.15, 2.45, "back")], foot: [{ x: 0.75, y: 1, w: 1.8, d: 1, h: 14 }, { x: 3, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
   lib: { spots: [0.7, 1.7, 2.7].map((dx) => sit("lib", dx, 1.8, "back")), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
-  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] }
+  fridge: { spots: [], foot: [{ x: 0, y: 0, w: 0.8, d: 0.7, h: 42 }] },
   // a piece of the room without places
+  // the kinds below are the large office's FRONT versions (the camera sees every bot from the front when it sits or stands still, src/scene/layout.js restingFacing):
+  // the bots stand on the far side of what they use and the piece is drawn after them. The places keep the kind of their old version (what a bot does there, and
+  // what a sprite pack draws, is the same); the compact room never uses them.
+  consoleF: { spots: [0.7, 1.7, 2.7].map((dx) => sit("console", dx, 0.8, "front")), foot: [{ x: 0.75, y: 1.75, w: 1.9, d: 0.45, h: 19 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 0.3, w: 0.7, d: 0.8, h: 16 }))] },
+  tableF: { spots: [1, 1.7, 2.4].map((dx) => sit("table", dx, 0.55, "front")).concat(sit("table", 0.55, 1.55, "front")), foot: [{ x: 0.95, y: 1.1, w: 1.5, d: 0.8, h: 14 }] },
+  armF: { spots: [0.7, 1.7, 2.7].map((dx) => sit("arm", dx, 0.9, "front")), foot: [{ x: 1.1, y: 1.75, w: 1.2, d: 0.55, h: 7 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 0.4, w: 0.7, d: 0.8, h: 16 }))] },
+  foosballF: { spots: [stand("foosball", 1.25, 0.5, "front"), stand("foosball", 2.15, 0.5, "front")], foot: [{ x: 0.85, y: 1.1, w: 1.7, d: 0.8, h: 13 }] },
+  coffeeF: { spots: [1.3, 2.3].map((dx) => stand("coffee", dx, 1.3, "front")), foot: [{ x: 0.6, y: 1.9, w: 2.4, d: 0.55, h: 22 }] },
+  meetF: { spots: [sit("meet", 1.25, 0.55, "front"), sit("meet", 2.15, 0.55, "front"), sit("meet", 0.5, 1.5, "front")], foot: [{ x: 0.75, y: 1, w: 1.8, d: 1, h: 14 }, { x: 3, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
+  libF: { spots: [0.7, 1.7, 2.7].map((dx) => sit("lib", dx, 1.5, "front")), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1, w: 0.7, d: 0.8, h: 16 }))] }
 });
+var restingFacing = (layout2, facing) => layout2 && layout2.large ? "front" : facing;
 var CYCLE = Object.freeze(["console", "table", "bean", "arm", "foosball", "coffee"]);
-function loungeKinds(n) {
+var CYCLE_FRONT = Object.freeze(["consoleF", "tableF", "bean", "armF", "foosballF", "coffeeF"]);
+function loungeKinds(n, cycle = CYCLE) {
   const kinds = ["sofa"];
   let cap = BLOCKS.sofa.spots.length;
   for (let i = 0; cap < n + 1; i++) {
-    const k = CYCLE[i % CYCLE.length];
+    const k = cycle[i % cycle.length];
     kinds.push(k);
     cap += BLOCKS[k].spots.length;
   }
@@ -13660,14 +13673,14 @@ function cellAt(k, cols, front) {
   const q = k - strip;
   return { x: 2 * BLOCK_W - (q % cols + 1) * BLOCK_W, y: front + Math.floor(q / cols) * BLOCK_D };
 }
-function loungeShape(n, cols, front) {
+function loungeShape(n, cols, front, cycle = CYCLE) {
   const c = Math.max(2, cols);
   const blocks = [];
   const spots = [];
   const seen = {};
   let d = SOFA_BOTTOM;
   let left2 = 0;
-  loungeKinds(n).forEach((kind, i) => {
+  loungeKinds(n, cycle).forEach((kind, i) => {
     const o = i === 0 ? { x: 0, y: 0 } : cellAt(i - 1, c, front);
     seen[kind] = (seen[kind] || 0) + 1;
     const id = kind === "sofa" ? "sofa" : `${kind}-${seen[kind]}`;
@@ -13698,10 +13711,10 @@ function slotsOf(names) {
 var ZONE_IDS = Object.freeze(["rest", "cafe", "meet", "lib", "games"]);
 var ANNEX_IDS = Object.freeze(["cafe", "meet", "lib", "games"]);
 var ZONE_PLAN = Object.freeze({
-  cafe: Object.freeze(["coffee", "table", "table", "coffee", "table"]),
-  meet: Object.freeze(["meet"]),
-  lib: Object.freeze(["lib", "bean"]),
-  games: Object.freeze(["foosball", "console"])
+  cafe: Object.freeze(["coffeeF", "tableF", "tableF", "coffeeF", "tableF"]),
+  meet: Object.freeze(["meetF"]),
+  lib: Object.freeze(["libF", "bean"]),
+  games: Object.freeze(["foosballF", "consoleF"])
 });
 var BASE_BLOCKS = 4;
 var REST_SHARE = 0.4;
@@ -13725,7 +13738,7 @@ function annexOf(n, X0, yStart) {
   const kindsOf = (z) => Array.from({ length: count2[z] }, (_, k) => blockKind(z, k));
   const total = () => ANNEX_IDS.reduce((s, z) => s + placesOf(kindsOf(z)), 0);
   let need = 0;
-  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - placesOf(loungeKinds(restOf(m))));
+  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - placesOf(loungeKinds(restOf(m), CYCLE_FRONT)));
   for (let i = 0; total() < need && i < 1e4; i++) count2[ANNEX_IDS[i % ANNEX_IDS.length]]++;
   const rows = [];
   ANNEX_IDS.forEach((z, i) => {
@@ -13751,7 +13764,7 @@ function annexOf(n, X0, yStart) {
         const id = `${z}-${kind}-${seen[kind]}`;
         const o = { x: left2 + k % bc * BLOCK_W, y: y + HEADER + Math.floor(k / bc) * ROW_D };
         const ids = BLOCKS[kind].spots.map((s, j) => {
-          const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: s.facing, seat: s.seat, block: id, zone: z };
+          const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: restingFacing({ large: true }, s.facing), seat: s.seat, block: id, zone: z };
           spots.push(sp);
           return sp.id;
         });
@@ -13859,6 +13872,7 @@ var nextProjectColor = (boards) => projectColor(PROJECT_HUES[(boards?.length || 
 // src/scene/layout.js
 var localeName = (p, q) => p.name.localeCompare(q.name, "en");
 var SIZE_WEIGHT = 1.5;
+var STRIP_COLS = 8;
 function layoutScene(model) {
   const agents = model.agents || [];
   const large = !model.classic && model.officeSize === "large";
@@ -13870,9 +13884,10 @@ function layoutScene(model) {
   for (const b of boards) {
     const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName), model.seating);
     const n = Math.max(2, members.length);
-    const cols = Math.ceil(n / 2);
+    const strips = large ? Math.ceil(n / STRIP_COLS) : 1;
+    const cols = large ? Math.ceil(n / strips) : Math.ceil(n / 2);
     const w = Math.max(2.6, cols * SW);
-    pods.push({ b, w, n, cols, members, hue: hueOfSlug(b.slug, ranks) });
+    pods.push({ b, w, n, cols, strips, d: TD + (strips - 1) * STRIP_PITCH, members, hue: hueOfSlug(b.slug, ranks) });
   }
   const GAP = 1.7;
   const PITCH = TD + 3.6;
@@ -13891,6 +13906,11 @@ function layoutScene(model) {
     }
     return rows2;
   };
+  const topsOf = (rs) => large ? rs.reduce((acc, row, i) => {
+    acc.push(i ? acc[i - 1] + Math.max(TD, ...rs[i - 1].map((p) => p.d)) + 3.6 : TY);
+    return acc;
+  }, []) : rs.map((_, i) => TY + i * PITCH);
+  const depthOf2 = (rs) => large ? topsOf(rs)[rs.length - 1] + Math.max(TD, ...rs[rs.length - 1].map((p) => p.d)) + 1.9 : TY + (rs.length - 1) * PITCH + TD + 1.9;
   const restN = large ? restOf(agents.length) : agents.length;
   let rows = pack(1);
   let shape = null;
@@ -13898,11 +13918,11 @@ function layoutScene(model) {
   for (let r = 1; r <= Math.max(1, Math.min(4, pods.length)); r++) {
     const rs = pack(r);
     const podsW = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
-    const podsD = TY + (rs.length - 1) * PITCH + TD + 1.9;
+    const podsD = depthOf2(rs);
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W));
     let hall = null;
     for (let c = 2; c <= maxCols; c++) {
-      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD));
+      const sh = classic ? null : loungeShape(restN, c, hallFront(podsD), large ? CYCLE_FRONT : void 0);
       if (!hall || !classic && sh.d < hall.d) hall = sh;
       if (classic) break;
     }
@@ -13913,21 +13933,23 @@ function layoutScene(model) {
       shape = hall;
     }
   }
+  const tops = topsOf(rows);
   rows.forEach((row, ri) => {
     let x = GAP;
-    const y0 = TY + ri * PITCH;
+    const y0 = tops[ri];
     for (const p of row) {
       p.x0 = x;
       p.y0 = p.yc = y0;
       p.row = ri;
       p.seats = [];
       for (let i = 0; i < p.n; i++) {
-        const sr = i < p.cols ? 0 : 1;
-        const col = sr ? i - p.cols : i;
+        const strip = large ? Math.floor(i / p.cols) : 0;
+        const sr = large ? 0 : i < p.cols ? 0 : 1;
+        const col = large ? i - strip * p.cols : sr ? i - p.cols : i;
         const sx = x + (p.w - p.cols * SW) / 2 + col * SW + SW / 2;
         const owner = p.members[i] || null;
         const away = Boolean(owner) && !classic && presenceOf(owner, known2) === "lounge";
-        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 - 0.5, agent: away ? null : owner, owner, away });
+        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 + strip * STRIP_PITCH - 0.5, ...large ? { strip } : {}, agent: away ? null : owner, owner, away });
       }
       x += p.w + GAP;
     }
@@ -13952,7 +13974,7 @@ function layoutScene(model) {
   });
   const L0 = podsEnd - 0.4;
   const lounge = classic ? classicLounge(agents, known2, L0) : loungeOf(agents, known2, shape, L0, large);
-  const podsY = TY + (rows.length - 1) * PITCH + TD + 1.9;
+  const podsY = depthOf2(rows);
   let X = L0 + 4.4 + 2.4;
   let Y = classic ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9) : Math.max(podsY, lounge.d + 1.2);
   delete lounge.armRows;
@@ -13967,7 +13989,7 @@ function layoutScene(model) {
     for (const a of agents) {
       if (presenceOf(a, known2) !== "lounge") continue;
       const sp = lounge.spots[slots.get(a.name)];
-      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat, hall: !a.home || !known2.has(a.home) });
+      lounge.seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: restingFacing({ large }, sp.facing), seat: sp.seat, hall: !a.home || !known2.has(a.home) });
     }
     lounge.seats.sort((p, q) => p.index - q.index);
     for (const s of lounge.seats) delete s.index;
@@ -14028,14 +14050,14 @@ function anchors(layout2) {
   }
   for (const s of layout2.lounge.seats) {
     const [sx, sy] = project(layout2, s.x, s.y, 7);
-    out.push({ name: s.agent.name, sx, sy, below: s.facing === "back", pod: null });
+    out.push({ name: s.agent.name, sx, sy, below: restingFacing(layout2, s.facing) === "back", pod: null });
   }
   return out;
 }
 var loungeFurniture = (layout2) => footprints(layout2.lounge.blocks || []);
 function boardAnchors(layout2) {
   return layout2.pods.map((p) => {
-    const [sx, sy] = project(layout2, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0);
+    const [sx, sy] = project(layout2, p.x0 + p.w / 2, p.y0 + p.d + 1.2, 0);
     const [wx, wy] = project(layout2, p.wx0 + p.ww / 2, 0, 67);
     return { slug: p.b.slug, sx, sy, span: p.w / 2 * TW2, wx, wy, wspan: p.ww / 2 * TW2 };
   });
@@ -14101,9 +14123,12 @@ function pileSpot(x, ty) {
   return { x: x - 0.1, y: ty + 0.94, w: 0.22, d: 0.14 };
 }
 var cupOff = (n) => n > 0;
-function drawPile(px, x, ty, row, n) {
-  if (!n || !pileRow(row)) return;
-  const s = pileSpot(x, ty);
+function frontPileSpot(x, ty, dual = false) {
+  return { x: x + (dual ? 0.7 : 0.46), y: ty + 0.62, w: 0.22, d: 0.14 };
+}
+function drawPile(px, x, ty, row, n, front = false, dual = false) {
+  if (!n || !(front || pileRow(row))) return;
+  const s = front ? frontPileSpot(x, ty, dual) : pileSpot(x, ty);
   folderPile(px, s.x, s.y, s.w, s.d, Math.min(PILE_MAX, n));
 }
 function folderPile(px, x, y, w, d, n, z0 = DESK_Z) {
@@ -14329,7 +14354,7 @@ function buildBase(layout2, model) {
     const [x, y] = P(lx, ly, 10);
     lights.push({ x, y, rx: 92, ry: 50, p: night ? art ? 0.78 : 0.95 : 0.12, c: [1, 0.82, 0.55] });
   };
-  pods.forEach((p) => lamp(p.x0 + p.w / 2, p.y0 + TD / 2));
+  pods.forEach((p) => lamp(p.x0 + p.w / 2, p.y0 + (p.d ?? TD) / 2));
   lamp(lounge.x0 + 2, 3);
   for (const b of (lounge.blocks || []).slice(1)) {
     if (b.kind === "fridge") continue;
@@ -14357,7 +14382,7 @@ function buildBase(layout2, model) {
   const inc = incidentBoardsOf(decor);
   for (const p of pods) {
     if (inc.includes(p.b.slug)) {
-      const [x, y] = P(p.x0 + p.w / 2, p.y0 + TD / 2, 20);
+      const [x, y] = P(p.x0 + p.w / 2, p.y0 + (p.d ?? TD) / 2, 20);
       lights.push({ x, y, rx: 110, ry: 64, p: night ? 0.9 : 0.28, c: [1, 0.15, 0.1] });
     }
   }
@@ -14498,12 +14523,12 @@ function buildBase(layout2, model) {
     return (Math.floor(u * 6) + Math.floor(v * 6)) % 2 ? hslc(h, 32, 58) : hslc(h, 32, 55);
   });
   for (const z of layout2.zones || []) if (z.id !== "rest") drawZoneFloor(px, z);
-  pods.forEach((p) => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, TD + 2.4, p.hue));
+  pods.forEach((p) => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, (p.d ?? TD) + 2.4, p.hue));
   rug(lounge.x0 + 0.3, 1.6, 3.4, 3.6, 30);
-  const RUGS = { console: 215, arm: 30, bean: 150, lib: 150 };
+  const RUGS = { console: 215, arm: 30, bean: 150, lib: 150, consoleF: 215, armF: 30, libF: 150 };
   for (const b of lounge.blocks || []) if (RUGS[b.kind]) rug(b.x + 0.2, b.y + 0.15, 3, 2.6, RUGS[b.kind]);
   pods.forEach((p) => {
-    shadow(px, p.x0 + (art ? 0.22 : 0.1), p.y0 + 0.15, p.w, TD, art ? 0.66 : 0.78);
+    for (let k = 0; k < (p.strips || 1); k++) shadow(px, p.x0 + (art ? 0.22 : 0.1), p.y0 + k * STRIP_PITCH + 0.15, p.w, TD, art ? 0.66 : 0.78);
     p.seats.forEach((s) => shadow(px, s.x - (art ? 0.26 : 0.32), s.y - 0.28, 0.66, 0.62, art ? 0.7 : 0.8));
   });
   shadow(px, lounge.x0 + (art ? 0.62 : 0.5), 1.45, 2.8, 0.95, art ? 0.66 : 0.75);
@@ -14820,7 +14845,7 @@ function activityOf(name, kind, night, epoch = 0) {
   return ACTIVITY[kind] ?? null;
 }
 var GRIDS = /* @__PURE__ */ new WeakMap();
-var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75] };
+var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5], lib: [0.35, 0.7, 2.7, 0.75], consoleF: [0.35, 1.1, 2.7, 0.65], armF: [0.35, 1.2, 2.7, 0.55] };
 function pulledChairBox(s, pad = 0) {
   const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
@@ -14829,7 +14854,8 @@ function obstacles(layout2, season = null) {
   const { X, Y, pods, you, lounge } = layout2;
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]];
   for (const p of pods) {
-    B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8]);
+    if (layout2.large) for (let k = 0; k < (p.strips || 1); k++) B.push([p.x0 - 0.2, p.y0 + k * STRIP_PITCH - 0.8, p.x0 + p.w + 0.2, p.y0 + k * STRIP_PITCH + TD + 0.3]);
+    else B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8]);
     for (const s of p.seats) if (s.owner) B.push(pulledChairBox(s, 0.1));
   }
   for (const f of loungeFurniture(layout2)) B.push([f.x - 0.1, f.y - 0.1, f.x + f.w + 0.1, f.y + f.d + 0.1]);
@@ -14886,7 +14912,7 @@ function gridOf(layout2, season = null) {
       main = s;
     }
   }
-  const g = { nx, ny, blocked, area, main, season, seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout2.large), seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
   GRIDS.set(layout2, g);
   return g;
 }
@@ -15020,7 +15046,7 @@ function sees(g, hard, x0, y0, x1, y1, keep = null) {
   for (let k = 0; k <= n; k++) {
     const x = x0 + (x1 - x0) * k / n;
     const y = y0 + (y1 - y0) * k / n;
-    for (const s of [0, 0.2, -0.2]) {
+    for (const s of g.large ? [0, 0.3, -0.3] : [0, 0.2, -0.2]) {
       const c = cellOf(g, x + nx * s, y + ny * s);
       if (g.blocked[c] || hard && hard.has(c)) return false;
     }
@@ -15471,7 +15497,7 @@ function present2(ctx, state2, nowMs, night) {
   };
   const sitting = (a) => {
     const d = deskOf.get(a.name);
-    return { name: a.name, at: "desk", spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? "back" : "front", seat: "sit", pose: null, sleeping: false, walking: false, step: 0 };
+    return { name: a.name, at: "desk", spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: restingFacing(ctx, d && d.row ? "back" : "front"), seat: "sit", pose: null, sleeping: false, walking: false, step: 0 };
   };
   for (const a of list) {
     const b = state2.get(a.name);
@@ -15648,13 +15674,13 @@ function spriteBoxes(layout2, opt) {
     const [ax, ay] = projectAt(ox, oy, x, y, z).map(Math.round);
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 });
   };
-  for (const p of layout2.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, s.row ? "back" : "front");
+  for (const p of layout2.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, restingFacing(layout2, s.row ? "back" : "front"));
   const night = Boolean(opt?.night);
   for (const s of layout2.lounge.seats) {
     const pose = s.walking ? "walk" : opt?.art ? s.pose !== void 0 ? s.pose : restPose(s.agent, s, night) : null;
     if (s.walking) add(s.agent, s.x, s.y, s.z ?? SEAT_Z, s.facing ?? "back", void 0, pose);
     else if (s.kind === "sofa") add(s.agent, s.x, s.y, 6, "front", "sofa", pose);
-    else add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? "back", void 0, pose);
+    else add(s.agent, s.x, s.y, s.z ?? 7, restingFacing(layout2, s.facing ?? "back"), void 0, pose);
   }
   return out;
 }
@@ -15667,7 +15693,7 @@ function decorHulls(layout2) {
   (layout2.furniture || []).forEach((ax, i, a) => H.push(i === 0 && a.length > 1 ? boxHull(ax - 0.65, 0.05, 0, 1.3, 0.4, 40) : boxHull(ax - 0.5, 0.05, 0, 1, 0.6, 40)));
   H.push(boxHull(L0 + 0.25, 0.05, 0, 2.3, 0.55, 28), boxHull(L0 + 2.7, 0.1, 0, 0.4, 0.4, 30));
   for (const p of layout2.pods) {
-    H.push(Object.assign(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }));
+    for (let k = 0; k < (p.strips || 1); k++) H.push(Object.assign(boxHull(p.x0, p.y0 + k * STRIP_PITCH, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }));
     if (p.wx0 != null) H.push(Object.assign([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)], { board: p.b.slug }));
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3, 0, 1.6, 0.8, 9));
@@ -16210,6 +16236,25 @@ function fridge(px, X0, Y0) {
   box(px, X0 + 0.66, Y0 + 0.7, 14, 0.05, 0.05, 10, shadeFor(hx("#8a95a0")));
   box(px, X0 + 0.2, Y0 + 0.7, 36, 0.12, 0.04, 2, shadeFor(hx("#e76f51")));
 }
+function tvBack(px, X0, Y0, frame, night) {
+  box(px, X0 + 0.75, Y0 + 1.75, 0, 1.9, 0.45, 8, wood());
+  const sx0 = X0 + 1.05;
+  box(px, sx0 - 0.06, Y0 + 1.82, 8, 1.42, 0.1, 11, { t: PAL.bezel, l: mulc(PAL.bezel, 1.5), r: PAL.bezel });
+  box(px, sx0 + 0.25, Y0 + 1.92, 8, 0.8, 0.1, 8, { t: mulc(PAL.bezel, 1.3), l: mulc(PAL.bezel, 1.9), r: mulc(PAL.bezel, 1.1) });
+  for (let i = 0; i < 3; i++) box(px, sx0 + 0.35 + i * 0.22, Y0 + 2.02, 11 + i % 2, 0.12, 0.02, 1, shadeFor(PAL.bezel));
+  px.put(...px.P(sx0 + 1.1, Y0 + 1.93, 10).map(Math.round), E(night || frame % 4 < 2 ? hx("#5cd68a") : hx("#2f6f4a")), true);
+  box(px, X0 + 0.8, Y0 + 1.82, 8, 0.22, 0.3, 6, { t: PAL.rackT, l: PAL.rack, r: mulc(PAL.rack, 0.8) });
+  box(px, X0 + 2.4, Y0 + 1.82, 8, 0.22, 0.3, 6, { t: PAL.rackT, l: PAL.rack, r: mulc(PAL.rack, 0.8) });
+  box(px, X0 + 1.55, Y0 + 1.3, 0, 0.5, 0.26, 2, { t: hx("#e9edf1"), l: hx("#c3cbd3"), r: hx("#9aa5b0") });
+  box(px, X0 + 1.15, Y0 + 1.5, 0, 0.2, 0.14, 1, { t: hx("#2c3040"), l: hx("#23262f"), r: hx("#1b1d25") });
+  box(px, X0 + 2, Y0 + 1.55, 0, 0.2, 0.14, 1, { t: hx("#4a2c3a"), l: hx("#3a2230"), r: hx("#2b1a24") });
+  if (night) {
+    px.poly([px.P(X0 + 0.5, Y0 + 1, 0), px.P(X0 + 2.9, Y0 + 1, 0), px.P(X0 + 2.7, Y0 + 1.7, 0), px.P(X0 + 0.7, Y0 + 1.7, 0)], (x, y) => {
+      px.mix(Math.floor(x), Math.floor(y), [120, 170, 255], 0.13);
+      return null;
+    });
+  }
+}
 
 // src/scene/kits.js
 var KITS = {
@@ -16603,7 +16648,7 @@ function podArea(layout2, p) {
   const rx0 = p.x0 - 0.45;
   const ry0 = p.y0 - 1.2;
   const rw = p.w + 0.9;
-  const rd = TD + 2.4;
+  const rd = (p.d ?? TD) + 2.4;
   const pts = [P(rx0, ry0, 0), P(rx0 + rw, ry0, 0), P(rx0, ry0 + rd, 0), P(rx0 + rw, ry0 + rd, 0)];
   const box2 = { x0: Math.min(...pts.map((q) => q[0])) - 2, x1: Math.max(...pts.map((q) => q[0])) + 2, y0: Math.min(...pts.map((q) => q[1])) - 56, y1: Math.max(...pts.map((q) => q[1])) + 3 };
   const inFloor = (x, y) => {
@@ -16616,7 +16661,26 @@ function podArea(layout2, p) {
   return { box: box2, inFloor };
 }
 var RING_REST = [226, 230, 238];
-var BLOCK_PIECES = Object.freeze({ sofa: [], console: ["tv", 0, 1, 2], table: [0, 1, "table", 2, 3], bean: ["shelf", 0, 1, 2], arm: ["low", 0, 1, 2], foosball: [0, "fb", 1], coffee: ["bar", 0, 1], meet: [0, 1, "mtable", 2, 3], lib: ["shelf", 0, 1, 2], fridge: ["fridge"] });
+var BLOCK_PIECES = Object.freeze({
+  sofa: [],
+  console: ["tv", 0, 1, 2],
+  table: [0, 1, "table", 2, 3],
+  bean: ["shelf", 0, 1, 2],
+  arm: ["low", 0, 1, 2],
+  foosball: [0, "fb", 1],
+  coffee: ["bar", 0, 1],
+  meet: [0, 1, "mtable", 2, 3],
+  lib: ["shelf", 0, 1, 2],
+  fridge: ["fridge"],
+  // the large office's front versions: the bots first, what they use after them (it stands between them and the camera)
+  consoleF: [0, 1, 2, "tvBack"],
+  tableF: [0, 1, 2, 3, "table"],
+  armF: [0, 1, 2, "lowF"],
+  foosballF: [0, 1, "fb"],
+  coffeeF: [0, 1, "barF"],
+  meetF: [0, 1, 2, "mtable"],
+  libF: ["shelf", 0, 1, 2]
+});
 var FRAME_BUFFERS = /* @__PURE__ */ new Map();
 var FRAME_BUFFERS_KEPT = 3;
 function frameBuffer(w, h) {
@@ -16803,59 +16867,63 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   for (const p of pods) {
     const a = dimPods.has(p.b.slug) ? podArea(layout2, p) : null;
     washing = a ? washOpen(px, a.box, a.inFloor, night) : null;
-    for (const s of p.seats) if (s.away && !s.row) pulledChair(p, s);
-    const TY2 = p.y0;
-    const r0 = p.seats.filter((s) => s.row === 0);
-    const r1 = p.seats.filter((s) => s.row === 1);
-    for (const s of r0) {
-      if (s.away) continue;
-      flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3]);
-      if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null);
-      drawChairSeat(px, s.x, s.y);
-      if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
-      if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, "front");
-    }
-    flush([p.x0, TY2, p.x0 + p.w, TY2 + TD]);
-    for (const [lx, ly] of [[p.x0 + 0.08, TY2 + 0.08], [p.x0 + p.w - 0.16, TY2 + 0.08], [p.x0 + 0.08, TY2 + TD - 0.16], [p.x0 + p.w - 0.16, TY2 + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg));
-    box(px, p.x0, TY2, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx("#ffffff") });
-    if (art && night) {
-      for (const s of p.seats) {
-        const c = s.agent ? screenLight(s.agent.state) : null;
-        if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY2 + TD / 2 + 0.16 : TY2 + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY2 + TD - 0.02 : TY2 + 0.5, DESK_Z, c, s.agent.state === "working" ? 0.22 : 0.13);
+    for (let k = 0; k < (p.strips || 1); k++) {
+      const TY2 = p.y0 + k * STRIP_PITCH;
+      for (const s of p.seats) if (s.away && !s.row && (s.strip || 0) === k) pulledChair(p, s);
+      const r0 = p.seats.filter((s) => s.row === 0 && (s.strip || 0) === k);
+      const r1 = p.seats.filter((s) => s.row === 1);
+      for (const s of r0) {
+        if (s.away) continue;
+        flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3]);
+        if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
+        drawChairBack(px, s.x, s.y, -1, art ? p.hue : null);
+        drawChairSeat(px, s.x, s.y);
+        if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
+        if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, restingFacing(layout2, "front"));
+      }
+      flush([p.x0, TY2, p.x0 + p.w, TY2 + TD]);
+      for (const [lx, ly] of [[p.x0 + 0.08, TY2 + 0.08], [p.x0 + p.w - 0.16, TY2 + 0.08], [p.x0 + 0.08, TY2 + TD - 0.16], [p.x0 + p.w - 0.16, TY2 + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg));
+      box(px, p.x0, TY2, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx("#ffffff") });
+      if (art && night) {
+        for (const s of p.seats) {
+          const c = s.agent ? screenLight(s.agent.state) : null;
+          if (c) screenGlow(px, Math.max(p.x0, s.x - 0.55), s.row ? TY2 + TD / 2 + 0.16 : TY2 + 0.02, Math.min(p.x0 + p.w, s.x + 0.55), s.row ? TY2 + TD - 0.02 : TY2 + 0.5, DESK_Z, c, s.agent.state === "working" ? 0.22 : 0.13);
+        }
+      }
+      for (const s of r0) {
+        deskProps(px, s.x, TY2 + 0.12, s.owner, 0, sober, art ? frame : null);
+        const L = s.owner ? lookOf(s.owner.name) : null;
+        if (L && L.dual) {
+          drawMonitor(px, s.x - 0.62, TY2 + 0.5, 0.58, false);
+          drawMonitor(px, s.x + 0.02, TY2 + 0.5, 0.58, false);
+        } else drawMonitor(px, s.x - 0.36, TY2 + 0.5, 0.72, false);
+        if (art && layout2.large) drawPile(px, s.x, TY2, 0, pileOf(s.owner), true, Boolean(L && L.dual));
+      }
+      if (layout2.large) box(px, p.x0 + 0.05, TY2 + TD - 0.07, DESK_Z - 9, p.w - 0.1, 0.06, 7, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) });
+      else box(px, p.x0 + 0.05, TY2 + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) });
+      for (const s of r1) {
+        const L = s.owner ? lookOf(s.owner.name) : null;
+        if (L && L.dual) {
+          drawMonitor(px, s.x - 0.6, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
+          drawMonitor(px, s.x + 0.02, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
+        } else drawMonitor(px, s.x - 0.36, TY2 + TD / 2 + 0.1, 0.72, true, s.agent, frame, night);
+        if (art) drawPile(px, s.x, TY2, 1, pileOf(s.owner));
+        deskProps(px, s.x, TY2 + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)));
+      }
+      for (const s of r1) {
+        if (s.away) continue;
+        flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45]);
+        if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
+        drawChairSeat(px, s.x, s.y);
+        if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
+        const hung = art && s.agent?.state === "new";
+        if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, "back");
+        drawChairBack(px, s.x, s.y, 1, art ? p.hue : null);
+        if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, "back");
       }
     }
-    for (const s of r0) {
-      deskProps(px, s.x, TY2 + 0.12, s.owner, 0, sober, art ? frame : null);
-      const L = s.owner ? lookOf(s.owner.name) : null;
-      if (L && L.dual) {
-        drawMonitor(px, s.x - 0.62, TY2 + 0.5, 0.58, false);
-        drawMonitor(px, s.x + 0.02, TY2 + 0.5, 0.58, false);
-      } else drawMonitor(px, s.x - 0.36, TY2 + 0.5, 0.72, false);
-    }
-    box(px, p.x0 + 0.05, TY2 + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) });
-    for (const s of r1) {
-      const L = s.owner ? lookOf(s.owner.name) : null;
-      if (L && L.dual) {
-        drawMonitor(px, s.x - 0.6, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
-        drawMonitor(px, s.x + 0.02, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
-      } else drawMonitor(px, s.x - 0.36, TY2 + TD / 2 + 0.1, 0.72, true, s.agent, frame, night);
-      if (art) drawPile(px, s.x, TY2, 1, pileOf(s.owner));
-      deskProps(px, s.x, TY2 + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)));
-    }
-    for (const s of r1) {
-      if (s.away) continue;
-      flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45]);
-      if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairSeat(px, s.x, s.y);
-      if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
-      const hung = art && s.agent?.state === "new";
-      if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, "back");
-      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null);
-      if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, "back");
-    }
-    if (has("owl") && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY2 + TD - 0.25, night);
-    if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, TY2 + TD / 2, frame);
+    if (has("owl") && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, p.y0 + p.d - 0.25, night);
+    if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, p.y0 + p.d / 2, frame);
     if (!sober) {
       for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1));
     }
@@ -16876,18 +16944,21 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       const upright = art && sp.seat === "stand" && pose;
       if (a) halo(px, sp.x, sp.y, a.state, frame, art);
       const rimmed = sp.kind === "arm" || sp.kind === "console" || sp.kind === "lib";
+      const facing = restingFacing(layout2, sp.facing);
+      const toUs = rimmed && facing === "front";
+      if (toUs) box(px, sp.x - 0.35, sp.y - 0.5, 0, 0.7, 0.18, 15, cush);
       if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush);
       else if (sp.kind === "bean") box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)));
       else if (!upright && !(art && sp.kind === "foosball")) {
         box(px, sp.x - 0.04, sp.y - 0.04, 0, 0.08, 0.08, sp.z - 2, shadeFor(PAL.chairBase));
         box(px, sp.x - 0.2, sp.y - 0.2, sp.z - 2, 0.4, 0.4, 2, { t: PAL.cushion, l: mulc(PAL.cushion, 0.84), r: mulc(PAL.cushion, 0.7) });
       }
-      const hung = rimmed && art && a?.state === "new";
+      const hung = rimmed && !toUs && art && a?.state === "new";
       if (a) {
         if (a.name === selected) ring(sp.x, sp.y, a.state);
-        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, void 0, washHall(a), pose, 0, sp.kind);
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, facing, void 0, washHall(a), pose, 0, sp.kind);
       }
-      if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush);
+      if (rimmed && !toUs) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush);
       if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, "back", void 0, washHall(a));
     };
     const prop = (b, name) => {
@@ -16916,6 +16987,15 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
         case "low":
           boardGame(px, X0, Y0);
           break;
+        case "lowF":
+          boardGame(px, X0, Y0 + 1.3);
+          break;
+        case "tvBack":
+          tvBack(px, X0, Y0, frame, night);
+          break;
+        case "barF":
+          teaBar(px, X0, Y0 + 1.6, frame, steam);
+          break;
         case "fb":
           foosTable(px, X0, Y0, frame);
           break;
@@ -16932,18 +17012,21 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
           break;
       }
     };
+    const pieces = [];
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
       for (const step of BLOCK_PIECES[b.kind]) {
         if (typeof step === "number") {
           const sp = spotBy.get(b.spots[step]);
-          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === "arm" || sp.kind === "console" || sp.kind === "lib" ? 0.45 : 0.3)]);
-          place(sp.id);
+          pieces.push({ box: [sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === "arm" || sp.kind === "console" || sp.kind === "lib" ? 0.45 : 0.3)], run: () => place(sp.id) });
         } else {
           const f = BLOCKS[b.kind].foot[0];
-          flush([b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d]);
-          prop(b, step);
+          pieces.push({ box: [b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d], run: () => prop(b, step) });
         }
       }
+    }
+    for (const q of pieces) {
+      flush(q.box);
+      q.run();
     }
   }
   flush([L0 + 0.35, 1.4, L0 + 3.45, 2.45]);

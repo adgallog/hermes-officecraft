@@ -6,7 +6,7 @@ import { TW2, projectAt } from './constants.js'
 
 export { toSceneModel, needsAnimation, DECOR_OFF } from './model.js'
 export { layoutScene, project, anchors, boardAnchors, loungeFurniture } from './layout.js'
-export { BLOCKS, CYCLE, DESK_STATES, loungeKinds, loungeShape, presenceOf, slotsOf } from './lounge.js'
+export { BLOCKS, CYCLE, CYCLE_FRONT, DESK_STATES, loungeKinds, loungeShape, presenceOf, restingFacing, slotsOf } from './lounge.js'
 export { BOT_HUES, PROJECT_HUES, botColors, dimOf, hueOfSlug, nextProjectColor, projectColor, projectColors, projectRanks } from './projects.js'
 export { DOT, decorMap, labelOf, labelRank, onCharacters, islandSpots, overlappingPairs, placeIsland, placeLabels, solidRects, spriteBoxes } from './labels.js'
 export { BLOCK_PIECES, WASH_ALPHA, podArea } from './draw.js'

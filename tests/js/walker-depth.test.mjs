@@ -73,7 +73,7 @@ test('the order of drawing: each piece of the room is drawn after the walkers be
   assert.doesNotMatch(d, /w\.x \+ 0\.25 <= x0/, 'no walker is tested on a corner only')
   assert.match(d, /const flush = \(box = null\)/)
   // every piece that stands in the room has its own flush: the places and props of the blocks, the sofa corner, the table, the plant, the desk, the mascot, the front props
-  for (const re of [/flush\(\[sp\.x - 0\.35/, /flush\(\[b\.x \+ f\.x/, /flush\(\[L0 \+ 0\.35, 1\.4/, /flush\(\[L0 \+ 1\.1, 3\.0/, /flush\(\[layout\.you\.x/, /flush\(\[0\.25, Y - 0\.9/, /flush\(\[L0 \+ 2\.65, 3\.2/, /flush\(f\.kind === 'table'/]) assert.match(d, re)
+  for (const re of [/box: \[sp\.x - 0\.35/, /box: \[b\.x \+ f\.x/, /for \(const q of pieces\) \{ flush\(q\.box\)/, /flush\(\[L0 \+ 0\.35, 1\.4/, /flush\(\[L0 \+ 1\.1, 3\.0/, /flush\(\[layout\.you\.x/, /flush\(\[0\.25, Y - 0\.9/, /flush\(\[L0 \+ 2\.65, 3\.2/, /flush\(f\.kind === 'table'/]) assert.match(d, re)
   // the door side (season's piece, mascot) is behind the desk at the door, and both are behind the first row of blocks (their y is smaller)
   assert.match(d, /doorSide\(\); yours\(\); drawBlocks\(\)/)
 })

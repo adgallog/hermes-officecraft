@@ -13,3 +13,5 @@ export const CHAIR_PULL = 0.34   // how far the chair of a desk whose bot is in 
 
 /** Tile coordinates (x, y, height z) -> art pixels, for an origin (ox, oy). */
 export const projectAt = (ox, oy, x, y, z = 0) => [ox + (x - y) * TW2, oy + (x + y) * TH2 - z]
+/** The large office's desks are one-sided: a team too long for one strip of desks sits in several, one behind the other, this far apart (tiles, desk to desk). */
+export const STRIP_PITCH = 3.9
