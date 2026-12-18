@@ -13,7 +13,7 @@ const FONT = {
   _: '000000000000111', ' ': '000000000000000', '/': '001001010100100'
 }
 
-class Canvas {
+export class Canvas {
   constructor(w, h) { this.w = w; this.h = h; this.rgba = new Uint8ClampedArray(w * h * 4) }
 
   fill(c, x0 = 0, y0 = 0, x1 = this.w, y1 = this.h) {

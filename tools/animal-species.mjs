@@ -688,3 +688,9 @@ export const SPECIES = {
   peacock: { description: 'Peacock · Marketing', fur: pea, draw: peacock },
   default: { description: 'Fox · Default', fur: rust, hand: fx.dark, neck: fx.cream, draw: fox }
 }
+
+/** The soft colour behind the head of each animal in its profile picture (tools/animal-avatars.mjs): a pastel that contrasts with the fur. */
+export const AVATAR_BG = {
+  jaguar: '#cfe3f2', owl: '#f6e3c4', elephant: '#f6d6dc', shark: '#f5e2c0', octopus: '#cdebd9', anteater: '#d5dcf5', armadillo: '#cfe5cf',
+  chameleon: '#ecd3ee', eagle: '#cfe6f5', mole: '#f7ecbf', monkey: '#cdeae6', parrot: '#e6f1c4', peacock: '#f8dcc8', default: '#d9d4f5'
+}

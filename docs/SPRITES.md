@@ -178,3 +178,13 @@ The role's clothes come from the name and the description of the profile (`descr
 skills it has now, so an agent whose skills point to another role is dressed as the description says. The head gear of a role (glasses, headphones, a
 cap) is not drawn. `tests/js/animal-packs.test.mjs` checks that every pack loads, that each frame covers the cells of the procedural body (the bot does
 not move or float), that nothing is empty or left in human skin, and that two runs write the same bytes.
+
+## Profile pictures from the packs
+
+`node tools/animal-avatars.mjs <spritesRoot> <profilesRoot> [--only a,b] [--force] [--preview dir]` writes, for each pack that has a profile, the
+`assets/avatar.png` that Hermes Desktop shows in a circle in its sidebar (what `profiles.set_asset` stores: PNG, under 2,000,000 bytes). It is the
+head of the animal, cut from the `idle_front` frame of the pack around the head the generator places (`headSet`), scaled 10x with nearest neighbour
+(24 x 26 frame pixels in 256 x 256, opaque) on a pastel colour per animal (`AVATAR_BG` in `tools/animal-species.mjs`). The profile `default` is
+HERMES_HOME itself (the parent of `profiles/`, as `hermes_cli.profiles.get_profile_dir` resolves it), the others are `<profilesRoot>/<name>`. An
+existing avatar is kept unless `--force`; a pack without a profile folder is skipped. `--preview` writes each avatar and an `all.png` that shows them
+masked in circles at 64 and 256 px. `tests/js/animal-avatars.test.mjs` checks it with temporary folders.
