@@ -33,9 +33,9 @@ const ask = (action, i, side) => {
   return { ...q, state: action.id === 'queued' ? 'queued' : q.state }
 }
 
-test('the species are the thirteen of the user, and default has none (it stays human)', () => {
-  assert.deepEqual(PROFILES.sort(), ['anteater', 'armadillo', 'chameleon', 'eagle', 'elephant', 'jaguar', 'monkey', 'mole', 'octopus', 'owl', 'parrot', 'peacock', 'shark'].sort())
-  assert.equal(SPECIES.default, undefined)
+test('the species are the thirteen of the user, and default is a fox', () => {
+  assert.deepEqual(PROFILES.sort(), ['anteater', 'armadillo', 'chameleon', 'eagle', 'elephant', 'jaguar', 'monkey', 'mole', 'octopus', 'owl', 'parrot', 'peacock', 'shark', 'default'].sort())
+  assert.match(SPECIES.default.description, /^Fox/)
 })
 
 test('png codec: a round trip gives the same pixels', () => {

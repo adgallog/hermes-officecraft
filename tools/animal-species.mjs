@@ -1,4 +1,4 @@
-/* The thirteen animals of tools/animal-packs.mjs. A species draws what makes the procedural bot an animal, in pieces:
+/* The fourteen animals of tools/animal-packs.mjs (a fox for `default`). A species draws what makes the procedural bot an animal, in pieces:
  *   kit.head    the head, over the body (its outline is Officecraft's own); the origin (0, 0) is the centre of the head as agent.js sets it, x grows to the
  *               right, y down, and a head is symmetrical about x = -0.5 (`sp`, `sr`, `se` draw a shape and its mirror)
  *   kit.behind  what stands out of the silhouette behind the body (a tail seen from the front, a fan, wings): the origin is the seat of the bot (`kit.by`
@@ -122,6 +122,57 @@ function jaguar(k) {
   H.r(-1, 1, 0, 1, jag.nose).p(-1, 2, jag.dark).p(0, 2, jag.dark)
   mouth(H, k, -2, 1, 4, jag.dark, jag.mouth)
   H.sp(-3, 3, jag.dark)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+const rust = [hx('#e07a2d'), hx('#b95a1c'), hx('#f19a4c')]
+const fx = { cream: hx('#fbf1e0'), creamD: hx('#dccdb4'), dark: hx('#2b1c17'), amber: hx('#f2b21c'), nose: hx('#1d1513'), mouth: hx('#7a2a2a'), inner: hx('#f6d3b0') }
+
+function foxTail(P, side) {
+  const pts = side === 'front' ? [[6, -3], [9, -2], [12, -4], [14, -8], [14, -12], [12, -15]] : [[1, -4], [4, -2], [8, -1], [12, -3], [14, -7], [14, -11], [12, -14]]
+  const n = pts.length
+  P.line(pts, 4, rust[0])
+  // the white tip: the last cells of the brush, a darker underside on the right
+  const e = pts[n - 1]
+  const p = pts[n - 2]
+  P.line([p, e], 4, fx.cream)
+  P.r(e[0], e[1] - 1, e[0] + 3, e[1] - 1, fx.cream)
+  P.line(pts.slice(0, n - 2), 1, rust[1])
+}
+
+/** A mirrored triangle: the left ear and the right one. */
+function fear(H, a, b, c, col) {
+  H.tri(a, b, c, col)
+  H.tri([-1 - a[0], a[1]], [-1 - b[0], b[1]], [-1 - c[0], c[1]], col)
+}
+
+function fox(k) {
+  const H = k.head
+  const [f, d, l] = rust
+  if (k.back) {
+    foxTail(k.over, 'back')
+    fear(H, [-7, -2], [-6, -11], [-2, -5], f)
+    fear(H, [-6, -4], [-6, -9], [-4, -5], fx.dark)
+    H.e(-0.5, 0, 5.8, 5.3, f)
+    H.sr(-6, -6, -4, -4, f)
+    rightShade(H, c => d)
+    H.sp(-3, -3, l).sp(-2, -4, l)
+    return
+  }
+  foxTail(k.behind, 'front')
+  fear(H, [-7, -2], [-6, -11], [-2, -5], f)
+  fear(H, [-6, -4], [-6, -9], [-4, -5], fx.dark)
+  fear(H, [-5, -4], [-5, -8], [-4, -5], fx.inner)
+  H.e(-0.5, 0, 5.8, 5.3, f)
+  H.sr(-6, -6, -4, -4, f)
+  rightShade(H, c => d)
+  // the white of the cheeks and the muzzle
+  H.se(-3.6, 2.4, 3.3, 2.4, fx.cream).e(-0.5, 3.2, 2.8, 2.2, fx.cream)
+  H.shade((x, y, c) => (c === fx.cream && x >= 3 ? fx.creamD : null))
+  H.sp(-6, 1, fx.cream).sp(-6, 2, fx.cream)
+  eyes(H, k, -4, -2, 2, 2, k.eyes === 'closed' ? fx.dark : fx.amber, fx.dark)
+  H.r(-1, 1, 0, 2, fx.nose)
+  mouth(H, k, -2, 1, 4, fx.dark, fx.mouth)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -634,5 +685,6 @@ export const SPECIES = {
   mole: { description: 'Mole · Backend Dev', fur: mol, hand: mo.pink, draw: mole },
   monkey: { description: 'Monkey · Architect', fur: brn, draw: monkey },
   parrot: { description: 'Parrot · Spanish Copywriter', fur: red, draw: parrot },
-  peacock: { description: 'Peacock · Marketing', fur: pea, draw: peacock }
+  peacock: { description: 'Peacock · Marketing', fur: pea, draw: peacock },
+  default: { description: 'Fox · Default', fur: rust, hand: fx.dark, neck: fx.cream, draw: fox }
 }

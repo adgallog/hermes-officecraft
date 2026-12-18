@@ -170,7 +170,7 @@ role, the poses and the rhythm (`ticks: 1`, the procedural cycles) are the proce
 procedural body: a sitting action at the seat (`[24, 50]` of a 48 x 64 frame), a standing one (`queued`, `walk`, `foosball`, `coffee`) on the floor
 (`[24, 59]`, the seat + `SEAT_Z`). `queued` is the first step of the walk and `portrait` the head and shoulders at the top of the inspector's window.
 The species are in `tools/animal-species.mjs` (palettes and one function per animal, drawn pixel by pixel): jaguar, owl, elephant, shark, octopus,
-anteater, armadillo, chameleon, eagle, mole, monkey, parrot and peacock. `default` has none, so it stays human. An existing file is kept unless
+anteater, armadillo, chameleon, eagle, mole, monkey, parrot and peacock, plus a fox for `default`. An existing file is kept unless
 `--force`. The previews (a contact sheet of every strip per profile, a sheet of key poses and `all.png`) go to `--preview` (default `<dest>/_preview`:
 choose another folder to keep the plugin's own folder clean).
 
