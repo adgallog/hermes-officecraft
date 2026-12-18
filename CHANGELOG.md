@@ -7,6 +7,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Large office (the new default; **Office size: Compact / Large** in the settings, the compact office is unchanged pixel for pixel): the common room becomes the
+  Lounge zone and an open annex of zones lies in front of it, each with a floor and a label of its own: Cafeteria, Meeting room, Library and Game room, with at
+  least `2n + 4` places for `n` bots, bots spread over the zones, visits that prefer the lounge at night and the cafeteria around noon, and a way on foot to every place.
+  New block kinds `meet` and `lib` (and a fridge) map to the existing sprite actions, so sprite packs work as they are.
+- Zoom and drag of the drawn scene, in both office sizes: wheel round the cursor (whole device pixels, up to 6x), drag with the left (after 4 px) or middle button,
+  `+` `-` `0`, a **Fit** button and double click on the floor. A zoomed scene never falls to the list; the large office stays a scene down to 0.5 px per art pixel
+  (the compact one keeps 0.75). Kept in memory only.
 - Custom sprites: any agent can have its own pixel art instead of the procedural bot, as PNG strips (one per action and side, with a
   `manifest.json`) in `<Hermes root>/officecraft-sprites/<profile>/`, picked up live (every 30 s). Actions the pack does not draw fall back
   to `idle` or to the procedural bot; the state bubbles and the crystal stay on top. New read-only routes `GET /sprites` and

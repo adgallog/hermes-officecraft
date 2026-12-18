@@ -137,6 +137,12 @@ hermes gateway restart
 | 🎛️ | **Calm when you need it** | Reduced motion and a sober mode stop the walks and the animations; the game layer has its own switch. |
 | 🎨 | **Your own sprites** | Replace the bot of any agent with PNG strips you draw, one per action, reloaded live. See [docs/SPRITES.md](docs/SPRITES.md). |
 
+### Large office & zoom
+
+Settings → Plugins → Officecraft → **Office size** chooses between *Compact* (the single room with its islands and its common room, exactly as it always was) and *Large* (the default). The large office keeps the islands and the common room where they are (the common room becomes the **Lounge** zone) and adds an open annex in front of them, with no inner walls or doors: **Cafeteria** (coffee bars, a fridge, laid tables), **Meeting room** (tables with chairs and a flip chart), **Library** (shelves, armchairs, bean bags) and **Game room** (foosball tables, a screen and its sofa). Each zone has a floor of its own and a label with the bots in it. There are always at least twice as many places as bots; resting bots are spread over the zones, go for visits by zone (the lounge at night, the cafeteria around noon, a zone of their own that changes every 20 minutes) and every place can be reached on foot from the islands. Bots keep using the same sprite actions (`sit`, `eat`, `read`, `foosball`, `console`, `coffee`, …), so sprite packs work unchanged.
+
+Both sizes can be zoomed while the scene is drawn: **wheel** (round the cursor, in whole device pixels per art pixel, up to 6x), **drag** with the left button (after 4 px, so clicks stay clicks) or the middle one, **+ / - / 0** when the scene has focus, the **Fit** button in the scene's top right corner, or a double click on the floor. A zoomed scene never turns into the list. Without zoom the compact office falls to the list under 0.75 pixel per art pixel, as before; the large one, which is bigger, stays a scene down to 0.5. The zoom lives in memory only and is reset when you change the office size.
+
 ## The states you will see
 
 States are read, never declared. When several apply, the strongest one wins:
