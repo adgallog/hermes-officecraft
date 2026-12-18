@@ -89,7 +89,7 @@ export const REASONS = Object.freeze([
   'board_exists', 'bad_slug', 'no_workdir', 'unknown_profile', 'cycle', 'no_head_guard', 'bad_guard', 'unguarded', 'too_many_cards', 'bad_parent',
   'readback_mismatch', 'already_created', 'guard', 'not_a_guard', 'phase_not_done', 'launched', 'linked', 'partial',
   // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
-  'not_a_gate', 'not_ready', 'not_an_alert'
+  'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done'
 ])
 const REASON_SET = new Set(REASONS)
 export const reasonOf = code => (REASON_SET.has(code) ? code : 'unknown')

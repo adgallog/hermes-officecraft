@@ -354,7 +354,10 @@ var REASONS = Object.freeze([
   // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
   "not_a_gate",
   "not_ready",
-  "not_an_alert"
+  "not_an_alert",
+  "rejected_gate",
+  "triaged",
+  "not_done"
 ]);
 var REASON_SET = new Set(REASONS);
 var reasonOf = (code) => REASON_SET.has(code) ? code : "unknown";
@@ -4381,7 +4384,7 @@ function ordinalText(n, lang4) {
 var BLOCK_REASON_MAX = 280;
 var DONE2 = /* @__PURE__ */ new Set(["done", "archived"]);
 var OK_RUN = /* @__PURE__ */ new Set(["ok", "success", "completed", "succeeded"]);
-var GATE_BODY_MAX = 4e3;
+var GATE_BODY_MAX = 16e3;
 var GATE_COMMENTS_MAX = 3;
 var GATE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 var multiline = (v, max = GATE_BODY_MAX) => {
@@ -4390,12 +4393,15 @@ var multiline = (v, max = GATE_BODY_MAX) => {
 };
 function toGate(t) {
   const g = t.gate;
-  if (!g || typeof g !== "object" || !GATE_NAME.test(str2(g.name)) || str2(t.assignee) || t.status !== "ready" && t.status !== "todo") return null;
+  if (!g || typeof g !== "object" || !GATE_NAME.test(str2(g.name)) || str2(t.assignee) || t.status !== "ready" && t.status !== "todo" && t.status !== "blocked") return null;
+  if (t.status === "blocked") return { name: g.name, wait: false, rejected: true, body: "", cut: false, comments: [] };
   const wait = t.status !== "ready";
   return {
     name: g.name,
     wait,
     body: wait ? "" : multiline(g.body),
+    cut: !wait && (g.cut === true || str2(g.body).length > GATE_BODY_MAX),
+    // the text served is not the whole card: the page says so
     comments: wait || !Array.isArray(g.comments) ? [] : g.comments.slice(-GATE_COMMENTS_MAX).map((c) => ({ author: oneLine2(c?.author).slice(0, 60) || "?", body: multiline(c?.body, 600), atMs: toMs(c?.at) })).filter((c) => c.body)
   };
 }
@@ -4438,7 +4444,8 @@ function toBoard(raw) {
     open,
     blocked: tasks.filter((t) => t.status === "blocked"),
     // the factory: gates waiting for the owner (`ready`), the ones still behind their parents, and the alerts not yet read
-    gates: tasks.filter((t) => t.gate && !t.gate.wait),
+    gates: tasks.filter((t) => t.gate && !t.gate.wait && !t.gate.rejected),
+    rejectedGates: tasks.filter((t) => t.gate?.rejected),
     nextGates: tasks.filter((t) => t.gate?.wait),
     alerts: tasks.filter((t) => t.alert),
     running: tasks.filter((t) => t.status === "running")
@@ -5556,6 +5563,9 @@ var en = {
       too_late: "Too late to cancel: the action has already been sent."
     },
     reason: {
+      rejected_gate: "That gate was already rejected and waits for the factory's revision: it is not unblocked from here.",
+      triaged: "Hermes sent the gate to triage instead of blocking it (too many blocks in a row). Check it in the Kanban.",
+      not_done: "Hermes did not leave the gate done. Check it in the Kanban.",
       not_a_gate: "That card is not a factory approval gate.",
       not_ready: "The gate is no longer ready for a decision: it was already answered or still waits for earlier cards.",
       not_an_alert: "That card is not a factory alert.",
@@ -6865,6 +6875,8 @@ var en = {
     tab: { label: "Details", decisions: "Decisions", agent: "Team", projects: "Projects", journal: "Log", factory: "Factory" },
     bar: { label: "Views", office: "Office" },
     dec: {
+      gateRejected: "Rejected: waiting for the factory's revision",
+      gateCut: "Text cut: open it in the Kanban to read it whole.",
       gateFor: (name2) => `Gate "${name2}" · waits for your approval`,
       gate: "Factory approval",
       alert: "Factory alert",
@@ -7405,6 +7417,9 @@ var es = {
       too_late: "Demasiado tarde para cancelar: la acción ya se envió."
     },
     reason: {
+      rejected_gate: "Esa puerta ya se rechazó y espera la revisión de la fábrica: no se desbloquea desde aquí.",
+      triaged: "Hermes envió la puerta a triaje en vez de bloquearla (demasiados bloqueos seguidos). Revísala en el Kanban.",
+      not_done: "Hermes no dejó la puerta en «hecha». Revísala en el Kanban.",
       not_a_gate: "Esa tarjeta no es una puerta de aprobación de la fábrica.",
       not_ready: "La puerta ya no está lista para decidir: ya se respondió o aún espera tarjetas anteriores.",
       not_an_alert: "Esa tarjeta no es una alerta de la fábrica.",
@@ -8714,6 +8729,8 @@ var es = {
     tab: { label: "Detalles", decisions: "Decisiones", agent: "Equipo", projects: "Proyectos", journal: "Registro", factory: "Fábrica" },
     bar: { label: "Vistas", office: "Oficina" },
     dec: {
+      gateRejected: "Rechazada: esperando la revisión de la fábrica",
+      gateCut: "Texto recortado: ábrelo en el Kanban para leerlo entero.",
       gateFor: (name2) => `Puerta «${name2}» · espera tu aprobación`,
       gate: "Aprobación de la fábrica",
       alert: "Alerta de la fábrica",
@@ -9255,6 +9272,9 @@ var fr = {
       too_late: "Trop tard pour annuler : l’action est déjà envoyée."
     },
     reason: {
+      rejected_gate: "Cette porte a déjà été rejetée et attend la révision de la fabrique : elle ne se débloque pas d’ici.",
+      triaged: "Hermes a envoyé la porte en triage au lieu de la bloquer (trop de blocages à la suite). Vérifiez-la dans le Kanban.",
+      not_done: "Hermes n’a pas laissé la porte terminée. Vérifiez-la dans le Kanban.",
       not_a_gate: "Cette carte n’est pas une porte d’approbation de la fabrique.",
       not_ready: "La porte n’est plus prête pour une décision : elle a déjà reçu une réponse ou attend encore des cartes précédentes.",
       not_an_alert: "Cette carte n’est pas une alerte de la fabrique.",
@@ -10564,6 +10584,8 @@ var fr = {
     tab: { label: "Détails", decisions: "Décisions", agent: "Équipe", projects: "Projets", journal: "Journal", factory: "Fabrique" },
     bar: { label: "Vues", office: "Bureau" },
     dec: {
+      gateRejected: "Rejetée : en attente de la révision de la fabrique",
+      gateCut: "Texte coupé : ouvrez-la dans le Kanban pour la lire en entier.",
       gateFor: (name2) => `Porte « ${name2} » · attend votre approbation`,
       gate: "Approbation de la fabrique",
       alert: "Alerte de la fabrique",
@@ -12263,7 +12285,7 @@ function factoryItems(office) {
   const items = [];
   for (const b of office?.boards || []) {
     for (const t of b.gates || []) {
-      items.push({ board: b.slug, id: t.id, kind: "gate", code: `${t.gate.name} gate`, name: t.gate.name, title: plainTitle(t.title, codeRef(t.title)), body: t.gate.body, comments: t.gate.comments, createdMs: t.createdMs });
+      items.push({ board: b.slug, id: t.id, kind: "gate", code: `${t.gate.name} gate`, name: t.gate.name, title: plainTitle(t.title, codeRef(t.title)), body: t.gate.body, cut: t.gate.cut === true, comments: t.gate.comments, createdMs: t.createdMs });
     }
     for (const t of b.alerts || []) {
       items.push({ board: b.slug, id: t.id, kind: "alert", code: t.id, title: t.title.replace(/^⚠\s*/u, ""), body: t.alertBody || "", comments: [], createdMs: t.createdMs });
@@ -12312,6 +12334,8 @@ function inboxItems(office, history = null) {
         blockedMs: since.get(`${b.slug}/${t.id}`) ?? null,
         assignee: t.assignee,
         pin: pinOf(t, by4.get(t.assignee)),
+        // a gate the owner already rejected: it waits for the factory's rework; only a comment is offered (an unblock would make it approvable again)
+        ...t.gate?.rejected ? { rejectedGate: true } : {},
         ...t.guard ? { guard: true, head: t.head === true, campaign: t.campaign ?? null, campaignSize: t.campaignSize ?? null, fullTitle: t.title } : {}
       });
     }
@@ -21000,7 +21024,7 @@ function CardOrders({ item, orders, writes, t, onModelFollowUp }) {
   const phase = orders.state.phase;
   const out = orders.state.outcome;
   const outMine = out && out.board === item.board && out.task === item.id;
-  const buttons = item.kind === "gate" ? ["approve_gate", "reject_gate"].filter((v) => writes.includes(v)) : item.kind === "alert" ? writes.includes("ack_alert") ? ["ack_alert"] : [] : item.guard ? [writes.includes("launch") ? "launch" : null, item.head && writes.includes("cancel_campaign") ? "cancel_campaign" : null].filter(Boolean) : [writes.includes("unblock") ? "unblock" : null, writes.includes("comment") ? "comment" : null].filter(Boolean);
+  const buttons = item.kind === "gate" ? ["approve_gate", "reject_gate"].filter((v) => writes.includes(v)) : item.kind === "alert" ? writes.includes("ack_alert") ? ["ack_alert"] : [] : item.rejectedGate ? writes.includes("comment") ? ["comment"] : [] : item.guard ? [writes.includes("launch") ? "launch" : null, item.head && writes.includes("cancel_campaign") ? "cancel_campaign" : null].filter(Boolean) : [writes.includes("unblock") ? "unblock" : null, writes.includes("comment") ? "comment" : null].filter(Boolean);
   if (!buttons.length && !mine && !outMine) return null;
   const showBox = mine && (phase === "draft" || phase === "confirm");
   const showProgress = mine && (phase === "counting" || phase === "sending" || phase === "verifying" || phase === "done") || !mine && outMine && phase === "idle";
@@ -22977,6 +23001,7 @@ function Detail({ item, t }) {
     /* @__PURE__ */ jsx21("button", { type: "button", className: "ux-lnk", "aria-expanded": open, "aria-controls": id, "data-factory-toggle": true, onClick: () => setOpen((v) => !v), children: open ? t("ux.dec.gateHide") : t("ux.dec.gateShow") }),
     open ? /* @__PURE__ */ jsxs19("div", { id, children: [
       /* @__PURE__ */ jsx21("p", { className: "fine oc-fh", children: t(gate ? "ux.dec.gateBody" : "ux.dec.alertBy") }),
+      item.cut ? /* @__PURE__ */ jsx21("p", { className: "fine oc-fcut", "data-factory-cut": true, children: t("ux.dec.gateCut") }) : null,
       item.body ? /* @__PURE__ */ jsx21("pre", { className: "oc-fbody", "data-factory-body": true, children: item.body }) : /* @__PURE__ */ jsx21("p", { className: "fine", children: t("ux.dec.gateNoBody") }),
       item.comments?.length ? /* @__PURE__ */ jsxs19(Fragment14, { children: [
         /* @__PURE__ */ jsx21("p", { className: "fine oc-fh", children: t("ux.dec.gateComments") }),
@@ -23109,7 +23134,7 @@ function DecisionsTab({ office, history, orders, writes, openCard, approvals = [
         title: guard ? guardName(c.fullTitle ?? c.title) : c.title || c.id,
         reason: guard ? null : c.reason ?? null,
         holds: holdsLine(holdsBack(waits, c.board, c.id, team), t, labelOf2),
-        whoText: guard ? c.head ? t("campaign.decision.head", c.campaignSize ?? "?") : t("campaign.decision.phase", guardName(c.fullTitle ?? c.title)) : null,
+        whoText: c.rejectedGate ? t("ux.dec.gateRejected") : guard ? c.head ? t("campaign.decision.head", c.campaignSize ?? "?") : t("campaign.decision.phase", guardName(c.fullTitle ?? c.title)) : null,
         sinceMs: row.sinceMs,
         ageTip: age2,
         nowMs,

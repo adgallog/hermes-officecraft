@@ -20,6 +20,7 @@ function Detail({ item, t }) {
       {open ? (
         <div id={id}>
           <p className="fine oc-fh">{t(gate ? 'ux.dec.gateBody' : 'ux.dec.alertBy')}</p>
+          {item.cut ? <p className="fine oc-fcut" data-factory-cut>{t('ux.dec.gateCut')}</p> : null}
           {item.body ? <pre className="oc-fbody" data-factory-body>{item.body}</pre> : <p className="fine">{t('ux.dec.gateNoBody')}</p>}
           {item.comments?.length ? (
             <>

@@ -54,7 +54,7 @@ export function factoryItems(office) {
   const items = []
   for (const b of office?.boards || []) {
     for (const t of b.gates || []) {
-      items.push({ board: b.slug, id: t.id, kind: 'gate', code: `${t.gate.name} gate`, name: t.gate.name, title: plainTitle(t.title, codeRef(t.title)), body: t.gate.body, comments: t.gate.comments, createdMs: t.createdMs })
+      items.push({ board: b.slug, id: t.id, kind: 'gate', code: `${t.gate.name} gate`, name: t.gate.name, title: plainTitle(t.title, codeRef(t.title)), body: t.gate.body, cut: t.gate.cut === true, comments: t.gate.comments, createdMs: t.createdMs })
     }
     for (const t of b.alerts || []) {
       items.push({ board: b.slug, id: t.id, kind: 'alert', code: t.id, title: t.title.replace(/^⚠\s*/u, ''), body: t.alertBody || '', comments: [], createdMs: t.createdMs })
@@ -105,6 +105,8 @@ export function inboxItems(office, history = null) {
       if (heldPhaseGuard(b, t)) continue
       items.push({
         board: b.slug, id: t.id, code: codeRef(t.title), ...(t.blockReason ? { reason: t.blockReason } : {}), title: plainTitle(t.title, codeRef(t.title)), createdMs: t.createdMs, blockedMs: since.get(`${b.slug}/${t.id}`) ?? null, assignee: t.assignee, pin: pinOf(t, by.get(t.assignee)),
+        // a gate the owner already rejected: it waits for the factory's rework; only a comment is offered (an unblock would make it approvable again)
+        ...(t.gate?.rejected ? { rejectedGate: true } : {}),
         ...(t.guard ? { guard: true, head: t.head === true, campaign: t.campaign ?? null, campaignSize: t.campaignSize ?? null, fullTitle: t.title } : {})
       })
     }

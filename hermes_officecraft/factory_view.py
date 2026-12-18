@@ -22,7 +22,7 @@ import sqlite3
 import statistics
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any, Optional
@@ -47,6 +47,11 @@ _pool_lock = threading.Lock()
 _pool: Optional[ThreadPoolExecutor] = None
 _cache: dict[str, tuple[float, dict]] = {}
 _cache_lock = threading.Lock()
+_inflight: dict[str, Future] = {}   # cache key -> the build being computed: one at a time per key
+
+
+class UnknownProduct(Exception):
+    """The product asked for is not one of the factory's (never confused with a KeyError of the code itself)."""
 
 
 # ---------------------------------------------------------------- where the factory is
@@ -118,8 +123,8 @@ def _factory_db(root: Path) -> dict:
                 raise   # locked, damaged, not a database: an error, never « an empty factory »
         out["products"] = [{"slug": r[0], "name": r[1], "board": r[2], "status": r[3]} for r in rows("SELECT slug, name, board, status FROM products ORDER BY created_at")]
         out["strikes"] = [{"agent": r[0], "task_id": r[1], "kind": r[2], "ts": r[3]} for r in rows("SELECT agent, task_id, kind, ts FROM strikes")]
-        out["alerts"] = [{"ts": r[0], "product": r[1], "task_id": r[2], "message": r[3], "card": r[4], "seen": bool(r[5])} for r in rows("SELECT ts, product, task_id, message, alert_card, seen FROM alerts ORDER BY ts DESC LIMIT 200")]
-        out["cards"] = {r[0]: {"product": r[1], "kind": r[2], "stage": r[3]} for r in rows("SELECT task_id, product, kind, stage FROM cards")}
+        out["alerts"] = [{"ts": r[0], "product": r[1], "task_id": r[2], "message": r[3], "card": r[4], "seen": bool(r[5]), "key": r[6]} for r in rows("SELECT ts, product, task_id, message, alert_card, seen, key FROM alerts ORDER BY ts DESC LIMIT 200")]
+        out["cards"] = {r[0]: {"product": r[1], "kind": r[2], "stage": r[3], "state": r[4]} for r in rows("SELECT task_id, product, kind, stage, state FROM cards")}
     finally:
         con.close()
     return out
@@ -222,12 +227,12 @@ def gate_title(title: str) -> bool:
 
 
 def build(root: Path, product: Optional[str] = None, now: Optional[float] = None) -> dict:
-    """Everything the tab shows, from the factory's files and boards. Raises ``KeyError`` for an unknown product."""
+    """Everything the tab shows, from the factory's files and boards. Raises ``UnknownProduct`` for an unknown product."""
     now = time.time() if now is None else now
     fdb = _factory_db(root)
     products = fdb["products"]
     if product and not any(p["slug"] == product for p in products):
-        raise KeyError(product)
+        raise UnknownProduct(product)
     chosen = [p for p in products if not product or p["slug"] == product]
     slug_of_board = {p["board"]: p["slug"] for p in chosen}
     boards = ([PITCH_BOARD] if not product else []) + [p["board"] for p in chosen]
@@ -259,10 +264,15 @@ def build(root: Path, product: Optional[str] = None, now: Optional[float] = None
             title = _text(t["title"])
             # gates: unassigned, so they are not in the scorecard; a rejected one is « not done » until the factory has revised the work
             if not t["assignee"]:
-                if gate_title(t["title"]) and t["status"] == "blocked":
+                registered = fdb["cards"].get(t["id"])
+                is_gate = gate_title(t["title"]) and (registered or {}).get("kind") == "gate"
+                if is_gate and t["status"] == "blocked":
+                    # « not done » only while the factory has not answered the rejection (its rework card is made when the gate is processed)
+                    if registered is not None and registered.get("state") != "open":
+                        continue
                     gates["rejected"] += 1
                     undone.append({"kind": "rejected_gate", "product": label, "board": board, "task": t["id"], "title": title, "agent": None, "at": facts["blocked_at"].get(t["id"])})
-                elif gate_title(t["title"]) and t["status"] == "ready":
+                elif is_gate and t["status"] == "ready":
                     gates["waiting"] += 1
                 continue
             workers = [r for r in runs_all if _is_worker_run(r)]
@@ -321,13 +331,14 @@ def build(root: Path, product: Optional[str] = None, now: Optional[float] = None
         if s["given_up"]:
             flags.append(f"{name}: {s['given_up']} card(s) given up")
 
-    # alerts: the jsonl is the record; a row of the DB adds the `seen` flag
-    seen = {(a["ts"], a["message"]) for a in fdb["alerts"] if a["seen"]}
+    # alerts: the jsonl is the record; the row of the DB with the same `key` (else the same alert card) adds the `seen` flag
+    seen_keys = {a["key"] for a in fdb["alerts"] if a["seen"] and a["key"]}
+    seen_cards = {a["card"] for a in fdb["alerts"] if a["seen"] and a["card"]}
     alerts = []
     for a in _alerts_jsonl(root):
         if product and a["product"] != product:
             continue
-        alerts.append({**a, "seen": (a["ts"], a["message"]) in seen})
+        alerts.append({**a, "seen": a["key"] in seen_keys or (a["card"] is not None and a["card"] in seen_cards)})
         failures.append({"kind": "alert", "agent": None, "product": a["product"], "board": PITCH_BOARD, "task": a["card"] or a["task_id"], "title": a["message"], "at": a["ts"]})
     alerts.sort(key=lambda a: a["ts"] or 0, reverse=True)
 
@@ -385,6 +396,7 @@ def reset() -> None:
     """Forget the cache (tests, and nothing else)."""
     with _cache_lock:
         _cache.clear()
+        _inflight.clear()
 
 
 def read(product: Optional[str] = None, *, now: Optional[float] = None, ttl: float = TTL_S, timeout: float = TIMEOUT_S) -> dict:
@@ -399,12 +411,20 @@ def read(product: Optional[str] = None, *, now: Optional[float] = None, ttl: flo
         hit = _cache.get(key)
     if hit and clock - hit[0] < ttl:
         return {**hit[1], "cached": True}
+    with _cache_lock:   # at most one build in flight per key: a second reader waits for the first one's answer
+        fut = _inflight.get(key)
+        if fut is None or fut.done():
+            fut = _executor().submit(build, root, product, clock)
+            _inflight[key] = fut
+            fut.add_done_callback(lambda f, k=key: _forget(k, f))
     try:
-        data = _executor().submit(build, root, product, clock).result(timeout=timeout)
-    except KeyError:
+        data = fut.result(timeout=timeout)
+    except UnknownProduct:
         return {"ok": False, "configured": True, "reason": "unknown_product"}
     except FutureTimeout:
         log.warning("hermes-officecraft factory read timed out after %ss", timeout)
+        if fut.cancel():   # still queued: it never runs; one already running cannot be stopped, and the next reader joins it
+            _forget(key, fut)
         return _stale(hit, "timeout")
     except Exception as exc:   # noqa: BLE001 - a locked or half-written database: the page keeps the last good read
         log.warning("hermes-officecraft factory read failed: %s", type(exc).__name__)
@@ -413,6 +433,12 @@ def read(product: Optional[str] = None, *, now: Optional[float] = None, ttl: flo
     with _cache_lock:
         _cache[key] = (clock, body)
     return {**body, "cached": False}
+
+
+def _forget(key: str, fut: Future) -> None:
+    with _cache_lock:
+        if _inflight.get(key) is fut:
+            del _inflight[key]
 
 
 def _stale(hit: Optional[tuple[float, dict]], reason: str) -> dict:

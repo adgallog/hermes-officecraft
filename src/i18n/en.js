@@ -436,6 +436,9 @@ export const en = {
       too_late: 'Too late to cancel: the action has already been sent.'
     },
     reason: {
+      rejected_gate: 'That gate was already rejected and waits for the factory\'s revision: it is not unblocked from here.',
+      triaged: 'Hermes sent the gate to triage instead of blocking it (too many blocks in a row). Check it in the Kanban.',
+      not_done: 'Hermes did not leave the gate done. Check it in the Kanban.',
       not_a_gate: 'That card is not a factory approval gate.',
       not_ready: 'The gate is no longer ready for a decision: it was already answered or still waits for earlier cards.',
       not_an_alert: 'That card is not a factory alert.',
@@ -1708,6 +1711,8 @@ export const en = {
     tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log', factory: 'Factory' },
     bar: { label: 'Views', office: 'Office' },
     dec: {
+      gateRejected: 'Rejected: waiting for the factory\'s revision',
+      gateCut: 'Text cut: open it in the Kanban to read it whole.',
       gateFor: name => `Gate "${name}" · waits for your approval`,
       gate: 'Factory approval',
       alert: 'Factory alert',

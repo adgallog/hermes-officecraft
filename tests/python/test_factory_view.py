@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from test_orders import BASE, _m, _router_module
+from test_orders import BASE, _m, _router_module   # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -28,7 +28,7 @@ CREATE TABLE task_events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, ki
 """
 FACTORY_SCHEMA = """
 CREATE TABLE products (slug TEXT PRIMARY KEY, name TEXT, board TEXT, repo TEXT, revision INTEGER, status TEXT, plan_json TEXT, created_at REAL);
-CREATE TABLE cards (task_id TEXT PRIMARY KEY, board TEXT, product TEXT, kind TEXT, stage TEXT, agent TEXT);
+CREATE TABLE cards (task_id TEXT PRIMARY KEY, board TEXT, product TEXT, kind TEXT, stage TEXT, agent TEXT, state TEXT DEFAULT 'open');
 CREATE TABLE strikes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, agent TEXT, task_id TEXT, kind TEXT, detail TEXT);
 CREATE TABLE alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, product TEXT, task_id TEXT, message TEXT, alert_card TEXT, key TEXT, seen INTEGER);
 """
@@ -76,11 +76,13 @@ def world(tmp_path, monkeypatch):
     ])
     _db(root / "state" / "factory.sqlite", FACTORY_SCHEMA, [
         ("INSERT INTO products VALUES ('contador-agua', 'Contador de agua', 'contador-agua', 'x', 1, 'active', '{}', 1)", ()),
-        ("INSERT INTO cards VALUES ('t_00000012', 'contador-agua', 'contador-agua', 'stage', 'qa', 'eagle')", ()),
+        ("INSERT INTO cards (task_id, board, product, kind, stage, agent) VALUES ('t_00000012', 'contador-agua', 'contador-agua', 'stage', 'qa', 'eagle')", ()),
+        ("INSERT INTO cards (task_id, board, product, kind, stage) VALUES ('t_00000013', 'contador-agua', 'contador-agua', 'gate', 'plan')", ()),
+        ("INSERT INTO cards (task_id, board, product, kind, stage) VALUES ('t_00000014', 'contador-agua', 'contador-agua', 'gate', 'design')", ()),
         ("INSERT INTO strikes (ts, agent, task_id, kind) VALUES (1, 'eagle', 't_00000012', 'protocol')", ()),
         ("INSERT INTO strikes (ts, agent, task_id, kind) VALUES (2, 'eagle', 't_00000012', 'gave_up')", ()),
         ("INSERT INTO strikes (ts, agent, task_id, kind) VALUES (3, 'mole', 't_other', 'scope')", ()),
-        ("INSERT INTO alerts (ts, product, task_id, message, alert_card, key, seen) VALUES (?, 'contador-agua', 't_00000012', 'qa gave up on t_00000012', 't_aaaaaaa1', 'k1', 1)", (NOW - 3000,)),
+        ("INSERT INTO alerts (ts, product, task_id, message, alert_card, key, seen) VALUES (?, 'contador-agua', 't_00000012', 'qa gave up on t_00000012', 't_aaaaaaa1', 'k1', 1)", (NOW - 2999.5,)),
     ])
     lines = [{"ts": NOW - 3000, "key": "k1", "product": "contador-agua", "task_id": "t_00000012", "board": "contador-agua", "message": "qa gave up on t_00000012", "alert_card": "t_aaaaaaa1"},
              {"ts": NOW - 2000, "key": "k2", "product": "contador-agua", "task_id": "t_00000019", "board": "contador-agua", "message": "qa gave up on t_00000019", "alert_card": "t_aaaaaaa2"}]
@@ -258,3 +260,49 @@ def test_without_a_factory_health_does_not_announce_the_read_and_the_route_says_
     client = _client()
     assert "factory" not in client.get(f"{BASE}/health").json()["reads"]
     assert client.get(f"{BASE}/factory").json()["configured"] is False
+
+
+def test_a_rejected_gate_stops_being_undone_once_the_factory_processed_it(world):
+    assert ("rejected_gate", "t_00000014") in {(u["kind"], u["task"]) for u in fv.read(now=NOW)["undone"]}
+    con = sqlite3.connect(world / "state" / "factory.sqlite")
+    con.execute("UPDATE cards SET state = 'processed' WHERE task_id = 't_00000014'")
+    con.commit()
+    con.close()
+    fv.reset()
+    body = fv.read(now=NOW)
+    assert "t_00000014" not in {u["task"] for u in body["undone"]} and body["gates"]["rejected"] == 0
+
+
+def test_a_card_with_a_gate_title_the_factory_never_registered_is_no_gate(world):
+    con = sqlite3.connect(world / "state" / "factory.sqlite")
+    con.execute("DELETE FROM cards WHERE task_id IN ('t_00000013', 't_00000014')")
+    con.commit()
+    con.close()
+    body = fv.read(now=NOW)
+    assert body["gates"] == {"waiting": 0, "rejected": 0}
+
+
+def test_only_one_build_runs_per_key_and_a_queued_one_is_cancelled_on_timeout(world, monkeypatch):
+    import threading
+    started, calls = threading.Event(), []
+    release = threading.Event()
+
+    def slow(*a, **k):
+        calls.append(1)
+        started.set()
+        release.wait(2)
+        return {"scorecard": {"agents": [], "flags": []}}
+    monkeypatch.setattr(fv, "build", slow)
+    first = fv.read(timeout=0.05)
+    started.wait(1)
+    second = fv.read(timeout=0.05)          # joins the build that is running: no second one
+    release.set()
+    assert first["reason"] == "timeout" and second["reason"] == "timeout" and len(calls) == 1
+
+
+def test_an_internal_key_error_is_not_an_unknown_product(world, monkeypatch):
+    def broken(*a, **k):
+        raise KeyError("oops")
+    monkeypatch.setattr(fv, "build", broken)
+    body = fv.read(now=NOW)
+    assert body["reason"] == "KeyError" and _client().get(f"{BASE}/factory").status_code == 200

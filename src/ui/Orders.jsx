@@ -178,6 +178,7 @@ export function CardOrders({ item, orders, writes, t, onModelFollowUp }) {
   const buttons = item.kind === 'gate'
     ? ['approve_gate', 'reject_gate'].filter(v => writes.includes(v))
     : item.kind === 'alert' ? (writes.includes('ack_alert') ? ['ack_alert'] : [])
+    : item.rejectedGate ? (writes.includes('comment') ? ['comment'] : [])
     : item.guard
     ? [writes.includes('launch') ? 'launch' : null, item.head && writes.includes('cancel_campaign') ? 'cancel_campaign' : null].filter(Boolean)
     : [writes.includes('unblock') ? 'unblock' : null, writes.includes('comment') ? 'comment' : null].filter(Boolean)

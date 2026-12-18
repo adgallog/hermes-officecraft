@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { decisionRows, factoryRows } from '../../src/core/decisions.js'
 import { buildOffice } from '../../src/core/office.js'
-import { factoryCount, factoryItems, topStats } from '../../src/core/panel.js'
+import { factoryCount, factoryItems, inboxItems, topStats } from '../../src/core/panel.js'
 import { ORDERS, WRITE_VERBS, initialOrderState, offeredWrites, orderBody, orderReducer, reasonOf } from '../../src/core/orders.js'
 import { messages } from '../../src/i18n/index.js'
 
@@ -102,6 +103,36 @@ test('acknowledging an alert leaves at once, with no window', () => {
 
 test('the backend refusal codes are known to the page and translated in every language', () => {
   for (const code of ['not_a_gate', 'not_ready', 'not_an_alert']) {
+    assert.equal(reasonOf(code), code)
+    for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].orders.reason[code], `${lang} ${code}`)
+  }
+})
+
+test('a rejected gate (blocked, unassigned) is not a new decision: only a comment is offered, never an unblock', () => {
+  const o = buildOffice([], { ok: true, boards: [{ slug: 'p', tasks: [gate('t_aaaaaaa5', 'blocked', { gate: { name: 'plan', rejected: true }, blockReason: 'needs offline mode' })] }] }, NOW)
+  const b = o.boards[0]
+  assert.deepEqual([b.gates.length, b.rejectedGates.map(t => t.id)], [0, ['t_aaaaaaa5']])
+  const [item] = inboxItems(o)
+  assert.equal(item.rejectedGate, true)
+  assert.equal(item.reason, 'needs offline mode')
+  const orders = readFileSync(new URL('../../src/ui/Orders.jsx', import.meta.url), 'utf8')
+  assert.match(orders, /item\.rejectedGate \? \(writes\.includes\('comment'\) \? \['comment'\] : \[\]\)/)
+  for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].ux.dec.gateRejected && messages[lang].orders.reason.rejected_gate)
+})
+
+test('a body longer than the limit says it was cut; a real plan-sized one is served whole', () => {
+  const o = buildOffice([], { ok: true, boards: [{ slug: 'p', tasks: [
+    gate('t_aaaaaaa1', 'ready', { gate: { name: 'plan', body: 'x'.repeat(4497) } }),
+    gate('t_aaaaaaa2', 'ready', { gate: { name: 'plan', body: 'y', cut: true } })] }] }, NOW)
+  const [a, b] = factoryItems(o)
+  assert.equal(a.body.length, 4497)
+  assert.equal(a.cut, false)
+  assert.equal(b.cut, true)
+  for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].ux.dec.gateCut)
+})
+
+test('the new failure codes are known and translated', () => {
+  for (const code of ['rejected_gate', 'triaged', 'not_done']) {
     assert.equal(reasonOf(code), code)
     for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].orders.reason[code], `${lang} ${code}`)
   }

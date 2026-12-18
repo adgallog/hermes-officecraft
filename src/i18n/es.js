@@ -435,6 +435,9 @@ export const es = {
       too_late: 'Demasiado tarde para cancelar: la acción ya se envió.'
     },
     reason: {
+      rejected_gate: 'Esa puerta ya se rechazó y espera la revisión de la fábrica: no se desbloquea desde aquí.',
+      triaged: 'Hermes envió la puerta a triaje en vez de bloquearla (demasiados bloqueos seguidos). Revísala en el Kanban.',
+      not_done: 'Hermes no dejó la puerta en «hecha». Revísala en el Kanban.',
       not_a_gate: 'Esa tarjeta no es una puerta de aprobación de la fábrica.',
       not_ready: 'La puerta ya no está lista para decidir: ya se respondió o aún espera tarjetas anteriores.',
       not_an_alert: 'Esa tarjeta no es una alerta de la fábrica.',
@@ -1707,6 +1710,8 @@ export const es = {
     tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro', factory: 'Fábrica' },
     bar: { label: 'Vistas', office: 'Oficina' },
     dec: {
+      gateRejected: 'Rechazada: esperando la revisión de la fábrica',
+      gateCut: 'Texto recortado: ábrelo en el Kanban para leerlo entero.',
       gateFor: name => `Puerta «${name}» · espera tu aprobación`,
       gate: 'Aprobación de la fábrica',
       alert: 'Alerta de la fábrica',

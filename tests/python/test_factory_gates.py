@@ -20,6 +20,15 @@ CHECKPOINT = "⚙ checkpoint · plan (factory: do not move)"
 ALERT = "⚠ contador-agua: the design stage crashed twice"
 
 
+@pytest.fixture(autouse=True)
+def no_factory(monkeypatch, tmp_path):
+    """No factory configured (the machine running the tests may have one): the title alone decides, as without a factory."""
+    monkeypatch.setenv("OFFICECRAFT_FACTORY_ROOT", str(tmp_path / "no-factory"))
+    factory.reset_ids()
+    yield
+    factory.reset_ids()
+
+
 @pytest.fixture
 def fac(world):   # noqa: F811
     """The world plus ``complete_task`` / ``block_task`` with Hermes' semantics, and the cards of a product board and of ``factory``."""
@@ -223,3 +232,83 @@ def test_live_marks_alerts_of_the_factory_board_and_the_acknowledged(tmp_path, m
     assert again["t_bbbbbbb1"]["acked"] is True
     elsewhere = snap.read_board(db, "contador-agua", history=False, reasons=True)["tasks"]
     assert not any(t.get("alert") for t in elsewhere)
+
+
+# ------------------------------------------------------------------ a rejected gate is not unblocked
+
+def test_unblock_is_refused_on_a_rejected_gate_but_a_comment_goes(fac):
+    refused(order(fac, "unblock", "t_aaaaaaa5", board="contador-agua"), "rejected_gate")
+    assert fac.fake.status("contador-agua", "t_aaaaaaa5") == "blocked"
+    assert order(fac, "comment", "t_aaaaaaa5", board="contador-agua", text="note").json()["result"] == "done"
+
+
+def test_live_serves_a_blocked_gate_as_rejected(tmp_path):
+    db = board_db(tmp_path, [("t_aaaaaaa1", GATE, "blocked", None, "body")])
+    gate = snap.read_board(db, "x", history=False, reasons=True)["tasks"][0]["gate"]
+    assert gate == {"name": "plan", "wait": False, "rejected": True}
+
+
+# ------------------------------------------------------------------ the result of the write is read back
+
+def test_a_block_sent_to_triage_is_reported_not_assumed(fac):
+    kb = sys.modules["hermes_cli.kanban_db"]
+    kbc = sys.modules["hermes_cli.kanban_db_connect"]
+
+    def to_triage(conn, tid, *, reason=None, kind=None, **kw):   # Hermes' BLOCK_RECURRENCE_LIMIT: block_loop_detected
+        with kbc.write_txn(conn):
+            conn.execute("UPDATE tasks SET status='triage' WHERE id=?", (tid,))
+        return True
+    kb.block_task = to_triage
+    body = order(fac, "reject_gate", "t_aaaaaaa1", board="contador-agua", text="no").json()
+    assert body["result"] == "failed" and body["reason"] == "triaged" and body["after"]["status"] == "triage"
+    assert journal(fac)[-1]["result"] == "failed"
+
+
+def test_an_approve_that_does_not_end_done_is_reported(fac):
+    sys.modules["hermes_cli.kanban_db"].complete_task = lambda conn, tid, **kw: True   # claims success, writes nothing
+    body = order(fac, "approve_gate", "t_aaaaaaa1", board="contador-agua").json()
+    assert body["result"] == "failed" and body["reason"] == "not_done" and body["after"]["status"] == "ready"
+
+
+# ------------------------------------------------------------------ with a factory, the card must be one of its gates
+
+def _factory_with(tmp_path, monkeypatch, gate_ids):
+    root = tmp_path / "Fabrica"
+    (root / "state").mkdir(parents=True)
+    con = sqlite3.connect(root / "state" / "factory.sqlite")
+    con.execute("CREATE TABLE cards (task_id TEXT PRIMARY KEY, board TEXT, product TEXT, kind TEXT, stage TEXT, state TEXT)")
+    for tid in gate_ids:
+        con.execute("INSERT INTO cards VALUES (?, 'contador-agua', 'contador-agua', 'gate', 'plan', 'open')", (tid,))
+    con.commit()
+    con.close()
+    monkeypatch.setenv("OFFICECRAFT_FACTORY_ROOT", str(root))
+    factory.reset_ids()
+
+
+def test_with_a_factory_a_card_that_only_carries_the_title_is_no_gate(fac, tmp_path, monkeypatch):
+    _factory_with(tmp_path, monkeypatch, ["t_aaaaaaa2"])    # the factory registered only the design gate
+    refused(order(fac, "approve_gate", "t_aaaaaaa1", board="contador-agua"), "not_a_gate")
+    assert fac.fake.status("contador-agua", "t_aaaaaaa1") == "ready"
+
+
+def test_with_a_factory_a_registered_gate_is_approved(fac, tmp_path, monkeypatch):
+    _factory_with(tmp_path, monkeypatch, ["t_aaaaaaa1"])
+    assert order(fac, "approve_gate", "t_aaaaaaa1", board="contador-agua").json()["result"] == "done"
+
+
+def test_live_annotation_follows_the_factory_registry(tmp_path, monkeypatch):
+    db = board_db(tmp_path, [("t_aaaaaaa1", GATE, "ready", None, "x"), ("t_aaaaaaa2", GATE, "ready", None, "y")])
+    _factory_with(tmp_path, monkeypatch, ["t_aaaaaaa2"])
+    tasks = {t["id"]: t for t in snap.read_board(db, "x", history=False, reasons=True)["tasks"]}
+    assert "gate" not in tasks["t_aaaaaaa1"] and tasks["t_aaaaaaa2"]["gate"]["name"] == "plan"
+
+
+# ------------------------------------------------------------------ the body is not cut at 4000
+
+def test_a_real_sized_gate_body_is_served_whole_and_a_huge_one_says_it_was_cut(tmp_path):
+    big = "x" * 4497
+    huge = "y" * (factory.BODY_MAX + 500)
+    db = board_db(tmp_path, [("t_aaaaaaa1", GATE, "ready", None, big), ("t_aaaaaaa2", GATE, "ready", None, huge)])
+    tasks = {t["id"]: t["gate"] for t in snap.read_board(db, "x", history=False, reasons=True)["tasks"]}
+    assert len(tasks["t_aaaaaaa1"]["body"]) == 4497 and tasks["t_aaaaaaa1"]["cut"] is False
+    assert len(tasks["t_aaaaaaa2"]["body"]) == factory.BODY_MAX and tasks["t_aaaaaaa2"]["cut"] is True

@@ -34,12 +34,62 @@ GATE_RE = re.compile(r"^✋\s*(?P<name>[A-Za-z][A-Za-z0-9_-]{0,31})\s+gate\b")
 ALERT_MARK = "⚠"
 ACK_FILE = "acked_alerts.json"
 ACK_KEEP = 500                  # acknowledged alerts remembered (the newest)
-BODY_MAX = 4000                 # characters of a gate's / alert's body served to the page
+BODY_MAX = 16000                # characters of a gate's / alert's body served to the page (a real plan gate is ~4500; only ready gates are served)
 COMMENTS_MAX = 3                # latest comments served with a gate
 COMMENT_MAX = 600
 APPROVE_RESULT = "Approved by the owner (Officecraft)."
 
 _ack_lock = threading.Lock()
+
+
+_ids_lock = threading.Lock()
+_ids_cache: dict = {"at": 0.0, "root": None, "ids": None}
+IDS_TTL_S = 10.0
+
+
+def factory_gate_ids() -> Optional[set]:
+    """The ids of the cards the factory registered as gates (``cards.kind = 'gate'`` of ``state/factory.sqlite``, read-only), or ``None``
+    when no factory is configured (then the title alone decides) or its state cannot be read (logged; the title decides then too).
+    Kept ``IDS_TTL_S`` seconds: ``/live`` asks every few seconds."""
+    from . import factory_view
+    root = factory_view.factory_root()
+    if root is None:
+        return None
+    with _ids_lock:
+        if _ids_cache["root"] == root and time.time() - _ids_cache["at"] < IDS_TTL_S:
+            return _ids_cache["ids"]
+    try:
+        con = factory_view._ro(root / "state" / "factory.sqlite")
+        try:
+            ids = {r[0] for r in con.execute("SELECT task_id FROM cards WHERE kind = 'gate'")}
+        finally:
+            con.close()
+    except Exception as exc:   # noqa: BLE001 - locked or damaged: the title decides, and it is said
+        log.warning("hermes-officecraft factory gates not read: %s", type(exc).__name__)
+        return None
+    with _ids_lock:
+        _ids_cache.update(at=time.time(), root=root, ids=ids)
+    return ids
+
+
+def reset_ids() -> None:
+    with _ids_lock:
+        _ids_cache.update(at=0.0, root=None, ids=None)
+
+
+def is_gate(task_id: Any, title: Any, assignee: Any = None) -> Optional[str]:
+    """The gate's name when this card is a real factory gate: the title and no assignee, and, when a factory is configured, the card is
+    registered by the factory as a gate. ``None`` otherwise."""
+    name = gate_name(title, assignee)
+    if name is None:
+        return None
+    ids = factory_gate_ids()
+    return name if ids is None or task_id in ids else None
+
+
+def is_gate_card(conn, task: str) -> bool:
+    row = conn.execute("SELECT title, assignee FROM tasks WHERE id = ?", (task,)).fetchone()
+    return row is not None and is_gate(task, row[0], row[1]) is not None
 
 
 def gate_name(title: Any, assignee: Any = None) -> Optional[str]:
@@ -69,7 +119,7 @@ def read_details(con, ids: list[str]) -> dict[str, dict]:
     """``{card: {body, comments: [{author, body, at}]}}`` for the given cards of one board (read-only connection). A board
     without the columns answers nothing for them: the details are a help for the owner, never a requirement."""
     from .snapshot import _columns, _name, task_epoch
-    out: dict[str, dict] = {i: {"body": "", "comments": []} for i in ids}
+    out: dict[str, dict] = {i: {"body": "", "cut": False, "comments": []} for i in ids}
     if not ids:
         return out
     marks = ",".join("?" * len(ids))
@@ -77,6 +127,7 @@ def read_details(con, ids: list[str]) -> dict[str, dict]:
         if "body" in _columns(con, "tasks"):
             for tid, body in con.execute(f"SELECT id, body FROM tasks WHERE id IN ({marks})", ids):
                 out[tid]["body"] = multiline(body, BODY_MAX)
+                out[tid]["cut"] = isinstance(body, str) and len(body.strip()) > BODY_MAX
         if {"task_id", "author", "body"} <= _columns(con, "task_comments"):
             order = "created_at DESC, id DESC" if "created_at" in _columns(con, "task_comments") else "id DESC"
             have_at = "created_at" in _columns(con, "task_comments")
@@ -90,17 +141,22 @@ def read_details(con, ids: list[str]) -> dict[str, dict]:
 
 
 def annotate_board(con, slug: str, tasks: list[dict], raw_titles: dict[str, str]) -> None:
-    """Mark the cards of a board that are a gate (``gate``) or an alert (``alert``) and attach what the owner needs to judge them.
+    """Mark the cards of a board that are a gate (``gate``; ``rejected`` once blocked) or an alert (``alert``) and attach what the owner needs to judge them.
 
     ``tasks`` = the served cards; ``raw_titles`` = id -> the title as stored (the served one is cleaned). A gate is marked while it
     is ``ready`` (actionable) or ``todo`` (coming: ``wait``); an alert on the board ``factory`` while it is not done / archived."""
     want: list[str] = []
+    ids = factory_gate_ids()
     for t in tasks:
         name = gate_name(raw_titles.get(t["id"]), t.get("assignee"))
+        if name and ids is not None and t["id"] not in ids:
+            name = None   # a card that merely carries the title: the factory never registered it as a gate
         if name and t["status"] in ("ready", "todo"):
             t["gate"] = {"name": name, "wait": t["status"] != "ready"}
             if t["status"] == "ready":
                 want.append(t["id"])
+        elif name and t["status"] == "blocked":
+            t["gate"] = {"name": name, "wait": False, "rejected": True}   # answered: it waits for the factory's rework, it is not decided again
         elif slug == ALERT_BOARD and is_alert_title(raw_titles.get(t["id"])) and t["status"] not in ("done", "archived"):
             t["alert"] = True
             want.append(t["id"])
@@ -174,25 +230,36 @@ def _after(conn, task: str) -> dict:
 def execute_gate(kb, conn, order, before: str) -> tuple[str, Optional[str], Optional[str], Optional[dict]]:
     """``approve_gate`` = ``complete_task`` (Done); ``reject_gate`` = ``block_task`` with the owner's reason (Blocked). Same return as
     ``orders._execute``. Only an unassigned gate in ``ready``: a checkpoint, a work card, a gate still waiting for its parents are
-    refused, and so is a gate whose parents are not done (Hermes' ``complete_task`` says so by returning False)."""
+    refused, and so is a gate whose parents are not done (Hermes' ``complete_task`` says so by returning False). With a factory
+    configured the card must also be one the factory registered as a gate.
+
+    The card is RE-READ after the write: anything but ``done`` (approve) or ``blocked`` (reject) is reported (``not_done``; ``triaged``
+    when Hermes' ``BLOCK_RECURRENCE_LIMIT`` sent the card to triage with ``block_loop_detected``), never assumed.
+    Residual race: the validation above and the write are not one transaction (``complete_task`` / ``block_task`` open their own
+    ``write_txn``), so a card that changes between the two is judged by Hermes' own guard (the ``UPDATE`` only matches ``ready``)."""
     row = _row(conn, order.task)
     if row is None:
         return "refused", "unknown_task", None, None
-    if gate_name(row[1], row[2]) is None:
+    if is_gate(order.task, row[1], row[2]) is None:
         return "refused", "not_a_gate", before, _after(conn, order.task)
     if before != "ready":
         return "refused", "not_ready", before, _after(conn, order.task)
     if order.verb == "approve_gate":
         done = kb.complete_task(conn, order.task, result=APPROVE_RESULT)
+        want, bad = "done", "not_done"
     else:
         reason = (order.text or "").strip()
         if not reason:
             return "refused", "empty_text", before, _after(conn, order.task)
         # the `reason` of the `blocked` event is where the watcher reads it first (watch.py `_owner_reason`)
         done = kb.block_task(conn, order.task, reason=reason, kind="needs_input")
+        want, bad = "blocked", "triaged"
+    after = _after(conn, order.task)
     if not done:
-        return "refused", "not_ready", before, _after(conn, order.task)
-    return "done", None, before, _after(conn, order.task)
+        return "refused", "not_ready", before, after
+    if after["status"] != want:
+        return "failed", bad, before, after
+    return "done", None, before, after
 
 
 def execute_ack(slug: str, conn, order, before: str) -> tuple[str, Optional[str], Optional[str], Optional[dict]]:

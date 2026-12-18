@@ -94,7 +94,7 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
         title={guard ? guardName(c.fullTitle ?? c.title) : c.title || c.id}
         reason={guard ? null : c.reason ?? null}
         holds={holdsLine(holdsBack(waits, c.board, c.id, team), t, labelOf)}
-        whoText={guard ? (c.head ? t('campaign.decision.head', c.campaignSize ?? '?') : t('campaign.decision.phase', guardName(c.fullTitle ?? c.title))) : null}
+        whoText={c.rejectedGate ? t('ux.dec.gateRejected') : guard ? (c.head ? t('campaign.decision.head', c.campaignSize ?? '?') : t('campaign.decision.phase', guardName(c.fullTitle ?? c.title))) : null}
         sinceMs={row.sinceMs}
         ageTip={age}
         nowMs={nowMs}
