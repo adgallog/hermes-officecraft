@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Custom sprites: any agent can have its own pixel art instead of the procedural bot, as PNG strips (one per action and side, with a
+  `manifest.json`) in `<Hermes root>/officecraft-sprites/<profile>/`, picked up live (every 30 s). Actions the pack does not draw fall back
+  to `idle` or to the procedural bot; the state bubbles and the crystal stay on top. New read-only routes `GET /sprites` and
+  `GET /sprites/{profile}`, and `tools/sprite_template.py` to start a pack. See [docs/SPRITES.md](docs/SPRITES.md).
+
 ### Fixed
 
 - Common room: a bot facing you on a sofa or a stool has its legs down to the floor (on a stool it floated, the seat showing

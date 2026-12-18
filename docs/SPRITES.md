@@ -1,0 +1,146 @@
+# Custom sprites
+
+Officecraft draws every agent as a small procedural bot. You can replace it, agent by agent, with your own pixel art:
+a folder of PNG strips, one per action, read live from disk. An agent with no folder keeps its procedural bot, and so does
+any action your pack does not draw.
+
+## Where the files go
+
+```
+<Hermes root>/officecraft-sprites/<profile>/
+    manifest.json
+    working_front.png
+    working_back.png
+    idle.png
+    ...
+```
+
+- `<Hermes root>` is the folder that holds `profiles/` (for example `~/.hermes`, or `E:\CODE\Hermes`), **not** the home of one
+  profile, whichever profile the plugin runs in.
+- `<profile>` is the name of the agent as the office shows it (`jaguar`, `owl`, `default`...). Letters, digits, `_`, `-` and `.` only.
+- The plugin only reads this folder. It never writes to it.
+
+## A quick start
+
+```bash
+python tools/sprite_template.py ~/.hermes/officecraft-sprites/owl            # 32x48 frames
+python tools/sprite_template.py ~/.hermes/officecraft-sprites/owl --w 40 --h 56
+```
+
+The tool writes a `manifest.json` and one guide strip per action and side: a faint frame around each cell, a red cross on the
+anchor and the number of the frame. Paint over them and keep the names. The guides are drawn with an alpha under 128, so a
+strip you have not painted yet stays invisible in the office. Delete the strips you do not want to draw. An existing file is kept
+unless you pass `--force`.
+
+## The pictures
+
+- A strip is one PNG, **horizontal**: the frames side by side, `frame.h` pixels tall and a whole number of `frame.w` pixels wide
+  (the number of frames is the width divided by `frame.w`). A strip with another size is ignored, and the reason is logged in the
+  browser console.
+- A pixel with an alpha of 128 or more is drawn opaque, anything less is empty. There is no half transparency and **no automatic
+  outline**: draw your own.
+- Name: `<action>_front.png` (the bot faces you), `<action>_back.png` (you see its back) or `<action>.png` for both. If only one
+  side exists, it serves the other. When both `<action>.png` and `<action>_front.png` exist, the side's file wins.
+
+### The actions
+
+A frame lasts `ticks` images of 260 ms (default 1). The cycle is `frames x ticks x 260 ms`. The procedural bot's own cycles are the
+"frames" below; use them if you want the same rhythm, or fewer frames with more ticks.
+
+| Action | When | Sides | Frames | Cycle | Falls back to |
+|---|---|---|---|---|---|
+| `working` | a card runs: the bot types | front, back | 4 | 1040 ms | `idle` |
+| `waiting` | a decision waits for you ("!" bubble) | front, back | 4 | 1040 ms | `idle` |
+| `active` | in a session, no card running | front, back | 14 | 3640 ms | `idle` |
+| `stale` | a running card went silent ("?" bubble) | front, back | 1 | | `idle` |
+| `unknown` | no session data ("..." bubble) | front, back | 1 | | `idle` |
+| `idle` | at rest, at its desk | front, back | 1 | | the procedural bot |
+| `sleep` | at rest and sleepy, at its desk | front, back | 1 | | `idle` |
+| `new` | never ran: its empty chair | front, back | 1 | | the procedural jacket |
+| `queued` | its card waits for a colleague's (standing) | front, back | 1 | | `idle` |
+| `walk` | walking in the common room (standing) | front, back | 4 per step | | `queued`, `idle` |
+| `foosball` | playing foosball (standing) | front, back | 4 | 1040 ms | `queued`, `idle` |
+| `coffee` | having a coffee (standing) | front, back | 12 | 3120 ms | `queued`, `idle` |
+| `sofa` | at rest or queued, sitting on the sofa | front | 1 | | `idle` |
+| `sit` | at rest, sitting on any other place of the common room | front, back | 1 | | `idle` |
+| `nap` | napping | front, back | 1 | | `sleep`, `idle` |
+| `doze` | dozing | front, back | 1 | | `sleep`, `idle` |
+| `eat` | having a meal | front, back | 12 | 3120 ms | `idle` |
+| `read` | reading | front, back | 12 | 3120 ms | `idle` |
+| `board` | a board game | front, back | 12 | 3120 ms | `idle` |
+| `console` | on the game console | front, back | 12 | 3120 ms | `idle` |
+| `portrait` | the inspector and the labels (optional, one frame) | front | 1 | | `active`, `idle` (frame 1) |
+
+`walk` shows frame `step mod frames`, where `step` counts the distance walked: one full cycle is a full step of the legs, whatever
+the time. The other actions follow the clock.
+
+How an action is chosen: first the pose of the bot (`walk`, `nap`, `doze`, `eat`, `read`, `board`, `console`, `foosball`, `coffee`),
+else its state. If the strip is missing, the chain of the "Falls back to" column is tried, each time for the bot's side first and
+then for the other one. A pack with nothing that applies draws the procedural bot. The bubbles are described below.
+
+## The manifest
+
+```json
+{
+  "version": 1,
+  "frame": { "w": 32, "h": 48 },
+  "anchor": [16, 46],
+  "emissive": false,
+  "bubble_y": -44,
+  "animations": {
+    "working.front": { "file": "typing.png", "frames": 4, "ticks": 2, "anchor": [16, 40] }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `version` | Always `1`. |
+| `frame` | Size of one frame, at most 128 x 128. |
+| `anchor` | The pixel of a frame that lands on the bot's place: the seat of a sitting bot, the floor under a standing one. Default: the middle of the bottom edge, `[w/2, h-1]`. |
+| `emissive` | `true` draws the pack at full brightness, whatever the light of the room. Default `false`. |
+| `bubble_y` | Where the signs go, as a y relative to the anchor (the top of the bubble). Default `-44` (`-50` over a standing action). |
+| `animations` | Optional. Changes one action, `"<action>.<front\|back>"` or `"<action>"` for both sides: `file`, `frames` (fewer than the strip holds), `ticks`, `anchor`. |
+
+A bad optional entry is dropped, and the rest is kept. A manifest that is missing, is not JSON, or has a bad `version` or `frame`
+disables the whole pack.
+
+### The anchor, and sizes
+
+The procedural bot is about 18 x 30 pixels sitting and 18 x 47 standing, and its anchor is the point where it sits or stands. It is
+drawn on a pixel grid of the scene that is scaled up, so one pixel of your art is one pixel of the scene. A frame of **32 x 48**
+with the anchor at `[16, 46]` suits a standing bot (feet on the anchor). For a sitting action, put the anchor at the seat: the
+body is drawn above it and what lies under it (legs, chair) is hidden by the desk or the furniture. The template puts it a few
+pixels higher for those actions (`animations.<action>.anchor`).
+
+### Light, day and night
+
+The scene lights every pixel of your art like the rest of the room: it darkens at night and takes the tint of the light. Set
+`emissive` to `true` for art that should glow or that has its own lighting. A bot that is `new`, `stale` or `unknown` is
+desaturated by the scene, as the procedural one is.
+
+### Bubbles, crystals and halos
+
+The state signs are drawn over your sprite, as for the procedural bot: the crystal (working, active), the "!", "?" and "..."
+bubbles and the "zz" of a bot that naps or dozes, all at `bubble_y`. The glow on the floor is drawn by the scene. Do not paint
+these into your art.
+
+### Portraits
+
+The inspector and the labels use `portrait.png` if there is one, drawn on a 28 x 30 window with the anchor at its bottom centre
+(the template draws that window in green). Without one, they use the first frame of `active` or `idle` (front), and show the top of
+it, centred.
+
+## Live reload
+
+The page looks at the folder every 30 seconds. A new, changed or deleted file, even a single pixel, is picked up without a
+restart: the pack's revision is a hash of the names, sizes and modification times. A pack that fails to load leaves the
+procedural bot, and says why in the browser console.
+
+## Limits
+
+At most 256 files per profile, 1 MiB per file, 128 x 128 per frame, 64 frames per strip, 24 MiB per pack. PNG only (and
+`manifest.json`). Links that point outside the folder are not followed. The agent half answers these routes, both read only:
+
+- `GET /api/plugins/hermes-officecraft/sprites`: the packs there are, with their revision, file names and errors (no pictures).
+- `GET /api/plugins/hermes-officecraft/sprites/<profile>`: the validated manifest and the pictures, base64.

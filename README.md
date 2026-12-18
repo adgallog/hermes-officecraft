@@ -135,6 +135,7 @@ hermes gateway restart
 | ✨ | **LLM functions** | Ten optional helpers: draft a recruitment, propose a campaign graph, write a card's instructions, decorate the office… All off by default, capped per month, and a model never creates anything without your click. |
 | 🌍 | **Three languages** | English, French and Spanish, with plurals, numbers and times written the way each language does. |
 | 🎛️ | **Calm when you need it** | Reduced motion and a sober mode stop the walks and the animations; the game layer has its own switch. |
+| 🎨 | **Your own sprites** | Replace the bot of any agent with PNG strips you draw, one per action, reloaded live. See [docs/SPRITES.md](docs/SPRITES.md). |
 
 ## The states you will see
 
@@ -234,6 +235,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 | `plugin.yaml`, `__init__.py` | Plugin manifest and entry point. |
 | `dev/`, `tests/` | Build tooling and test suites. |
 | `docs/images/` | The pictures of this page (made-up data only). |
+| `tools/` | `sprite_template.py`, the starting point of a [custom sprite pack](docs/SPRITES.md). |
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). Contributions are welcome: see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
