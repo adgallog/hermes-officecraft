@@ -14392,44 +14392,46 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
   if (held2) s.add(held2);
   if (pose === "nap" && facing !== "back") s.add(blanket(a.name, facing));
   if (sleeping && seat === "bean" && facing === "front") s.add(lapBook(a.name));
-  const cx = 0 + hxo;
-  const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => x >= cx + 3 && y >= hy - 1 ? sk[1] : null);
-  s.add(head);
-  const hair = new Lay();
-  const c0 = hr[0];
-  if (facing === "front") {
-    if (style === 0) hair.ell(cx - 0.5, hy - 1, 6, 5.6, c0, (x, y) => y <= hy - 3 || (x <= cx - 5 || x >= cx + 4) && y <= hy);
-    if (style === 1) hair.ell(cx - 0.5, hy - 1, 6.2, 5.8, c0, (x, y) => y <= hy - 3 || x <= cx - 5 || x >= cx + 4).rect(cx - 7, hy, cx - 6, hy + 6, c0).rect(cx + 5, hy, cx + 6, hy + 6, c0);
-    if (style === 2) hair.ell(cx - 0.5, hy - 1, 6, 5.6, c0, (x, y) => y <= hy - 3 || (x <= cx - 5 || x >= cx + 4) && y <= hy - 1).ell(cx - 0.5, hy - 8, 2.6, 2.2, c0);
-    if (style === 3) hair.ell(cx - 0.5, hy - 1.5, 7, 6.6, c0, (x, y) => y <= hy - 2 || x <= cx - 5 || x >= cx + 4);
-    if (style === 4) hair.ell(cx - 0.5, hy - 2, 6, 4.6, sh[1], (x, y) => y <= hy - 3).rect(cx - 7, hy - 3, cx - 1, hy - 3, sh[1]);
-  } else {
-    hair.ell(cx - 0.5, hy - 0.5, 6, 5.6, style === 4 ? sh[1] : c0, (x, y) => y <= hy + 3);
-    if (style === 1) hair.rect(cx - 5, hy + 3, cx + 4, hy + 7, c0);
-    if (style === 2) hair.ell(cx - 0.5, hy - 7, 2.6, 2.2, c0);
-    if (style === 3) hair.ell(cx - 0.5, hy - 1, 7, 6.4, c0, (x, y) => y <= hy + 4);
-    if (style === 4) hair.rect(cx - 5, hy + 1, cx + 4, hy + 3, c0);
+  if (!opt.bare) {
+    const cx = 0 + hxo;
+    const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => x >= cx + 3 && y >= hy - 1 ? sk[1] : null);
+    s.add(head);
+    const hair = new Lay();
+    const c0 = hr[0];
+    if (facing === "front") {
+      if (style === 0) hair.ell(cx - 0.5, hy - 1, 6, 5.6, c0, (x, y) => y <= hy - 3 || (x <= cx - 5 || x >= cx + 4) && y <= hy);
+      if (style === 1) hair.ell(cx - 0.5, hy - 1, 6.2, 5.8, c0, (x, y) => y <= hy - 3 || x <= cx - 5 || x >= cx + 4).rect(cx - 7, hy, cx - 6, hy + 6, c0).rect(cx + 5, hy, cx + 6, hy + 6, c0);
+      if (style === 2) hair.ell(cx - 0.5, hy - 1, 6, 5.6, c0, (x, y) => y <= hy - 3 || (x <= cx - 5 || x >= cx + 4) && y <= hy - 1).ell(cx - 0.5, hy - 8, 2.6, 2.2, c0);
+      if (style === 3) hair.ell(cx - 0.5, hy - 1.5, 7, 6.6, c0, (x, y) => y <= hy - 2 || x <= cx - 5 || x >= cx + 4);
+      if (style === 4) hair.ell(cx - 0.5, hy - 2, 6, 4.6, sh[1], (x, y) => y <= hy - 3).rect(cx - 7, hy - 3, cx - 1, hy - 3, sh[1]);
+    } else {
+      hair.ell(cx - 0.5, hy - 0.5, 6, 5.6, style === 4 ? sh[1] : c0, (x, y) => y <= hy + 3);
+      if (style === 1) hair.rect(cx - 5, hy + 3, cx + 4, hy + 7, c0);
+      if (style === 2) hair.ell(cx - 0.5, hy - 7, 2.6, 2.2, c0);
+      if (style === 3) hair.ell(cx - 0.5, hy - 1, 7, 6.4, c0, (x, y) => y <= hy + 4);
+      if (style === 4) hair.rect(cx - 5, hy + 1, cx + 4, hy + 3, c0);
+    }
+    hair.shade((x, y) => (x + y & 3) === 0 && y <= hy - 3 ? hr[1] : null);
+    if (art && facing === "back" && style !== 4) hair.shade((x, y) => y > hy - 3 && ((x - Math.round(cx)) % 3 + 3) % 3 === 1 ? hr[1] : null);
+    if (art) hair.shade((x, y) => x < cx && !hair.has(x - 1, y) && y <= hy + 1 ? mixc(mulc(c0, 1.55), [255, 240, 215], 0.14) : null);
+    s.add(hair);
+    s.add(headGear({ ...O, glasses: null }, facing, cx, hy));
+    if (facing === "back") s.add(new Lay().set(cx - 7, hy, sk[1]).set(cx + 6, hy, sk[1]), false);
+    if (facing === "front") {
+      const f = new Lay();
+      const eyeC = hx("#2a1d17");
+      const blink = st === "active" && frame % 14 === 0;
+      if (sleepy || blink || hd.eyes === "closed") f.rect(cx - 4, hy + 1, cx - 2, hy + 1, eyeC).rect(cx + 1, hy + 1, cx + 3, hy + 1, eyeC);
+      else if (droop || hd.eyes === "down") f.set(cx - 3, hy + 2, eyeC).set(cx + 2, hy + 2, eyeC);
+      else f.rect(cx - 3, hy, cx - 3, hy + 1, eyeC).rect(cx + 2, hy, cx + 2, hy + 1, eyeC);
+      f.set(cx - 5, hy + 3, hx("#ee9a8c")).set(cx + 4, hy + 3, hx("#ee9a8c"));
+      if (st === "waiting") f.rect(cx - 1, hy + 3, cx, hy + 4, hx("#7a3b33"));
+      else f.rect(cx - 1, hy + 3, cx, hy + 3, hx("#a65a48"));
+      s.add(f, false);
+      if (O.glasses) s.add(headGear({ glasses: O.glasses }, facing, cx, hy), false);
+    }
   }
-  hair.shade((x, y) => (x + y & 3) === 0 && y <= hy - 3 ? hr[1] : null);
-  if (art && facing === "back" && style !== 4) hair.shade((x, y) => y > hy - 3 && ((x - Math.round(cx)) % 3 + 3) % 3 === 1 ? hr[1] : null);
-  if (art) hair.shade((x, y) => x < cx && !hair.has(x - 1, y) && y <= hy + 1 ? mixc(mulc(c0, 1.55), [255, 240, 215], 0.14) : null);
-  s.add(hair);
-  s.add(headGear({ ...O, glasses: null }, facing, cx, hy));
-  if (facing === "back") s.add(new Lay().set(cx - 7, hy, sk[1]).set(cx + 6, hy, sk[1]), false);
-  if (facing === "front") {
-    const f = new Lay();
-    const eyeC = hx("#2a1d17");
-    const blink = st === "active" && frame % 14 === 0;
-    if (sleepy || blink || hd.eyes === "closed") f.rect(cx - 4, hy + 1, cx - 2, hy + 1, eyeC).rect(cx + 1, hy + 1, cx + 3, hy + 1, eyeC);
-    else if (droop || hd.eyes === "down") f.set(cx - 3, hy + 2, eyeC).set(cx + 2, hy + 2, eyeC);
-    else f.rect(cx - 3, hy, cx - 3, hy + 1, eyeC).rect(cx + 2, hy, cx + 2, hy + 1, eyeC);
-    f.set(cx - 5, hy + 3, hx("#ee9a8c")).set(cx + 4, hy + 3, hx("#ee9a8c"));
-    if (st === "waiting") f.rect(cx - 1, hy + 3, cx, hy + 4, hx("#7a3b33"));
-    else f.rect(cx - 1, hy + 3, cx, hy + 3, hx("#a65a48"));
-    s.add(f, false);
-    if (O.glasses) s.add(headGear({ glasses: O.glasses }, facing, cx, hy), false);
-  }
-  addSigns(s, a, frame, opt, sleeping);
+  if (!opt.bare) addSigns(s, a, frame, opt, sleeping);
   if (up) {
     const t = new Spr();
     for (const [k, c] of s.m) t.m.set(k - (STAND << 9), c);
