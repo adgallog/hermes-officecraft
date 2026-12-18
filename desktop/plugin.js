@@ -12916,6 +12916,19 @@ function rgbaToSpr(data, imgW, fx, fw, fh, ax, ay, emissive = false, colors = /*
   }
   return s;
 }
+var DRAWN = /* @__PURE__ */ new WeakMap();
+function drawn(img) {
+  let v = DRAWN.get(img);
+  if (v === void 0) {
+    v = false;
+    for (let i = 3; i < img.data.length; i += 4) if (img.data[i] >= ALPHA_MIN) {
+      v = true;
+      break;
+    }
+    DRAWN.set(img, v);
+  }
+  return v;
+}
 var FILE_RE = /^([a-z]+)(?:_(front|back))?\.png$/;
 var clampInt = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
 var pointOf = (v, d) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) ? [v[0], v[1]] : d;
@@ -12963,6 +12976,10 @@ function buildPack({ rev = "", manifest, images }) {
       errors.push(`${e.file}: more than ${MAX_FRAMES} frames`);
       continue;
     }
+    if (!drawn(img)) {
+      errors.push(`${e.file}: nothing drawn (every pixel under alpha ${ALPHA_MIN})`);
+      continue;
+    }
     const frames = Math.min(whole, clampInt(e.frames, 1, MAX_FRAMES, whole));
     const [ax, ay] = pointOf(e.anchor, anchor);
     if (frames > 1) animated = true;
@@ -13000,7 +13017,11 @@ function removePack(name) {
 }
 var getPack = (name) => PACKS.size ? PACKS.get(name) || null : null;
 var packRev = (name) => PACKS.size ? PACKS.get(name)?.rev || "" : "";
-var packAnimates = (name) => PACKS.size ? PACKS.get(name)?.animated === true : false;
+function packAnimatesFor(a) {
+  const pack = PACKS.size ? PACKS.get(a.name) : null;
+  if (!pack || !pack.animated) return false;
+  return fallbackChain(spriteAction(a, "front", void 0, {})).some((act) => DIRECTIONS.some((d) => (pack.anims.get(`${act}.${d}`)?.frames || 0) > 1));
+}
 var packNames = () => [...PACKS.keys()];
 var packsVersion = () => STATE.version;
 var subscribePacks = (f) => {
@@ -13959,7 +13980,7 @@ function toSceneModel(office, extras = {}) {
 }
 function needsAnimation(model) {
   const d = model.decor || DECOR_OFF;
-  if ((model.agents || []).some((a) => MOVING.has(a.state) || packAnimates(a.name))) return true;
+  if ((model.agents || []).some((a) => MOVING.has(a.state) || packAnimatesFor(a))) return true;
   if (gatewayDown(model.ops)) return true;
   if (!d.sober && (incidentBoardsOf(d).length || ["play", "alert"].includes(d.mascotMood))) return true;
   return false;
@@ -14482,10 +14503,16 @@ function customSprite(a, facing, frame, seatKind, opt) {
   if (!pick) return null;
   const base = frameSpr(pick.pack, pick.anim, pick.idx);
   const sleeping = sleepsAt(a, opt);
-  if (!SIGNED.has(a.state) && !sleeping) return base;
+  const signed = SIGNED.has(a.state) || sleeping;
+  if (!signed && !pick.standing) return base;
   const s = new Spr();
-  for (const [k, c] of base.m) s.m.set(k, c);
-  addSigns(s, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND : -44)) + 44);
+  const down = pick.standing ? SEAT_Z << 9 : 0;
+  for (const [k, c] of base.m) s.m.set(k + down, c);
+  if (signed) {
+    const sg = new Spr();
+    addSigns(sg, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND - SEAT_Z : -44)) + 44);
+    for (const [k, c] of sg.m) s.m.set(k + down, c);
+  }
   return s;
 }
 var gcd = (a, b) => b ? gcd(b, a % b) : a;
@@ -23480,8 +23507,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       r.shown = "";
       setRoomKey("");
     }
-    const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
-    const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
+    const drawn2 = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
+    const px = drawScene(drawn2, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore);
     paintedRef.current += 1;
     cv.dataset.frames = String(paintedRef.current);

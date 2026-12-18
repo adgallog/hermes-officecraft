@@ -151,7 +151,7 @@ test('bubble_y moves every sign; a standing action has its default higher', () =
   const sit = topOf({ ...BOT, state: 'waiting' })
   const stand = topOf({ ...BOT, state: 'queued', sleepy: false })
   assert.equal(sit, -45)   // the bubble starts at -44, its outline is one above
-  assert.equal(stand, -3)   // a queued bot has no sign: only its picture
+  assert.equal(stand, 6)   // a queued bot has no sign: only its picture, its floor (the anchor) SEAT_Z under the origin it is drawn from
   setPack('owl', buildPack({ rev: 'b', manifest: manifest({ bubble_y: -20 }), images: imgs }))
   assert.equal(topOf({ ...BOT, state: 'waiting' }), -21)
   // zz of a bot that naps, over a standing walk picture
@@ -159,7 +159,7 @@ test('bubble_y moves every sign; a standing action has its default higher', () =
   const nap = agentSprite({ ...BOT, state: 'idle' }, 'front', 0, undefined, { ...FRAME_OPT, pose: 'nap' })
   assert.equal(Math.min(...[...nap.m.keys()].map(k => (k >> 9) - 128)) <= -40, true)   // the zz
   const walk = agentSprite({ ...BOT, state: 'queued' }, 'front', 0, undefined, { ...FRAME_OPT, pose: 'walk', step: 0 })
-  assert.deepEqual(cells(walk), [[-1, -3, 10, 20, 30, false]])
+  assert.deepEqual(cells(walk), [[-1, 6, 10, 20, 30, false]])
 })
 
 test('a profile with a pack that holds nothing for it, and a new bot, keep the procedural bot', () => {
@@ -212,11 +212,48 @@ test('the portrait and the face use the pack: its portrait by its anchor, else t
   assert.equal([...f.d].filter((_, i) => i % 4 === 3 && f.d[i] > 0).length, 1)
 })
 
-test('a pack that animates keeps the scene moving; the page is told when the packs change', () => {
+test('a standing custom bot has its feet where the procedural one has them', () => {
+  const low = spr => Math.max(...[...spr.m.keys()].map(k => (k >> 9) - 128))
+  const walker = { name: 'owl', state: 'queued', sleepy: false }
+  const opt = { ...FRAME_OPT, pose: 'walk', step: 1 }
+  const proc = low(agentSprite(walker, 'front', 0, undefined, opt))
+  // the artist's feet are on the anchor row (y = 5 of 6): the floor
+  setPack('owl', buildPack({ rev: 'f', manifest: manifest(), images: new Map([['walk.png', image(4, 6, (x, y) => (y === 5 ? [1, 2, 3, 255] : null))]]) }))
+  const custom = agentSprite(walker, 'front', 0, undefined, opt)
+  assert.ok(Math.abs(low(custom) - proc) <= 1, `custom ${low(custom)} vs procedural ${proc}`)
+  // the cached frame is not touched by the shift
+  assert.equal(low(agentSprite(walker, 'front', 0, undefined, opt)), low(custom))
+  // the sign over it is relative to the floor: a bubble_y of the pack is where its top is, from the anchor
+  setPack('owl', buildPack({ rev: 'g', manifest: manifest({ bubble_y: -30 }), images: new Map([['queued.png', strip(1)]]) }))
+  const waiting = { ...walker, state: 'waiting' }
+  setPack('owl', buildPack({ rev: 'h', manifest: manifest({ bubble_y: -30 }), images: new Map([['waiting.png', strip(1)], ['idle.png', strip(1)]]) }))
+  assert.equal(Math.min(...[...agentSprite(waiting, 'front', 0, undefined, FRAME_OPT).m.keys()].map(k => (k >> 9) - 128)), -31)
+})
+
+test('an unpainted strip (every pixel under alpha 128) is left out, so the fallback or the procedural bot shows', () => {
+  const blank = image(4, 6, (x, y) => (x === 1 ? [9, 9, 9, 127] : null))
+  const p = buildPack({ manifest: manifest(), images: new Map([['working.png', blank], ['idle.png', strip(1)]]) })
+  assert.equal(p.anims.has('working.front'), false)
+  assert.ok(p.errors.includes('working.png: nothing drawn (every pixel under alpha 128)'))
+  setPack('owl', p)
+  assert.deepEqual(cells(agentSprite({ ...BOT, state: 'working' }, 'front', 0, undefined, FRAME_OPT)).filter(c => c[2] === 10), [[-1, -3, 10, 20, 30, false]])   // idle, not an invisible bot
+  setPack('owl', buildPack({ manifest: manifest(), images: new Map([['idle.png', blank]]) }))
+  assert.ok(cells(agentSprite({ ...BOT, state: 'idle' }, 'front', 0, undefined, FRAME_OPT)).length > 100)   // nothing at all: the procedural bot
+})
+
+test('a pack that animates keeps the scene moving only for who shows an animated strip; the page is told when the packs change', () => {
   const model = { agents: [{ name: 'owl', state: 'idle' }], decor: undefined, ops: null }
   assert.equal(needsAnimation(model), false)
   setPack('owl', buildPack({ rev: 'a', manifest: manifest(), images: new Map([['idle.png', strip(1)]]) }))
   assert.equal(needsAnimation(model), false)
+  // an animated strip of the common room only (coffee) does not animate an idle bot at its desk
+  setPack('owl', buildPack({ rev: 'c', manifest: manifest(), images: new Map([['idle.png', strip(1)], ['coffee.png', strip(12)]]) }))
+  assert.equal(needsAnimation(model), false)
+  assert.equal(needsAnimation({ ...model, agents: [{ name: 'owl', state: 'idle', sleepy: true }] }), false)
+  // the strip an idle bot falls back to counts
+  setPack('owl', buildPack({ rev: 'd', manifest: manifest(), images: new Map([['idle.png', strip(3)]]) }))
+  assert.equal(needsAnimation({ ...model, agents: [{ name: 'owl', state: 'idle', sleepy: true }] }), true)
+  setPack('owl', buildPack({ rev: 'a2', manifest: manifest(), images: new Map([['idle.png', strip(1)]]) }))
   let told = 0
   const off = subscribePacks(() => { told++ })
   const v = packsVersion()

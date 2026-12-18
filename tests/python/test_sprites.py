@@ -224,4 +224,40 @@ def test_the_root_is_the_hermes_root_not_the_home_of_the_profile(monkeypatch, tm
     assert sp.sprites_root() == tmp_path / "hermes" / "officecraft-sprites"
     # Hermes is not importable: the home folder of the user
     monkeypatch.setitem(sys.modules, "hermes_constants", None)
-    assert sp.sprites_root() == Path.home() / ".hermes" / "officecraft-sprites"
+    if sys.platform == "win32":
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+        assert sp.sprites_root() == tmp_path / "local" / "hermes" / "officecraft-sprites"
+    else:
+        assert sp.sprites_root() == Path.home() / ".hermes" / "officecraft-sprites"
+
+
+# ---------- a folder that cannot be read, a huge one, a boolean version ----------
+def test_a_folder_that_cannot_be_read_is_a_pack_with_an_error_not_a_500(client, root, monkeypatch):
+    make_pack(root)
+    sp = _sprites_module()
+
+    def boom(*a, **k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(sp, "_listing", boom)
+    body = client.get(f"{BASE}/sprites/owl").json()
+    assert body["manifest"] is None and body["files"] == {} and body["errors"] == ["cannot read the folder"]
+    assert client.get(f"{BASE}/sprites").json()["packs"]["owl"]["errors"] == ["cannot read the folder"]
+
+
+def test_a_root_that_cannot_be_listed_is_no_packs(client, root, monkeypatch):
+    make_pack(root)
+    monkeypatch.setattr(Path, "iterdir", lambda self: (_ for _ in ()).throw(PermissionError("denied")))
+    assert client.get(f"{BASE}/sprites").json()["packs"] == {}
+
+
+def test_a_huge_folder_is_not_walked_to_the_end(root):
+    make_pack(root, files={f"f{i}.png": b"x" for i in range(600)})
+    sp = _sprites_module()
+    assert len(sp._listing(root / "owl", root)) <= sp.MAX_FILES + 2
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1", 2])
+def test_the_version_must_be_the_integer_one(client, root, version):
+    make_pack(root, manifest=json.dumps({"version": version, "frame": {"w": 32, "h": 48}}))
+    assert client.get(f"{BASE}/sprites/owl").json()["manifest"] is None

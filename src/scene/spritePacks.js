@@ -99,6 +99,17 @@ export function rgbaToSpr(data, imgW, fx, fw, fh, ax, ay, emissive = false, colo
 }
 
 // ---------- building a pack ----------
+const DRAWN = new WeakMap()   // image -> does any pixel reach the alpha threshold (a strip is looked at once)
+function drawn(img) {
+  let v = DRAWN.get(img)
+  if (v === undefined) {
+    v = false
+    for (let i = 3; i < img.data.length; i += 4) if (img.data[i] >= ALPHA_MIN) { v = true; break }
+    DRAWN.set(img, v)
+  }
+  return v
+}
+
 const FILE_RE = /^([a-z]+)(?:_(front|back))?\.png$/
 
 const clampInt = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d)
@@ -144,6 +155,7 @@ export function buildPack({ rev = '', manifest, images }) {
     if (img.h !== fh || img.w < fw || img.w % fw) { errors.push(`${e.file}: ${img.w}x${img.h} is not a strip of ${fw}x${fh} frames`); continue }
     const whole = img.w / fw
     if (whole > MAX_FRAMES) { errors.push(`${e.file}: more than ${MAX_FRAMES} frames`); continue }
+    if (!drawn(img)) { errors.push(`${e.file}: nothing drawn (every pixel under alpha ${ALPHA_MIN})`); continue }
     const frames = Math.min(whole, clampInt(e.frames, 1, MAX_FRAMES, whole))
     const [ax, ay] = pointOf(e.anchor, anchor)
     if (frames > 1) animated = true
@@ -178,8 +190,16 @@ export function removePack(name) { if (PACKS.delete(name)) bump() }
 export function clearPacks() { if (PACKS.size) { PACKS.clear(); bump() } }
 export const getPack = name => (PACKS.size ? PACKS.get(name) || null : null)
 export const packRev = name => (PACKS.size ? PACKS.get(name)?.rev || '' : '')
-/** Does this profile have a pack with a strip of more than one frame (the scene has to animate it even when nobody works)? */
-export const packAnimates = name => (PACKS.size ? PACKS.get(name)?.animated === true : false)
+/**
+ * Does the strip this agent shows at its desk (its state's action and what it falls back to, either side) have more than one frame? Then the scene
+ * animates even when nobody works. The activities of the common room (eat, read, coffee...) do not count: they animate when something else does,
+ * as the procedural ones do (the planner of the room knows who is where; this does not).
+ */
+export function packAnimatesFor(a) {
+  const pack = PACKS.size ? PACKS.get(a.name) : null
+  if (!pack || !pack.animated) return false
+  return fallbackChain(spriteAction(a, 'front', undefined, {})).some(act => DIRECTIONS.some(d => (pack.anims.get(`${act}.${d}`)?.frames || 0) > 1))
+}
 export const packNames = () => [...PACKS.keys()]
 /** A number that changes whenever a pack does (the page repaints on it), with the `subscribe` of useSyncExternalStore. */
 export const packsVersion = () => STATE.version

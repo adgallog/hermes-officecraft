@@ -9,8 +9,11 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import re
 import struct
+import sys
+from itertools import islice
 from pathlib import Path
 from typing import Optional
 
@@ -49,7 +52,11 @@ def sprites_root() -> Path:
             home = Path(get_hermes_home())
             root = home.parent.parent if home.parent.name == "profiles" else home
         except Exception:  # noqa: BLE001
-            root = Path.home() / ".hermes"
+            if sys.platform == "win32":   # where hermes_constants puts it
+                base = os.environ.get("LOCALAPPDATA", "").strip()
+                root = (Path(base) if base else Path.home() / "AppData" / "Local") / "hermes"
+            else:
+                root = Path.home() / ".hermes"
     return root / FOLDER
 
 
@@ -92,7 +99,8 @@ def validate_manifest(raw, errors: list[str]) -> Optional[dict]:
     if not isinstance(raw, dict):
         errors.append("manifest.json: not an object")
         return None
-    if raw.get("version", 1) != 1:
+    v = raw.get("version", 1)
+    if type(v) is not int or v != 1:
         errors.append("manifest.json: unsupported version")
         return None
     fr = raw.get("frame", {"w": DEFAULT_FRAME[0], "h": DEFAULT_FRAME[1]})
@@ -146,17 +154,15 @@ def validate_manifest(raw, errors: list[str]) -> Optional[dict]:
 
 def _listing(directory: Path, root: Path) -> list[Path]:
     """The regular files of a pack folder that may be read: inside the root, named safely, ``.png`` or ``manifest.json``."""
-    out: list[Path] = []
-    for p in sorted(directory.iterdir(), key=lambda q: q.name):
-        name = p.name
-        if not NAME_RE.match(name) or ".." in name:
-            continue
-        if not (name == "manifest.json" or name.lower().endswith(".png")):
-            continue
-        if not p.is_file() or not _inside(p, root):
-            continue
-        out.append(p)
-    return out
+    def wanted():
+        for p in directory.iterdir():
+            name = p.name
+            if NAME_RE.match(name) and ".." not in name and (name == "manifest.json" or name.lower().endswith(".png")):
+                yield p
+
+    # one more than the limit is enough to know the pack is too big: a folder of a million names is not walked to the end
+    named = sorted(islice(wanted(), MAX_FILES + 2), key=lambda q: q.name)
+    return [p for p in named if p.is_file() and _inside(p, root)]
 
 
 def _rev(files: list[Path]) -> str:
@@ -174,13 +180,25 @@ def _profile_dir(profile: str, root: Path) -> Optional[Path]:
     if not isinstance(profile, str) or not NAME_RE.match(profile) or ".." in profile:
         return None
     d = root / profile
-    if not d.is_dir() or not _inside(d, root):
+    try:
+        if not d.is_dir() or not _inside(d, root):
+            return None
+    except OSError:
         return None
     return d
 
 
 def read_pack(profile: str, *, with_data: bool, root: Optional[Path] = None) -> Optional[dict]:
-    """One profile's pack, or None when it has no folder. ``with_data`` adds the manifest and the pictures (base64)."""
+    """One profile's pack, or None when it has no folder. ``with_data`` adds the manifest and the pictures (base64).
+    A folder the plugin may not read is a pack with an error, never an exception (the route would answer 500)."""
+    try:
+        return _read_pack(profile, with_data=with_data, root=root)
+    except OSError as exc:
+        log.warning("hermes-officecraft sprites: cannot read %s: %s", profile, exc)
+        return {"rev": "", "manifest": None, "files": {} if with_data else [], "errors": ["cannot read the folder"]}
+
+
+def _read_pack(profile: str, *, with_data: bool, root: Optional[Path]) -> Optional[dict]:
     root = root or sprites_root()
     d = _profile_dir(profile, root)
     if d is None:
@@ -215,7 +233,8 @@ def read_pack(profile: str, *, with_data: bool, root: Optional[Path] = None) -> 
             if name == "manifest.json":
                 continue
             try:
-                if p.stat().st_size > MAX_FILE_BYTES:
+                size_on_disk = p.stat().st_size
+                if size_on_disk > MAX_FILE_BYTES:
                     errors.append(f"{name}: larger than {MAX_FILE_BYTES // 1024} KiB; ignored")
                     continue
                 if with_data:
@@ -237,7 +256,7 @@ def read_pack(profile: str, *, with_data: bool, root: Optional[Path] = None) -> 
             if w // fw > MAX_FRAMES:
                 errors.append(f"{name}: more than {MAX_FRAMES} frames; ignored")
                 continue
-            total += p.stat().st_size
+            total += size_on_disk
             if total > MAX_PACK_BYTES:
                 errors.append("the pack is larger than the page may receive; the rest is ignored")
                 break

@@ -28,8 +28,9 @@ python tools/sprite_template.py ~/.hermes/officecraft-sprites/owl --w 40 --h 56
 ```
 
 The tool writes a `manifest.json` and one guide strip per action and side: a faint frame around each cell, a red cross on the
-anchor and the number of the frame. Paint over them and keep the names. The guides are drawn with an alpha under 128, so a
-strip you have not painted yet stays invisible in the office. Delete the strips you do not want to draw. An existing file is kept
+anchor and the number of the frame. Paint over them and keep the names. The guides are drawn with an alpha under 128, so they
+never show in the office, and a strip with nothing painted on it (no pixel with an alpha of 128 or more) is ignored: the action
+falls back as if the file were not there, and the console says `nothing drawn`. Delete the strips you do not want to draw. An existing file is kept
 unless you pass `--force`.
 
 ## The pictures
@@ -44,7 +45,9 @@ unless you pass `--force`.
 
 ### The actions
 
-A frame lasts `ticks` images of 260 ms (default 1). The cycle is `frames x ticks x 260 ms`. The procedural bot's own cycles are the
+A frame lasts `ticks` images of 260 ms (default 1). The scene's image counter wraps every 840 images (about 3 min 38 s): choose
+`frames x ticks` that divides 840 (1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 15, 20, 21, 24, 28...), or the animation jumps once at the wrap.
+The strips the template makes (1, 4, 12 and 14 frames) all do. The cycle is `frames x ticks x 260 ms`. The procedural bot's own cycles are the
 "frames" below; use them if you want the same rhythm, or fewer frames with more ticks.
 
 | Action | When | Sides | Frames | Cycle | Falls back to |
@@ -70,6 +73,10 @@ A frame lasts `ticks` images of 260 ms (default 1). The cycle is `frames x ticks
 | `board` | a board game | front, back | 12 | 3120 ms | `idle` |
 | `console` | on the game console | front, back | 12 | 3120 ms | `idle` |
 | `portrait` | the inspector and the labels (optional, one frame) | front | 1 | | `active`, `idle` (frame 1) |
+
+A strip with more than one frame animates the scene when the bot shows it at its desk (its state, or what it falls back to). The
+strips of the common room (`eat`, `read`, `coffee`...) move when something else already makes the scene animate, as the procedural
+ones do.
 
 `walk` shows frame `step mod frames`, where `step` counts the distance walked: one full cycle is a full step of the legs, whatever
 the time. The other actions follow the clock.
@@ -99,7 +106,7 @@ then for the other one. A pack with nothing that applies draws the procedural bo
 | `frame` | Size of one frame, at most 128 x 128. |
 | `anchor` | The pixel of a frame that lands on the bot's place: the seat of a sitting bot, the floor under a standing one. Default: the middle of the bottom edge, `[w/2, h-1]`. |
 | `emissive` | `true` draws the pack at full brightness, whatever the light of the room. Default `false`. |
-| `bubble_y` | Where the signs go, as a y relative to the anchor (the top of the bubble). Default `-44` (`-50` over a standing action). |
+| `bubble_y` | Where the signs go, as a y relative to the anchor (the top of the bubble). Default `-44` (`-59` over a standing action: as high above its feet as the procedural bot's). |
 | `animations` | Optional. Changes one action, `"<action>.<front\|back>"` or `"<action>"` for both sides: `file`, `frames` (fewer than the strip holds), `ticks`, `anchor`. |
 
 A bad optional entry is dropped, and the rest is kept. A manifest that is missing, is not JSON, or has a bad `version` or `frame`

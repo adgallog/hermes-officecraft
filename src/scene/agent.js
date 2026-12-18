@@ -273,10 +273,18 @@ function customSprite(a, facing, frame, seatKind, opt) {
   if (!pick) return null
   const base = frameSpr(pick.pack, pick.anim, pick.idx)
   const sleeping = sleepsAt(a, opt)
-  if (!SIGNED.has(a.state) && !sleeping) return base
+  const signed = SIGNED.has(a.state) || sleeping
+  if (!signed && !pick.standing) return base
+  // a standing bot is drawn from the origin of its seat (SEAT_Z above the floor): its pack's anchor is the floor, so the whole sprite goes down to it
   const s = new Spr()
-  for (const [k, c] of base.m) s.m.set(k, c)
-  addSigns(s, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND : -44)) + 44)
+  const down = pick.standing ? SEAT_Z << 9 : 0
+  for (const [k, c] of base.m) s.m.set(k + down, c)
+  // the signs are placed from the anchor like the picture, then follow it down: bubble_y is relative to the anchor (default: a bubble over a standing bot as high as the procedural one)
+  if (signed) {
+    const sg = new Spr()
+    addSigns(sg, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND - SEAT_Z : -44)) + 44)
+    for (const [k, c] of sg.m) s.m.set(k + down, c)
+  }
   return s
 }
 
