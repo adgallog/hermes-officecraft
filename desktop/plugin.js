@@ -596,9 +596,9 @@ async function readRound() {
   return { sessions: sessions.length, at: Date.now() };
 }
 function useApprovals(intervalMs = APPROVALS_POLL_MS) {
-  const [, bump] = useState(0);
+  const [, bump2] = useState(0);
   useEffect(() => {
-    const l = () => bump((n) => n + 1);
+    const l = () => bump2((n) => n + 1);
     listeners.add(l);
     return () => {
       listeners.delete(l);
@@ -12642,6 +12642,488 @@ function useReplay(ctx, { enabled, kind = "night", night, anchor = 0, poll = fal
   });
 }
 
+// src/data/sprites.js
+import { useQuery as useQuery8 } from "@hermes/plugin-sdk";
+
+// src/scene/poses.js
+var STANDING = Object.freeze(/* @__PURE__ */ new Set(["walk", "foosball", "coffee"]));
+var SLEEP_POSES = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
+var PAD = hx("#2c3040");
+var MUG = hx("#f4f1ea");
+var COFFEE = hx("#5a3a24");
+var PAGE = hx("#f3eedd");
+function headOf(pose, frame) {
+  switch (pose) {
+    case "nap":
+      return { dx: 2, dy: 2, eyes: "closed" };
+    case "doze":
+      return { dx: 1, dy: 3, eyes: "closed" };
+    case "read":
+      return { dx: 0, dy: 1, eyes: "down" };
+    case "board":
+      return { dx: 0, dy: 1 + (frame % 12 === 5 ? 1 : 0), eyes: "down" };
+    case "foosball":
+      return { dx: 0, dy: 1, eyes: null };
+    case "console":
+      return { dx: 0, dy: frame % 6 === 3 ? 1 : 0, eyes: null };
+    case "coffee":
+      return { dx: 0, dy: frame % 12 >= 9 ? -1 : 0, eyes: null };
+    default:
+      return { dx: 0, dy: 0, eyes: null };
+  }
+}
+var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
+function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
+  const arms = new Lay();
+  const hands = new Lay();
+  const held2 = new Lay();
+  const front = facing === "front";
+  const A = (x0, y0, x1, y1) => arms.rect(x0, y0, x1, y1, sl[1]);
+  switch (pose) {
+    case "walk": {
+      const sw = [0, -1, 0, 1][step & 3];
+      A(-8, -14, -7, -9 + sw);
+      A(6, -14, 7, -9 - sw);
+      hands.rect(-8, -8 + sw, -7, -7 + sw, sk[0]).rect(6, -8 - sw, 7, -7 - sw, sk[0]);
+      break;
+    }
+    case "console": {
+      const j = frame % 3 === 0 ? -1 : 0;
+      const k = frame % 4 === 1 ? -1 : 0;
+      if (front) {
+        A(-8, -14, -7, -10);
+        A(6, -14, 7, -10);
+        A(-7, -10, -3, -9);
+        A(2, -10, 6, -9);
+        hands.rect(-4, -9 + j, -2, -8 + j, sk[0]).rect(1, -9 + k, 3, -8 + k, sk[0]);
+        held2.rect(-3, -8, 2, -6, PAD).set(-2, -7, hx("#e0525a")).set(1, -7, hx("#4d8cff"));
+      } else {
+        A(-6, -14, -5, -11 + j);
+        A(4, -14, 5, -11 + k);
+      }
+      break;
+    }
+    case "eat": {
+      const up = frame % 12 < 6;
+      A(-8, -14, -7, -9);
+      hands.rect(-8, -8, -6, -7, sk[0]);
+      if (front) {
+        if (up) {
+          A(6, -18, 7, -14);
+          hands.rect(4, -20, 6, -18, sk[0]);
+          held2.rect(6, -22, 8, -19, MUG).set(7, -22, COFFEE);
+        } else {
+          A(6, -14, 7, -10);
+          hands.rect(5, -9, 7, -8, sk[0]);
+          held2.rect(6, -12, 8, -9, MUG).set(7, -12, COFFEE);
+        }
+      } else if (up) {
+        A(6, -19, 7, -14);
+        hands.rect(6, -22, 8, -20, sk[0]);
+        held2.rect(8, -24, 10, -21, MUG).set(9, -24, COFFEE);
+      } else {
+        A(6, -14, 7, -10);
+        hands.rect(6, -9, 8, -8, sk[0]);
+        held2.rect(8, -12, 10, -9, MUG).set(9, -12, COFFEE);
+      }
+      break;
+    }
+    case "read": {
+      const cover = coverOf(name);
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-8, -14, -7, -10);
+      A(6, -14, 7, -10);
+      hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
+      held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
+      if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
+      for (let y = -13; y <= -11; y += 2) held2.rect(-4, y, -2, y, hx("#9aa0aa")).rect(2, y, 3, y, hx("#9aa0aa"));
+      break;
+    }
+    case "board": {
+      const m = frame % 12 < 6 ? 0 : 1;
+      A(-8, -14, -7, -10);
+      A(6, -17, 7, -14);
+      hands.rect(-8, -9, -6, -8, sk[0]).rect(5 + m, -19, 8 + m, -17, sk[0]);
+      held2.rect(7 + m, -20, 8 + m, -19, hx("#d9644c"));
+      break;
+    }
+    case "foosball": {
+      const a = frame % 4 < 2 ? -1 : 0;
+      const b = frame % 4 < 2 ? 0 : -1;
+      A(-9, -14, -8, -10);
+      A(7, -14, 8, -10);
+      hands.rect(-10, -9 + a, -8, -8 + a, sk[0]).rect(7, -9 + b, 9, -8 + b, sk[0]);
+      held2.rect(-12, -9 + a, -11, -9 + a, hx("#cfd6df")).rect(10, -9 + b, 11, -9 + b, hx("#cfd6df"));
+      break;
+    }
+    case "coffee": {
+      const sip = frame % 12 >= 9;
+      A(-8, -14, -7, -9);
+      hands.rect(-8, -8, -7, -7, sk[0]);
+      if (front) {
+        A(6, sip ? -18 : -14, 7, sip ? -14 : -10);
+        hands.rect(4, sip ? -20 : -10, 6, sip ? -18 : -8, sk[0]);
+        held2.rect(5, sip ? -23 : -13, 7, sip ? -20 : -10, MUG).set(6, sip ? -23 : -13, COFFEE);
+      } else {
+        A(6, sip ? -19 : -14, 7, sip ? -14 : -10);
+        hands.rect(6, sip ? -22 : -10, 8, sip ? -20 : -8, sk[0]);
+        held2.rect(8, sip ? -25 : -13, 10, sip ? -22 : -10, MUG).set(9, sip ? -25 : -13, COFFEE);
+      }
+      break;
+    }
+    case "nap": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-7, -13, -6, -9);
+      A(5, -13, 6, -9);
+      hands.rect(-3, -9, 2, -8, sk[0]);
+      break;
+    }
+    case "doze": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-7, -13, -6, -9);
+      A(5, -13, 6, -9);
+      A(-6, -10, 5, -9);
+      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
+      break;
+    }
+    default:
+      break;
+  }
+  return { arms, hands, held: held2 };
+}
+var coverOf = (name) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name) % 5];
+function lapBook(name) {
+  const c = coverOf(name);
+  const l = new Lay().rect(-4, -8, 3, -6, c);
+  l.rect(-1, -8, 0, -6, mulc(c, 0.7));
+  l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
+  return l;
+}
+function blanket(name, facing = "front") {
+  if (facing === "back") return null;
+  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name}|b`) % 4];
+  const l = new Lay().rect(-6, -8, 5, -3, c);
+  l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
+  return l;
+}
+
+// src/scene/spritePacks.js
+var ACTIONS = Object.freeze([
+  "working",
+  "waiting",
+  "active",
+  "stale",
+  "unknown",
+  "idle",
+  "sleep",
+  "new",
+  "queued",
+  "walk",
+  "foosball",
+  "coffee",
+  "sofa",
+  "sit",
+  "nap",
+  "doze",
+  "eat",
+  "read",
+  "board",
+  "console",
+  "portrait"
+]);
+var ACTION_SET = new Set(ACTIONS);
+var DIRECTIONS = Object.freeze(["front", "back"]);
+var STANDING_ACTIONS = /* @__PURE__ */ new Set(["walk", "queued", "foosball", "coffee"]);
+var SLEEP_ACTIONS = /* @__PURE__ */ new Set(["nap", "doze", "sleep"]);
+var MAX_FRAME = 128;
+var MAX_FRAMES = 64;
+function poseOf(a, opt) {
+  return opt && opt.art && a.state !== "new" && opt.pose && (opt.pose === "walk" || a.state === "idle" || a.state === "queued") ? opt.pose : null;
+}
+function spriteAction(a, facing, seatKind, opt = {}) {
+  const pose = poseOf(a, opt);
+  if (pose && ACTION_SET.has(pose)) return pose;
+  const seat = seatKind || opt.seat;
+  switch (a.state) {
+    case "new":
+      return "new";
+    case "working":
+    case "waiting":
+    case "active":
+    case "stale":
+    case "unknown":
+      return a.state;
+    case "queued":
+      return seat === "sofa" ? "sofa" : "queued";
+    case "idle":
+      return seat === "sofa" ? "sofa" : seat ? "sit" : a.sleepy ? "sleep" : "idle";
+    default:
+      return "unknown";
+  }
+}
+function fallbackChain(action) {
+  if (action === "new") return ["new"];
+  if (action === "portrait") return ["portrait", "active", "idle"];
+  if (SLEEP_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "sleep", "idle"])];
+  if (STANDING_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "queued", "idle"])];
+  return action === "idle" ? ["idle"] : [action, "idle"];
+}
+function resolveAnim(pack, action, facing) {
+  const other = facing === "back" ? "front" : "back";
+  for (const act of fallbackChain(action)) {
+    const anim = pack.anims.get(`${act}.${facing}`) || pack.anims.get(`${act}.${other}`);
+    if (anim) return { anim, action: act };
+  }
+  return null;
+}
+function frameIndex(anim, frame, action, step = 0) {
+  const n = anim.frames;
+  const i = action === "walk" ? step : Math.floor(frame / anim.ticks);
+  return (i % n + n) % n;
+}
+var ALPHA_MIN = 128;
+function rgbaToSpr(data, imgW, fx, fw, fh, ax, ay, emissive = false, colors = /* @__PURE__ */ new Map()) {
+  const s = new Spr();
+  for (let y = 0; y < fh; y++) {
+    const dy = y - ay;
+    if (dy < -128 || dy > 127) continue;
+    for (let x = 0; x < fw; x++) {
+      const i = (y * imgW + fx + x) * 4;
+      if (data[i + 3] < ALPHA_MIN) continue;
+      const dx = x - ax;
+      if (dx < -256 || dx > 255) continue;
+      const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+      let c = colors.get(rgb);
+      if (!c) {
+        c = [data[i], data[i + 1], data[i + 2]];
+        if (emissive) c = E(c);
+        colors.set(rgb, c);
+      }
+      s.m.set(dy + 128 << 9 | dx + 256, c);
+    }
+  }
+  return s;
+}
+var FILE_RE = /^([a-z]+)(?:_(front|back))?\.png$/;
+var clampInt = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
+var pointOf = (v, d) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) ? [v[0], v[1]] : d;
+function buildPack({ rev = "", manifest, images }) {
+  const errors = [];
+  const fw = clampInt(manifest?.frame?.w, 1, MAX_FRAME, 32);
+  const fh = clampInt(manifest?.frame?.h, 1, MAX_FRAME, 48);
+  const anchor = pointOf(manifest?.anchor, [fw >> 1, fh - 1]);
+  const emissive = manifest?.emissive === true;
+  const files = /* @__PURE__ */ new Map();
+  const names = images instanceof Map ? [...images.keys()] : Object.keys(images || {});
+  const get = (n) => images instanceof Map ? images.get(n) : images[n];
+  for (const pass of [false, true]) {
+    for (const n of names) {
+      const m = FILE_RE.exec(n);
+      if (!m || !ACTION_SET.has(m[1]) || Boolean(m[2]) !== pass) continue;
+      for (const d of m[2] ? [m[2]] : DIRECTIONS) files.set(`${m[1]}.${d}`, { file: n });
+    }
+  }
+  for (const [key, spec] of Object.entries(manifest?.animations || {})) {
+    const [act, dir] = key.split(".");
+    if (!ACTION_SET.has(act) || !spec || typeof spec !== "object") continue;
+    for (const d of dir ? [dir] : DIRECTIONS) {
+      const k = `${act}.${d}`;
+      const file = spec.file || files.get(k)?.file;
+      if (!file) continue;
+      files.set(k, { ...files.get(k), ...spec, file });
+    }
+  }
+  const anims = /* @__PURE__ */ new Map();
+  const colors = /* @__PURE__ */ new Map();
+  let animated = false;
+  for (const [key, e] of files) {
+    const img = get(e.file);
+    if (!img || !img.data) {
+      errors.push(`${e.file}: not loaded`);
+      continue;
+    }
+    if (img.h !== fh || img.w < fw || img.w % fw) {
+      errors.push(`${e.file}: ${img.w}x${img.h} is not a strip of ${fw}x${fh} frames`);
+      continue;
+    }
+    const whole = img.w / fw;
+    if (whole > MAX_FRAMES) {
+      errors.push(`${e.file}: more than ${MAX_FRAMES} frames`);
+      continue;
+    }
+    const frames = Math.min(whole, clampInt(e.frames, 1, MAX_FRAMES, whole));
+    const [ax, ay] = pointOf(e.anchor, anchor);
+    if (frames > 1) animated = true;
+    anims.set(key, { file: e.file, frames, ticks: clampInt(e.ticks, 1, 100, 1), anchor: [ax, ay], img, fw, fh, sprs: new Array(frames).fill(null), colors });
+  }
+  const by4 = manifest?.bubble_y;
+  return { rev, frame: { w: fw, h: fh }, anchor, emissive, bubbleY: Number.isInteger(by4) ? by4 : null, anims, animated, errors };
+}
+function frameSpr(pack, anim, i) {
+  let s = anim.sprs[i];
+  if (!s) {
+    s = rgbaToSpr(anim.img.data, anim.img.w, i * anim.fw, anim.fw, anim.fh, anim.anchor[0], anim.anchor[1], pack.emissive, anim.colors);
+    anim.sprs[i] = s;
+  }
+  return s;
+}
+var PACKS = /* @__PURE__ */ new Map();
+var LISTENERS = /* @__PURE__ */ new Set();
+var STATE = { version: 0 };
+var bump = () => {
+  STATE.version += 1;
+  for (const f of [...LISTENERS]) {
+    try {
+      f();
+    } catch {
+    }
+  }
+};
+function setPack(name, pack) {
+  PACKS.set(name, pack);
+  bump();
+}
+function removePack(name) {
+  if (PACKS.delete(name)) bump();
+}
+var getPack = (name) => PACKS.size ? PACKS.get(name) || null : null;
+var packRev = (name) => PACKS.size ? PACKS.get(name)?.rev || "" : "";
+var packAnimates = (name) => PACKS.size ? PACKS.get(name)?.animated === true : false;
+var packNames = () => [...PACKS.keys()];
+var packsVersion = () => STATE.version;
+var subscribePacks = (f) => {
+  LISTENERS.add(f);
+  return () => {
+    LISTENERS.delete(f);
+  };
+};
+function pickCustom(a, facing, frame, seatKind, opt = {}) {
+  const pack = getPack(a.name);
+  if (!pack) return null;
+  const action = spriteAction(a, facing, seatKind, opt);
+  const hit = resolveAnim(pack, action, facing);
+  if (!hit) return null;
+  return { pack, action: hit.action, anim: hit.anim, idx: frameIndex(hit.anim, frame, hit.action, opt.step || 0), standing: STANDING_ACTIONS.has(hit.action) };
+}
+var sleepsAt = (a, opt) => SLEEP_POSES.has(poseOf(a, opt));
+
+// src/data/spriteLoad.js
+var bytesOf = (b64) => {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+function pixelsOf(src, w, h) {
+  const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(src, 0, 0);
+  return { w, h, data: g.getImageData(0, 0, w, h).data };
+}
+async function decodePng(b64) {
+  const bytes = bytesOf(b64);
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    try {
+      return pixelsOf(bmp, bmp.width, bmp.height);
+    } finally {
+      bmp.close?.();
+    }
+  } catch {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          resolve(pixelsOf(img, img.naturalWidth, img.naturalHeight));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      img.onerror = () => reject(new Error("image not readable"));
+      img.src = `data:image/png;base64,${b64}`;
+    });
+  }
+}
+var loaded = /* @__PURE__ */ new Map();
+var warned = /* @__PURE__ */ new Set();
+var warn = (profile, rev, errors) => {
+  const key = `${profile}@${rev}`;
+  if (!errors.length || warned.has(key)) return;
+  warned.add(key);
+  console.warn(`hermes-officecraft: sprite pack "${profile}":`, errors.join("; "));
+};
+async function packFromBody(body, decode = decodePng) {
+  const names = Object.keys(body?.files || {});
+  const images = /* @__PURE__ */ new Map();
+  const errors = [...body?.errors || []];
+  const done2 = await Promise.allSettled(names.map((n) => decode(body.files[n])));
+  done2.forEach((r, i) => {
+    if (r.status === "fulfilled" && r.value?.data) images.set(names[i], r.value);
+    else errors.push(`${names[i]}: could not be decoded`);
+  });
+  const pack = buildPack({ rev: String(body?.rev || ""), manifest: body?.manifest, images });
+  pack.errors.unshift(...errors);
+  return pack;
+}
+async function syncPacks(rest3, list, decode = decodePng) {
+  const packs = list?.packs && typeof list.packs === "object" ? list.packs : {};
+  for (const name of packNames()) if (!(name in packs)) {
+    removePack(name);
+    loaded.delete(name);
+  }
+  for (const [name, info] of Object.entries(packs)) {
+    const rev = String(info?.rev || "");
+    if (loaded.get(name) === rev) continue;
+    loaded.set(name, rev);
+    try {
+      if (!info?.files?.length) {
+        removePack(name);
+        warn(name, rev, info?.errors || []);
+        continue;
+      }
+      const body = await rest3(`/sprites/${encodeURIComponent(name)}`, { timeoutMs: 2e4 });
+      const pack = await packFromBody(body, decode);
+      if (body?.manifest && pack.anims.size) setPack(name, pack);
+      else removePack(name);
+      warn(name, rev, pack.errors);
+    } catch (e) {
+      loaded.delete(name);
+      console.warn(`hermes-officecraft: sprite pack "${name}" could not be read:`, e?.message || e);
+    }
+  }
+}
+
+// src/data/sprites.js
+var SPRITES_POLL_MS = 3e4;
+function useSprites(ctx, enabled) {
+  return useQuery8({
+    queryKey: [PLUGIN_ID, "sprites"],
+    queryFn: async () => {
+      const list = await ctx.rest("/sprites", { timeoutMs: 8e3 });
+      await syncPacks((path, opts) => ctx.rest(path, opts), list);
+      return { packs: packNames().length };
+    },
+    enabled: Boolean(enabled) && typeof ctx?.rest === "function",
+    refetchInterval: SPRITES_POLL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnReconnect: false,
+    staleTime: SPRITES_POLL_MS,
+    retry: false
+  });
+}
+
 // src/ui/AlertRail.jsx
 import { useId as useId2, useLayoutEffect as useLayoutEffect2, useRef as useRef4, useState as useState3 } from "react";
 
@@ -13477,7 +13959,7 @@ function toSceneModel(office, extras = {}) {
 }
 function needsAnimation(model) {
   const d = model.decor || DECOR_OFF;
-  if ((model.agents || []).some((a) => MOVING.has(a.state))) return true;
+  if ((model.agents || []).some((a) => MOVING.has(a.state) || packAnimates(a.name))) return true;
   if (gatewayDown(model.ops)) return true;
   if (!d.sober && (incidentBoardsOf(d).length || ["play", "alert"].includes(d.mascotMood))) return true;
   return false;
@@ -13780,187 +14262,15 @@ function buildBase(layout2, model) {
   return { W, H, d: px.d, L: px.L };
 }
 
-// src/scene/poses.js
-var STANDING = Object.freeze(/* @__PURE__ */ new Set(["walk", "foosball", "coffee"]));
-var SLEEP_POSES = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
-var PAD = hx("#2c3040");
-var MUG = hx("#f4f1ea");
-var COFFEE = hx("#5a3a24");
-var PAGE = hx("#f3eedd");
-function headOf(pose, frame) {
-  switch (pose) {
-    case "nap":
-      return { dx: 2, dy: 2, eyes: "closed" };
-    case "doze":
-      return { dx: 1, dy: 3, eyes: "closed" };
-    case "read":
-      return { dx: 0, dy: 1, eyes: "down" };
-    case "board":
-      return { dx: 0, dy: 1 + (frame % 12 === 5 ? 1 : 0), eyes: "down" };
-    case "foosball":
-      return { dx: 0, dy: 1, eyes: null };
-    case "console":
-      return { dx: 0, dy: frame % 6 === 3 ? 1 : 0, eyes: null };
-    case "coffee":
-      return { dx: 0, dy: frame % 12 >= 9 ? -1 : 0, eyes: null };
-    default:
-      return { dx: 0, dy: 0, eyes: null };
-  }
-}
-var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
-function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
-  const arms = new Lay();
-  const hands = new Lay();
-  const held2 = new Lay();
-  const front = facing === "front";
-  const A = (x0, y0, x1, y1) => arms.rect(x0, y0, x1, y1, sl[1]);
-  switch (pose) {
-    case "walk": {
-      const sw = [0, -1, 0, 1][step & 3];
-      A(-8, -14, -7, -9 + sw);
-      A(6, -14, 7, -9 - sw);
-      hands.rect(-8, -8 + sw, -7, -7 + sw, sk[0]).rect(6, -8 - sw, 7, -7 - sw, sk[0]);
-      break;
-    }
-    case "console": {
-      const j = frame % 3 === 0 ? -1 : 0;
-      const k = frame % 4 === 1 ? -1 : 0;
-      if (front) {
-        A(-8, -14, -7, -10);
-        A(6, -14, 7, -10);
-        A(-7, -10, -3, -9);
-        A(2, -10, 6, -9);
-        hands.rect(-4, -9 + j, -2, -8 + j, sk[0]).rect(1, -9 + k, 3, -8 + k, sk[0]);
-        held2.rect(-3, -8, 2, -6, PAD).set(-2, -7, hx("#e0525a")).set(1, -7, hx("#4d8cff"));
-      } else {
-        A(-6, -14, -5, -11 + j);
-        A(4, -14, 5, -11 + k);
-      }
-      break;
-    }
-    case "eat": {
-      const up = frame % 12 < 6;
-      A(-8, -14, -7, -9);
-      hands.rect(-8, -8, -6, -7, sk[0]);
-      if (front) {
-        if (up) {
-          A(6, -18, 7, -14);
-          hands.rect(4, -20, 6, -18, sk[0]);
-          held2.rect(6, -22, 8, -19, MUG).set(7, -22, COFFEE);
-        } else {
-          A(6, -14, 7, -10);
-          hands.rect(5, -9, 7, -8, sk[0]);
-          held2.rect(6, -12, 8, -9, MUG).set(7, -12, COFFEE);
-        }
-      } else if (up) {
-        A(6, -19, 7, -14);
-        hands.rect(6, -22, 8, -20, sk[0]);
-        held2.rect(8, -24, 10, -21, MUG).set(9, -24, COFFEE);
-      } else {
-        A(6, -14, 7, -10);
-        hands.rect(6, -9, 8, -8, sk[0]);
-        held2.rect(8, -12, 10, -9, MUG).set(9, -12, COFFEE);
-      }
-      break;
-    }
-    case "read": {
-      const cover = coverOf(name);
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-8, -14, -7, -10);
-      A(6, -14, 7, -10);
-      hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
-      held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
-      if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
-      for (let y = -13; y <= -11; y += 2) held2.rect(-4, y, -2, y, hx("#9aa0aa")).rect(2, y, 3, y, hx("#9aa0aa"));
-      break;
-    }
-    case "board": {
-      const m = frame % 12 < 6 ? 0 : 1;
-      A(-8, -14, -7, -10);
-      A(6, -17, 7, -14);
-      hands.rect(-8, -9, -6, -8, sk[0]).rect(5 + m, -19, 8 + m, -17, sk[0]);
-      held2.rect(7 + m, -20, 8 + m, -19, hx("#d9644c"));
-      break;
-    }
-    case "foosball": {
-      const a = frame % 4 < 2 ? -1 : 0;
-      const b = frame % 4 < 2 ? 0 : -1;
-      A(-9, -14, -8, -10);
-      A(7, -14, 8, -10);
-      hands.rect(-10, -9 + a, -8, -8 + a, sk[0]).rect(7, -9 + b, 9, -8 + b, sk[0]);
-      held2.rect(-12, -9 + a, -11, -9 + a, hx("#cfd6df")).rect(10, -9 + b, 11, -9 + b, hx("#cfd6df"));
-      break;
-    }
-    case "coffee": {
-      const sip = frame % 12 >= 9;
-      A(-8, -14, -7, -9);
-      hands.rect(-8, -8, -7, -7, sk[0]);
-      if (front) {
-        A(6, sip ? -18 : -14, 7, sip ? -14 : -10);
-        hands.rect(4, sip ? -20 : -10, 6, sip ? -18 : -8, sk[0]);
-        held2.rect(5, sip ? -23 : -13, 7, sip ? -20 : -10, MUG).set(6, sip ? -23 : -13, COFFEE);
-      } else {
-        A(6, sip ? -19 : -14, 7, sip ? -14 : -10);
-        hands.rect(6, sip ? -22 : -10, 8, sip ? -20 : -8, sk[0]);
-        held2.rect(8, sip ? -25 : -13, 10, sip ? -22 : -10, MUG).set(9, sip ? -25 : -13, COFFEE);
-      }
-      break;
-    }
-    case "nap": {
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-7, -13, -6, -9);
-      A(5, -13, 6, -9);
-      hands.rect(-3, -9, 2, -8, sk[0]);
-      break;
-    }
-    case "doze": {
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-7, -13, -6, -9);
-      A(5, -13, 6, -9);
-      A(-6, -10, 5, -9);
-      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
-      break;
-    }
-    default:
-      break;
-  }
-  return { arms, hands, held: held2 };
-}
-var coverOf = (name) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name) % 5];
-function lapBook(name) {
-  const c = coverOf(name);
-  const l = new Lay().rect(-4, -8, 3, -6, c);
-  l.rect(-1, -8, 0, -6, mulc(c, 0.7));
-  l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
-  return l;
-}
-function blanket(name, facing = "front") {
-  if (facing === "back") return null;
-  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name}|b`) % 4];
-  const l = new Lay().rect(-6, -8, 5, -3, c);
-  l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
-  return l;
-}
-
 // src/scene/agent.js
 var SEAT_FLOOR = Object.freeze({ sofa: 6, table: 7 });
 var GREY_STATES = /* @__PURE__ */ new Set(["new", "stale", "unknown"]);
 function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art;
   const st = a.state;
-  const pose = art && st !== "new" && opt.pose && (opt.pose === "walk" || st === "idle" || st === "queued") ? opt.pose : null;
+  const custom = customSprite(a, facing, frame, seatKind, opt);
+  if (custom) return custom;
+  const pose = poseOf(a, opt);
   const sleeping = SLEEP_POSES.has(pose);
   const up = art && (st === "waiting" && seatKind !== "sofa" && !pose || pose && STANDING.has(pose));
   const L = lookOf(a.name);
@@ -14098,55 +14408,7 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
     s.add(f, false);
     if (O.glasses) s.add(headGear({ glasses: O.glasses }, facing, cx, hy), false);
   }
-  if ((st === "working" || st === "active") && opt.marker !== false) {
-    const col = st === "working" ? hx("#4d8cff") : hx("#2fae6b");
-    const dk = mulc(col, 0.68);
-    const hi = mixc(col, [255, 255, 255], 0.6);
-    const gy = -41 + (st === "working" && frame % 4 >= 2 ? -1 : 0);
-    const g = new Lay();
-    for (let i = 0; i <= 3; i++) g.rect(-i, gy + i, i, gy + i, E(col));
-    for (let i = 0; i < 4; i++) g.rect(-(3 - i), gy + 4 + i, 3 - i, gy + 4 + i, E(dk));
-    const shine = st === "working" ? frame % 4 - 2 : -1;
-    g.set(shine, gy + 2, E(hi)).set(shine, gy + 3, E(hi));
-    s.add(g, E(hx("#14213d")));
-  }
-  if (art && st === "working" && opt.marker === false) {
-    const by4 = -41;
-    const W = E(PAL.white);
-    s.add(new Lay().rect(-5, by4, 5, by4 + 4, W).set(-1, by4 + 5, W).set(0, by4 + 5, W).set(0, by4 + 6, W), E(hx("#14213d")));
-    const d = new Lay();
-    for (let i = 0; i < 3; i++) d.set(-3 + i * 3, by4 + 2 - (frame % 4 === i ? 1 : 0), E(frame % 4 === i ? hx("#4d8cff") : hx("#9bb4dc")));
-    s.add(d, false);
-  }
-  if (sleeping) {
-    const Z = E(hx("#dfe6f5"));
-    const z = new Lay();
-    z.rect(7, -33, 9, -33, Z).set(8, -32, Z).rect(7, -31, 9, -31, Z);
-    z.rect(10, -40, 13, -40, Z).set(12, -39, Z).set(11, -38, Z).rect(10, -37, 13, -37, Z);
-    s.add(z, E(hx("#39425a")));
-  }
-  if (st === "stale") {
-    const by4 = -44;
-    const W = E(hx("#e4e7ec"));
-    const Q = E(hx("#5b6472"));
-    s.add(new Lay().rect(-4, by4, 4, by4 + 9, W).set(-1, by4 + 10, W).set(0, by4 + 10, W).set(0, by4 + 11, W), E(hx("#2b2f36")));
-    s.add(new Lay().rect(-2, by4 + 2, 1, by4 + 2, Q).set(2, by4 + 3, Q).set(1, by4 + 4, Q).set(0, by4 + 5, Q).set(0, by4 + 7, Q), false);
-  }
-  if (st === "unknown") {
-    const by4 = -44;
-    const W = E(hx("#e4e7ec"));
-    const Q = E(hx("#5b6472"));
-    s.add(new Lay().rect(-4, by4 + 2, 4, by4 + 7, W).set(-1, by4 + 8, W).set(0, by4 + 8, W).set(0, by4 + 9, W), E(hx("#2b2f36")));
-    s.add(new Lay().set(-2, by4 + 5, Q).set(0, by4 + 5, Q).set(2, by4 + 5, Q), false);
-  }
-  if (st === "waiting") {
-    const by4 = -44 + (frame % 4 < 2 ? 0 : -1);
-    const W = E(PAL.white);
-    const O2 = E(PAL.warn);
-    const b = new Lay().rect(-4, by4, 4, by4 + 9, W).set(-1, by4 + 10, W).set(0, by4 + 10, W).set(0, by4 + 11, W);
-    s.add(b, E(hx("#3a2a10")));
-    s.add(new Lay().rect(-1, by4 + 2, 0, by4 + 5, O2).rect(-1, by4 + 7, 0, by4 + 7, O2), false);
-  }
+  addSigns(s, a, frame, opt, sleeping);
   if (up) {
     const t = new Spr();
     for (const [k, c] of s.m) t.m.set(k - (STAND << 9), c);
@@ -14159,6 +14421,71 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
     for (const [k, c] of t.m) body.m.set(k, c);
     return body;
   }
+  return s;
+}
+function addSigns(s, a, frame, opt, sleeping, dy = 0) {
+  const art = !!opt.art;
+  const st = a.state;
+  if ((st === "working" || st === "active") && opt.marker !== false) {
+    const col = st === "working" ? hx("#4d8cff") : hx("#2fae6b");
+    const dk = mulc(col, 0.68);
+    const hi = mixc(col, [255, 255, 255], 0.6);
+    const gy = -41 + dy + (st === "working" && frame % 4 >= 2 ? -1 : 0);
+    const g = new Lay();
+    for (let i = 0; i <= 3; i++) g.rect(-i, gy + i, i, gy + i, E(col));
+    for (let i = 0; i < 4; i++) g.rect(-(3 - i), gy + 4 + i, 3 - i, gy + 4 + i, E(dk));
+    const shine = st === "working" ? frame % 4 - 2 : -1;
+    g.set(shine, gy + 2, E(hi)).set(shine, gy + 3, E(hi));
+    s.add(g, E(hx("#14213d")));
+  }
+  if (art && st === "working" && opt.marker === false) {
+    const by4 = -41 + dy;
+    const W = E(PAL.white);
+    s.add(new Lay().rect(-5, by4, 5, by4 + 4, W).set(-1, by4 + 5, W).set(0, by4 + 5, W).set(0, by4 + 6, W), E(hx("#14213d")));
+    const d = new Lay();
+    for (let i = 0; i < 3; i++) d.set(-3 + i * 3, by4 + 2 - (frame % 4 === i ? 1 : 0), E(frame % 4 === i ? hx("#4d8cff") : hx("#9bb4dc")));
+    s.add(d, false);
+  }
+  if (sleeping) {
+    const Z = E(hx("#dfe6f5"));
+    const z = new Lay();
+    z.rect(7, -33 + dy, 9, -33 + dy, Z).set(8, -32 + dy, Z).rect(7, -31 + dy, 9, -31 + dy, Z);
+    z.rect(10, -40 + dy, 13, -40 + dy, Z).set(12, -39 + dy, Z).set(11, -38 + dy, Z).rect(10, -37 + dy, 13, -37 + dy, Z);
+    s.add(z, E(hx("#39425a")));
+  }
+  if (st === "stale") {
+    const by4 = -44 + dy;
+    const W = E(hx("#e4e7ec"));
+    const Q = E(hx("#5b6472"));
+    s.add(new Lay().rect(-4, by4, 4, by4 + 9, W).set(-1, by4 + 10, W).set(0, by4 + 10, W).set(0, by4 + 11, W), E(hx("#2b2f36")));
+    s.add(new Lay().rect(-2, by4 + 2, 1, by4 + 2, Q).set(2, by4 + 3, Q).set(1, by4 + 4, Q).set(0, by4 + 5, Q).set(0, by4 + 7, Q), false);
+  }
+  if (st === "unknown") {
+    const by4 = -44 + dy;
+    const W = E(hx("#e4e7ec"));
+    const Q = E(hx("#5b6472"));
+    s.add(new Lay().rect(-4, by4 + 2, 4, by4 + 7, W).set(-1, by4 + 8, W).set(0, by4 + 8, W).set(0, by4 + 9, W), E(hx("#2b2f36")));
+    s.add(new Lay().set(-2, by4 + 5, Q).set(0, by4 + 5, Q).set(2, by4 + 5, Q), false);
+  }
+  if (st === "waiting") {
+    const by4 = -44 + dy + (frame % 4 < 2 ? 0 : -1);
+    const W = E(PAL.white);
+    const O2 = E(PAL.warn);
+    const b = new Lay().rect(-4, by4, 4, by4 + 9, W).set(-1, by4 + 10, W).set(0, by4 + 10, W).set(0, by4 + 11, W);
+    s.add(b, E(hx("#3a2a10")));
+    s.add(new Lay().rect(-1, by4 + 2, 0, by4 + 5, O2).rect(-1, by4 + 7, 0, by4 + 7, O2), false);
+  }
+}
+var SIGNED = /* @__PURE__ */ new Set(["working", "active", "stale", "unknown", "waiting"]);
+function customSprite(a, facing, frame, seatKind, opt) {
+  const pick = pickCustom(a, facing, frame, seatKind, opt);
+  if (!pick) return null;
+  const base = frameSpr(pick.pack, pick.anim, pick.idx);
+  const sleeping = sleepsAt(a, opt);
+  if (!SIGNED.has(a.state) && !sleeping) return base;
+  const s = new Spr();
+  for (const [k, c] of base.m) s.m.set(k, c);
+  addSigns(s, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND : -44)) + 44);
   return s;
 }
 var gcd = (a, b) => b ? gcd(b, a % b) : a;
@@ -14175,9 +14502,11 @@ var KEPT_SPRITES_MAX = 768;
 function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art;
   const st = a.state;
-  const pose = art && st !== "new" && opt.pose && (opt.pose === "walk" || st === "idle" || st === "queued") ? opt.pose : null;
-  const phase = (frame % 84 + 84) % 84 % framePeriod(st, pose);
-  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ""}|${facing}|${seatKind || ""}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ""}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || "" : ""}|${phase}`;
+  const pose = poseOf(a, opt);
+  const pick = pickCustom(a, facing, frame, seatKind, opt);
+  const phase = (frame % 84 + 84) % 84 % (pick ? 4 : framePeriod(st, pose));
+  const custom = pick ? `|${pick.action}|${pick.idx}` : "";
+  const key = `${packRev(a.name)}|${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ""}|${facing}|${seatKind || ""}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ""}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || "" : ""}|${phase}${custom}`;
   const have = KEPT.get(key);
   if (have) {
     KEPT.delete(key);
@@ -16044,7 +16373,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     if (wash) washed(px, { x0: X0 - 24, y0: Y0 - 50, x1: X0 + 24, y1: Y0 + 12 }, null, night, put2);
     else put2();
   };
-  const poseOf = (a, s) => art ? s.pose !== void 0 ? s.pose : restPose(a, s, night) : null;
+  const poseOf2 = (a, s) => art ? s.pose !== void 0 ? s.pose : restPose(a, s, night) : null;
   const agentBy = new Map((model.agents || []).map((a) => [a.name, a]));
   const walkers = art && layout2.walkers?.length ? [...layout2.walkers].sort((p, q) => p.x + p.y - (q.x + q.y)) : [];
   const walked = /* @__PURE__ */ new Set();
@@ -16245,7 +16574,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       const sp = spotBy.get(id);
       const s = seatBy.get(id);
       const a = s ? s.agent : null;
-      const pose = a ? poseOf(a, s && s.pose !== void 0 ? s : sp) : null;
+      const pose = a ? poseOf2(a, s && s.pose !== void 0 ? s : sp) : null;
       const upright = art && sp.seat === "stand" && pose;
       if (a) halo(px, sp.x, sp.y, a.state, frame, art);
       const rimmed = sp.kind === "arm" || sp.kind === "console";
@@ -16324,7 +16653,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   for (const s of lounge.blocks ? sofaSeats : lounge.seats) halo(px, s.x, s.y + (s.kind === "sofa" ? 0.35 : 0), s.agent.state, frame, art);
   for (const s of sofaSeats) {
     if (!lounge.blocks && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
-    spriteAt(s.agent, s.x, s.y, 6, "front", "sofa", washHall(s.agent), poseOf(s.agent, s));
+    spriteAt(s.agent, s.x, s.y, 6, "front", "sofa", washHall(s.agent), poseOf2(s.agent, s));
   }
   box(px, L0 + 0.5, 2.38, 0, 2.8, 0.07, 5, { t: PAL.sofaT, l: PAL.sofaD, r: PAL.sofaD });
   if (lounge.blocks) {
@@ -16435,15 +16764,45 @@ function roomStep(state2, { agents, layout: layout2, nowMs, night = false, seaso
 }
 
 // src/scene/portrait.js
+function packPicture(a) {
+  const pack = getPack(a.name);
+  const hit = pack ? resolveAnim(pack, "portrait", "front") : null;
+  return hit ? { spr: frameSpr(pack, hit.anim, 0), own: hit.action === "portrait" } : null;
+}
+function blitTop(spr, px, cx, top, grey) {
+  let x0 = 1e9;
+  let x1 = -1e9;
+  let y0 = 1e9;
+  for (const k of spr.m.keys()) {
+    const x = (k & 511) - 256;
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, (k >> 9) - 128);
+  }
+  if (x0 > x1) return;
+  spr.blit(px, cx - Math.round((x0 + x1) / 2), top - y0, grey);
+}
 var FACE_SIZE = 14;
 function face(a) {
   const px = new Px(FACE_SIZE, FACE_SIZE);
   const grey = GREY_STATES.has(a.state) && a.state !== "stale";
+  const pic = packPicture(a);
+  if (pic) {
+    blitTop(pic.spr, px, 7, 0, grey);
+    return { W: FACE_SIZE, H: FACE_SIZE, d: px.d };
+  }
   agentSprite({ ...a, state: "active", sleepy: false }, "front", 1).blit(px, 7, 30, grey);
   return { W: FACE_SIZE, H: FACE_SIZE, d: px.d };
 }
 function portrait(a) {
   const px = new Px(28, 30);
+  const pic = packPicture(a);
+  if (pic) {
+    const grey = GREY_STATES.has(a.state) && a.state !== "stale";
+    if (pic.own) pic.spr.blit(px, 14, 29, grey);
+    else blitTop(pic.spr, px, 14, 0, grey);
+    return { W: 28, H: 30, d: px.d };
+  }
   const shown = { ...a, state: a.state === "waiting" ? "active" : a.state };
   agentSprite(shown, "front", 1).blit(px, 14, 29, GREY_STATES.has(a.state) && a.state !== "stale");
   return { W: 28, H: 30, d: px.d };
@@ -18923,10 +19282,11 @@ function LintPanel({ A, cardCount }) {
 import { useId as useId6, useLayoutEffect as useLayoutEffect4, useMemo as useMemo2, useRef as useRef9, useState as useState7 } from "react";
 
 // src/ui/Portrait.jsx
-import { useEffect as useEffect7, useRef as useRef8 } from "react";
+import { useEffect as useEffect7, useRef as useRef8, useSyncExternalStore } from "react";
 import { jsx as jsx7 } from "react/jsx-runtime";
 function Portrait({ agent, className = "oc-portrait" }) {
   const ref = useRef8(null);
+  const packs = useSyncExternalStore(subscribePacks, packsVersion);
   useEffect7(() => {
     const cv = ref.current;
     if (!cv || !agent) return;
@@ -18935,7 +19295,7 @@ function Portrait({ agent, className = "oc-portrait" }) {
       cv.getContext("2d").putImageData(new ImageData(p.d, p.W, p.H), 0, 0);
     } catch {
     }
-  }, [agent]);
+  }, [agent, packs]);
   return /* @__PURE__ */ jsx7("canvas", { ref, className, width: 28, height: 30, "aria-hidden": "true" });
 }
 
@@ -21153,14 +21513,15 @@ function ProjectChip({ slug, label = "", className = "" }) {
 }
 
 // src/ui/StateIcon.jsx
-import { useEffect as useEffect12, useRef as useRef15 } from "react";
+import { useEffect as useEffect12, useRef as useRef15, useSyncExternalStore as useSyncExternalStore2 } from "react";
 import { jsx as jsx15 } from "react/jsx-runtime";
 function StateIcon({ state: state2, size = STATE_ICON_SIZE }) {
   return /* @__PURE__ */ jsx15("svg", { className: "oc-sti", viewBox: `0 0 ${STATE_ICON_SIZE} ${STATE_ICON_SIZE}`, width: size, height: size, shapeRendering: "crispEdges", fill: "currentColor", "aria-hidden": "true", focusable: "false", children: stateIconCells(state2).map(([x, y]) => /* @__PURE__ */ jsx15("rect", { x, y, width: "1", height: "1" }, `${x},${y}`)) });
 }
 function Face({ agent }) {
   const ref = useRef15(null);
-  const key = agent ? JSON.stringify([agent.name, agent.state, agent.roleOverride, agent.modelRole, agent.description, agent.skills, agent.copiedSkills]) : "";
+  const packs = useSyncExternalStore2(subscribePacks, packsVersion);
+  const key = agent ? JSON.stringify([packs, agent.name, agent.state, agent.roleOverride, agent.modelRole, agent.description, agent.skills, agent.copiedSkills]) : "";
   useEffect12(() => {
     const cv = ref.current;
     if (!cv || !agent) return;
@@ -22520,7 +22881,7 @@ var SHEET_AT = 600;
 var settingsSheet = (width) => width > 0 && width <= SHEET_AT;
 
 // src/ui/OfficeScene.jsx
-import { useCallback as useCallback7, useEffect as useEffect16, useId as useId16, useLayoutEffect as useLayoutEffect8, useMemo as useMemo11, useRef as useRef20, useState as useState19 } from "react";
+import { useCallback as useCallback7, useEffect as useEffect16, useId as useId16, useLayoutEffect as useLayoutEffect8, useMemo as useMemo11, useRef as useRef20, useState as useState19, useSyncExternalStore as useSyncExternalStore3 } from "react";
 
 // src/core/dpr.js
 function watchDpr(win, onChange) {
@@ -23040,6 +23401,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   }, []);
   useEffect16(() => watchDpr(window, setDpr), []);
   useEffect16(() => forgetAccent, []);
+  const packs = useSyncExternalStore3(subscribePacks, packsVersion);
   const fresh = useMemo11(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || void 0, seating }), [office, profiles, nowMs, night, decor, seating]);
   const factsKey = useMemo11(() => sceneFacts(fresh), [fresh]);
   const kept2 = useRef20({ key: null, model: null });
@@ -23128,7 +23490,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   }, []);
   useLayoutEffect8(() => {
     if (asScene) paint(frameRef.current);
-  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h]);
+  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h, packs]);
   useEffect16(() => {
     if (!roaming) {
       setWalkers("");
@@ -23175,7 +23537,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const stage = stageRef.current;
     if (!asScene || !hud || !stage) return;
     const gkey = `${baseKey(layout2, model)}|${baseRef.current.base ? 1 : 0}`;
-    const skey = `${gkey}|${roomKey}`;
+    const skey = `${gkey}|${roomKey}|${packs}`;
     if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: "", sprites: null, frac: decorMap(layout2, baseRef.current.base?.d || null), solids: solidRects(layout2) };
     if (geomRef.current.skey !== skey) {
       geomRef.current.skey = skey;
@@ -25544,7 +25906,7 @@ function rangeLabel(fromMs, toMs2, lang4 = "en") {
 var percentLabel = (p) => p == null || !Number.isFinite(p) ? null : String(Math.round(p));
 
 // src/data/usage.js
-import { useQuery as useQuery8 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery9 } from "@hermes/plugin-sdk";
 import { useEffect as useEffect20, useRef as useRef25 } from "react";
 var USAGE_POLL_MS = 6e4;
 var QUOTA_POLL_MS = 12e4;
@@ -25555,7 +25917,7 @@ var read = async (ctx, from, to) => {
   return body;
 };
 function useUsage(ctx, { enabled, kind = "24h", nowMs = Date.now }) {
-  return useQuery8({
+  return useQuery9({
     queryKey: [PLUGIN_ID, "usage", kind],
     queryFn: async () => {
       const w = usageWindow(kind, typeof nowMs === "function" ? nowMs() : nowMs);
@@ -25584,7 +25946,7 @@ var dayKeep = (d, usage, nowMs) => {
 };
 function useUsageDays(ctx, { enabled, kind = "7d", nowMs = Date.now }) {
   const n = daysFor(kind);
-  return useQuery8({
+  return useQuery9({
     queryKey: [PLUGIN_ID, "usage-days", n],
     queryFn: async () => {
       const now = typeof nowMs === "function" ? nowMs() : nowMs;
@@ -25615,7 +25977,7 @@ function useUsageDays(ctx, { enabled, kind = "7d", nowMs = Date.now }) {
   });
 }
 function useQuota({ enabled }) {
-  const query = useQuery8({
+  const query = useQuery9({
     queryKey: [PLUGIN_ID, "quota"],
     queryFn: async () => {
       const options = await safeRequest("model.options", {});
@@ -26706,7 +27068,7 @@ function SettingsFormLlm({ actions = null }) {
     } else if (f === "seating" && actions?.onSeating && st === "ready") action = /* @__PURE__ */ jsx41("button", { type: "button", className: "oc-sx-btn", "data-llm-open-seating": true, onClick: actions.onSeating, children: t("llm.seating.open") });
     const status = done2 ? done2.kind === "done" ? f === "art" ? t("llm.art.done", done2.fiche?.posters?.length ?? 0) : t("llm.outfits.done", done2.fiche?.outfits?.length ?? 0) : t(`llm.reason.${done2.reason}`) : "";
     const cost = done2 && costKind(done2) === "known" ? ` ${t("llm.decor.costKnown", formatUsd(done2.costUsd, t.lang))}` : done2 && costKind(done2) === "unknown" ? ` ${t("llm.decor.costUnknown")}` : "";
-    const warn = st === "cap" && hit ? t(`llm.capReached.${hit}`) : st === "error" && !done2 ? t("llm.lastError") : "";
+    const warn2 = st === "cap" && hit ? t(`llm.capReached.${hit}`) : st === "error" && !done2 ? t("llm.lastError") : "";
     const pill = st !== "off" && !row.quiet;
     return /* @__PURE__ */ jsxs37("div", { className: "oc-lm-row", role: "group", "aria-label": name, "data-llm-feature": f, "data-state": st, "data-on": row.on ? "true" : "false", "data-quiet": row.quiet ? "true" : void 0, children: [
       /* @__PURE__ */ jsxs37("span", { className: "oc-lm-mc", children: [
@@ -26749,7 +27111,7 @@ function SettingsFormLlm({ actions = null }) {
         )
       ] }),
       /* @__PURE__ */ jsxs37("span", { className: "oc-lm-fx", children: [
-        warn ? /* @__PURE__ */ jsx41("span", { className: "oc-sx-warn", role: "status", "data-llm-cap": st === "cap" ? hit : void 0, "data-llm-error": st === "error" ? "" : void 0, children: warn }) : null,
+        warn2 ? /* @__PURE__ */ jsx41("span", { className: "oc-sx-warn", role: "status", "data-llm-cap": st === "cap" ? hit : void 0, "data-llm-error": st === "error" ? "" : void 0, children: warn2 }) : null,
         /* @__PURE__ */ jsxs37("span", { role: "status", "aria-live": "polite", "data-llm-outcome": f, children: [
           status,
           cost
@@ -27952,6 +28314,7 @@ function OfficePage({ ctx }) {
   const reads = health.data?.reads ?? [];
   const live = useLive(ctx, reads.includes("live"), livePollMs(replayOn, PAGE_POLL_MS));
   const history = useHistory(ctx, reads.includes("history"), livePollMs(replayOn, HISTORY_POLL_MS));
+  useSprites(ctx, reads.includes("sprites"));
   const llmQuery = useLlm({ enabled: reads.includes("llm"), poll: !replayOn });
   const served = journalServed(health.data);
   const orders = useOrders(ctx, { audit: served, replay: replayOn });

@@ -5,6 +5,7 @@ import { isGatewayDegraded, isGatewayDown, isGatewayKnown } from '../core/gatewa
 import { normalizePosters } from './art.js'
 import { CARDS_MAX } from './pile.js'
 import { normalizeSeating } from './seating.js'
+import { packAnimates } from './spritePacks.js'
 import { normalizeStyle } from './style.js'
 import { ROLES } from './wardrobe.js'
 
@@ -106,7 +107,7 @@ export function toSceneModel(office, extras = {}) {
 /** True only when a fact needs motion (working / waiting / active agent, incident, gateway down, a mascot that plays or alerts). */
 export function needsAnimation(model) {
   const d = model.decor || DECOR_OFF
-  if ((model.agents || []).some(a => MOVING.has(a.state))) return true
+  if ((model.agents || []).some(a => MOVING.has(a.state) || packAnimates(a.name))) return true
   if (gatewayDown(model.ops)) return true
   if (!d.sober && (incidentBoardsOf(d).length || ['play', 'alert'].includes(d.mascotMood))) return true
   return false

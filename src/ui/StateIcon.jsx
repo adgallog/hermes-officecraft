@@ -1,5 +1,7 @@
 import { STATE_ICON_SIZE, face, stateIconCells } from '../scene/index.js'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+
+import { packsVersion, subscribePacks } from '../scene/spritePacks.js'
 
 /**
  * The sign of a state (src/scene/stateicons.js), drawn as SVG rects in the text colour: no image file, no emoji, no literal colour
@@ -16,7 +18,8 @@ export function StateIcon({ state, size = STATE_ICON_SIZE }) {
 /** The agent's head (the scene's own sprite, 14 x 14) at the start of its label. `agent`: the scene model's agent (it carries the outfit). */
 export function Face({ agent }) {
   const ref = useRef(null)
-  const key = agent ? JSON.stringify([agent.name, agent.state, agent.roleOverride, agent.modelRole, agent.description, agent.skills, agent.copiedSkills]) : ''
+  const packs = useSyncExternalStore(subscribePacks, packsVersion)
+  const key = agent ? JSON.stringify([packs, agent.name, agent.state, agent.roleOverride, agent.modelRole, agent.description, agent.skills, agent.copiedSkills]) : ''
   useEffect(() => {
     const cv = ref.current
     if (!cv || !agent) return

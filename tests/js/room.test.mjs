@@ -227,7 +227,7 @@ test('the page places labels, boxes and zones on the room as it stands, and agai
   assert.match(src, /hotspots\(roomNow, model\)/)
   assert.doesNotMatch(src, /anchors\(layout\)|spriteBoxes\(layout|hotspots\(layout/)
   assert.match(src, /if \(r\.shown !== out\.key\) \{ r\.shown = out\.key; setRoomKey\(out\.key\)[;}]/)
-  assert.match(src, /const skey = `\$\{gkey\}\|\$\{roomKey\}`/)
+  assert.match(src, /const skey = `\$\{gkey\}\|\$\{roomKey\}\|\$\{packs\}`/)
 })
 
 // ---------- two windows, one room: what the room shows at an instant does not depend on when the page was opened, nor on how often it looked ----------

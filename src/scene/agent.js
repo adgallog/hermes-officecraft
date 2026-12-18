@@ -11,6 +11,7 @@ import { SEAT_Z } from './constants.js'
 import { Lay, Spr } from './raster.js'
 import { PAL, lookOf } from './palette.js'
 import { BACK_SLEEVES, SLEEP_POSES, STANDING, armsOf, blanket, headOf, lapBook } from './poses.js'
+import { frameSpr, packRev, pickCustom, poseOf, sleepsAt } from './spritePacks.js'
 import { headGear, outfitOf, roleOf, torsoExtras } from './wardrobe.js'
 
 /** Where the feet are, in art pixels under the seat, for the seats where a bot faces us with its legs hanging: on the floor, for a sofa and a
@@ -28,8 +29,10 @@ export const GREY_STATES = new Set(['new', 'stale', 'unknown'])
 export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art
   const st = a.state
+  const custom = customSprite(a, facing, frame, seatKind, opt)
+  if (custom) return custom   // the artist's own pictures (src/scene/spritePacks.js): nothing of the procedural bot
   // the common room's poses (src/scene/poses.js): an activity of a bot at rest, or the walk of any bot; the first art direction knows none of them
-  const pose = art && st !== 'new' && opt.pose && (opt.pose === 'walk' || st === 'idle' || st === 'queued') ? opt.pose : null
+  const pose = poseOf(a, opt)
   const sleeping = SLEEP_POSES.has(pose)
   const up = art && ((st === 'waiting' && seatKind !== 'sofa' && !pose) || (pose && STANDING.has(pose)))   // standing (the sprite is drawn STAND px higher, on its legs)
   const L = lookOf(a.name)
@@ -176,61 +179,7 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     s.add(f, false)
     if (O.glasses) s.add(headGear({ glasses: O.glasses }, facing, cx, hy), false)
   }
-  // state crystal above the head (Sims-like): blue = working (shimmers), green = active
-  if ((st === 'working' || st === 'active') && opt.marker !== false) {
-    const col = st === 'working' ? hx('#4d8cff') : hx('#2fae6b')
-    const dk = mulc(col, 0.68)
-    const hi = mixc(col, [255, 255, 255], 0.6)
-    const gy = -41 + (st === 'working' && frame % 4 >= 2 ? -1 : 0)
-    const g = new Lay()
-    for (let i = 0; i <= 3; i++) g.rect(-i, gy + i, i, gy + i, E(col))
-    for (let i = 0; i < 4; i++) g.rect(-(3 - i), gy + 4 + i, 3 - i, gy + 4 + i, E(dk))
-    const shine = st === 'working' ? (frame % 4) - 2 : -1
-    g.set(shine, gy + 2, E(hi)).set(shine, gy + 3, E(hi))
-    s.add(g, E(hx('#14213d')))
-  }
-  // who works has a bubble of running dots (where the page hides the crystal: one sign above a head, not two)
-  if (art && st === 'working' && opt.marker === false) {
-    const by = -41
-    const W = E(PAL.white)
-    s.add(new Lay().rect(-5, by, 5, by + 4, W).set(-1, by + 5, W).set(0, by + 5, W).set(0, by + 6, W), E(hx('#14213d')))
-    const d = new Lay()
-    for (let i = 0; i < 3; i++) d.set(-3 + i * 3, by + 2 - (frame % 4 === i ? 1 : 0), E(frame % 4 === i ? hx('#4d8cff') : hx('#9bb4dc')))
-    s.add(d, false)
-  }
-  // who sleeps has a "zz" by the head (still): only who sleeps. Who plays, eats, reads or has a coffee says it is not working by what it does
-  if (sleeping) {
-    const Z = E(hx('#dfe6f5'))
-    const z = new Lay()
-    z.rect(7, -33, 9, -33, Z).set(8, -32, Z).rect(7, -31, 9, -31, Z)
-    z.rect(10, -40, 13, -40, Z).set(12, -39, Z).set(11, -38, Z).rect(10, -37, 13, -37, Z)
-    s.add(z, E(hx('#39425a')))
-  }
-  // grey "?" bubble: a running card whose worker went silent (stale, never shown as working)
-  if (st === 'stale') {
-    const by = -44
-    const W = E(hx('#e4e7ec'))
-    const Q = E(hx('#5b6472'))
-    s.add(new Lay().rect(-4, by, 4, by + 9, W).set(-1, by + 10, W).set(0, by + 10, W).set(0, by + 11, W), E(hx('#2b2f36')))
-    s.add(new Lay().rect(-2, by + 2, 1, by + 2, Q).set(2, by + 3, Q).set(1, by + 4, Q).set(0, by + 5, Q).set(0, by + 7, Q), false)
-  }
-  // grey "..." bubble: no session data about this agent (the office does not guess)
-  if (st === 'unknown') {
-    const by = -44
-    const W = E(hx('#e4e7ec'))
-    const Q = E(hx('#5b6472'))
-    s.add(new Lay().rect(-4, by + 2, 4, by + 7, W).set(-1, by + 8, W).set(0, by + 8, W).set(0, by + 9, W), E(hx('#2b2f36')))
-    s.add(new Lay().set(-2, by + 5, Q).set(0, by + 5, Q).set(2, by + 5, Q), false)
-  }
-  // "!" bubble: a decision is waiting on you
-  if (st === 'waiting') {
-    const by = -44 + (frame % 4 < 2 ? 0 : -1)
-    const W = E(PAL.white)
-    const O2 = E(PAL.warn)
-    const b = new Lay().rect(-4, by, 4, by + 9, W).set(-1, by + 10, W).set(0, by + 10, W).set(0, by + 11, W)
-    s.add(b, E(hx('#3a2a10')))
-    s.add(new Lay().rect(-1, by + 2, 0, by + 5, O2).rect(-1, by + 7, 0, by + 7, O2), false)
-  }
+  addSigns(s, a, frame, opt, sleeping)
   if (up) {
     // on its legs: everything drawn so far moves up, the legs fill what opens under the torso
     const t = new Spr()
@@ -247,6 +196,90 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   }
   return s
 }
+/**
+ * The signs over a head: the state crystal (working, active), the bubble of running dots (working, when the page hangs its own dot instead of the
+ * crystal), the "zz" of who sleeps, and the grey "?" (stale), grey "..." (unknown) and orange "!" (waiting) bubbles. Drawn into `s`. `dy` moves them all
+ * (the signs of a custom sprite go where its pack says: `bubble_y`; 0 = where the procedural bot has them).
+ */
+function addSigns(s, a, frame, opt, sleeping, dy = 0) {
+  const art = !!opt.art
+  const st = a.state
+  // state crystal above the head (Sims-like): blue = working (shimmers), green = active
+  if ((st === 'working' || st === 'active') && opt.marker !== false) {
+    const col = st === 'working' ? hx('#4d8cff') : hx('#2fae6b')
+    const dk = mulc(col, 0.68)
+    const hi = mixc(col, [255, 255, 255], 0.6)
+    const gy = -41 + dy + (st === 'working' && frame % 4 >= 2 ? -1 : 0)
+    const g = new Lay()
+    for (let i = 0; i <= 3; i++) g.rect(-i, gy + i, i, gy + i, E(col))
+    for (let i = 0; i < 4; i++) g.rect(-(3 - i), gy + 4 + i, 3 - i, gy + 4 + i, E(dk))
+    const shine = st === 'working' ? (frame % 4) - 2 : -1
+    g.set(shine, gy + 2, E(hi)).set(shine, gy + 3, E(hi))
+    s.add(g, E(hx('#14213d')))
+  }
+  // who works has a bubble of running dots (where the page hides the crystal: one sign above a head, not two)
+  if (art && st === 'working' && opt.marker === false) {
+    const by = -41 + dy
+    const W = E(PAL.white)
+    s.add(new Lay().rect(-5, by, 5, by + 4, W).set(-1, by + 5, W).set(0, by + 5, W).set(0, by + 6, W), E(hx('#14213d')))
+    const d = new Lay()
+    for (let i = 0; i < 3; i++) d.set(-3 + i * 3, by + 2 - (frame % 4 === i ? 1 : 0), E(frame % 4 === i ? hx('#4d8cff') : hx('#9bb4dc')))
+    s.add(d, false)
+  }
+  // who sleeps has a "zz" by the head (still): only who sleeps. Who plays, eats, reads or has a coffee says it is not working by what it does
+  if (sleeping) {
+    const Z = E(hx('#dfe6f5'))
+    const z = new Lay()
+    z.rect(7, -33 + dy, 9, -33 + dy, Z).set(8, -32 + dy, Z).rect(7, -31 + dy, 9, -31 + dy, Z)
+    z.rect(10, -40 + dy, 13, -40 + dy, Z).set(12, -39 + dy, Z).set(11, -38 + dy, Z).rect(10, -37 + dy, 13, -37 + dy, Z)
+    s.add(z, E(hx('#39425a')))
+  }
+  // grey "?" bubble: a running card whose worker went silent (stale, never shown as working)
+  if (st === 'stale') {
+    const by = -44 + dy
+    const W = E(hx('#e4e7ec'))
+    const Q = E(hx('#5b6472'))
+    s.add(new Lay().rect(-4, by, 4, by + 9, W).set(-1, by + 10, W).set(0, by + 10, W).set(0, by + 11, W), E(hx('#2b2f36')))
+    s.add(new Lay().rect(-2, by + 2, 1, by + 2, Q).set(2, by + 3, Q).set(1, by + 4, Q).set(0, by + 5, Q).set(0, by + 7, Q), false)
+  }
+  // grey "..." bubble: no session data about this agent (the office does not guess)
+  if (st === 'unknown') {
+    const by = -44 + dy
+    const W = E(hx('#e4e7ec'))
+    const Q = E(hx('#5b6472'))
+    s.add(new Lay().rect(-4, by + 2, 4, by + 7, W).set(-1, by + 8, W).set(0, by + 8, W).set(0, by + 9, W), E(hx('#2b2f36')))
+    s.add(new Lay().set(-2, by + 5, Q).set(0, by + 5, Q).set(2, by + 5, Q), false)
+  }
+  // "!" bubble: a decision is waiting on you
+  if (st === 'waiting') {
+    const by = -44 + dy + (frame % 4 < 2 ? 0 : -1)
+    const W = E(PAL.white)
+    const O2 = E(PAL.warn)
+    const b = new Lay().rect(-4, by, 4, by + 9, W).set(-1, by + 10, W).set(0, by + 10, W).set(0, by + 11, W)
+    s.add(b, E(hx('#3a2a10')))
+    s.add(new Lay().rect(-1, by + 2, 0, by + 5, O2).rect(-1, by + 7, 0, by + 7, O2), false)
+  }
+}
+
+/** Does a state of the first art direction show a sign over the head (crystal, bubble, "zz")? Idle, queued and new bots show none. */
+const SIGNED = new Set(['working', 'active', 'stale', 'unknown', 'waiting'])
+
+/**
+ * The sprite of an agent from its custom pack (src/scene/spritePacks.js), or null when it has none or nothing in it applies. The artist's pixels,
+ * as they drew them, with the signs the procedural bot has (crystal, bubbles, "zz") over them, at the pack's `bubble_y`.
+ */
+function customSprite(a, facing, frame, seatKind, opt) {
+  const pick = pickCustom(a, facing, frame, seatKind, opt)
+  if (!pick) return null
+  const base = frameSpr(pick.pack, pick.anim, pick.idx)
+  const sleeping = sleepsAt(a, opt)
+  if (!SIGNED.has(a.state) && !sleeping) return base
+  const s = new Spr()
+  for (const [k, c] of base.m) s.m.set(k, c)
+  addSigns(s, a, frame, opt, sleeping, (pick.pack.bubbleY ?? (pick.standing ? -44 - STAND : -44)) + 44)
+  return s
+}
+
 // ---------- the sprites kept ----------
 // A sprite is a pure function of the agent's name, state, sleepiness and role, the side it faces, the kind of seat, the options and the image of the
 // animation, and the animation repeats: the page asked for the same few hundred sprites again at every image. They are kept, in a bounded table.
@@ -278,9 +311,11 @@ export const keptSprites = () => KEPT.size
 export function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art
   const st = a.state
-  const pose = art && st !== 'new' && opt.pose && (opt.pose === 'walk' || st === 'idle' || st === 'queued') ? opt.pose : null
-  const phase = ((frame % 84) + 84) % 84 % framePeriod(st, pose)
-  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ''}|${facing}|${seatKind || ''}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ''}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || '' : ''}|${phase}`
+  const pose = poseOf(a, opt)
+  const pick = pickCustom(a, facing, frame, seatKind, opt)   // a custom picture: the key is the picture and the signs' phase (frame % 4), not the procedural animation
+  const phase = ((frame % 84) + 84) % 84 % (pick ? 4 : framePeriod(st, pose))
+  const custom = pick ? `|${pick.action}|${pick.idx}` : ''
+  const key = `${packRev(a.name)}|${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ''}|${facing}|${seatKind || ''}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ''}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || '' : ''}|${phase}${custom}`
   const have = KEPT.get(key)
   if (have) { KEPT.delete(key); KEPT.set(key, have); return have }   // the most recently used goes last
   const spr = agentSprite(a, facing, frame, seatKind, opt)

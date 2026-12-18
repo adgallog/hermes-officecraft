@@ -32,6 +32,7 @@ import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
 import { HISTORY_POLL_MS, LIVE_KEY, PAGE_POLL_MS, ROSTER_KEY, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
+import { useSprites } from '../data/sprites.js'
 import { AlertRail } from './AlertRail.jsx'
 import { DecorDialog } from './DecorDialog.jsx'
 import { CampaignDialog } from './CampaignDialog.jsx'
@@ -99,6 +100,7 @@ export function OfficePage({ ctx }) {
   const reads = health.data?.reads ?? []
   const live = useLive(ctx, reads.includes('live'), livePollMs(replayOn, PAGE_POLL_MS))
   const history = useHistory(ctx, reads.includes('history'), livePollMs(replayOn, HISTORY_POLL_MS))
+  useSprites(ctx, reads.includes('sprites'))   // custom sprite packs (docs/SPRITES.md): read here, drawn by the scene
   // the LLM functions' state (switches, month's spend, fiches), read from the agent half: never a model call; once on mount, then once a minute at most
   const llmQuery = useLlm({ enabled: reads.includes('llm'), poll: !replayOn })
   // the decision box. Orders exist only when the agent half announces them (/health capabilities); the journal only when it serves it.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { motionReduced } from '../core/daylight.js'
 import { watchDpr } from '../core/dpr.js'
@@ -10,6 +10,7 @@ import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
 import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, islandSpots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, toSceneModel, upscale, withMotion } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
+import { packsVersion, subscribePacks } from '../scene/spritePacks.js'
 import { pileTip } from '../scene/pile.js'
 import { Ring } from './icons.jsx'
 import { PixelBadge } from './PixelBadge.jsx'
@@ -247,6 +248,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   useEffect(() => watchDpr(window, setDpr), [])
   useEffect(() => forgetAccent, [])   // the ref is already detached when this runs: forget whatever element was kept
 
+  const packs = useSyncExternalStore(subscribePacks, packsVersion)   // custom sprite packs (src/data/sprites.js): a new one repaints the scene
   // decor: what the game layer unlocked (src/core/game.js decorOf); null or sober -> the plain office, no game object
   const fresh = useMemo(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || undefined, seating }), [office, profiles, nowMs, night, decor, seating])
   // m2: every /live read builds a new office object, even when nothing displayed changed. The scene model is kept while the facts
@@ -344,7 +346,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // still frame whenever the facts, the selection, the light or the size change
   useLayoutEffect(() => {
     if (asScene) paint(frameRef.current)
-  }, [asScene, paint, layout, model, selected, S, visible, dim, back.w, back.h])
+  }, [asScene, paint, layout, model, selected, S, visible, dim, back.w, back.h, packs])
 
   // someone walks: the images follow at the ticker's pace; nobody walks: one look a second at the planner (a turn comes up, a pose changes), a repaint only then
   useEffect(() => {
@@ -391,7 +393,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     if (!asScene || !hud || !stage) return
     // the sprites are boxed where the bots stand now (the room's key), the decor is the layout's: the key of the room is in the key of the boxes only
     const gkey = `${baseKey(layout, model)}|${baseRef.current.base ? 1 : 0}`
-    const skey = `${gkey}|${roomKey}`
+    const skey = `${gkey}|${roomKey}|${packs}`
     if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: '', sprites: null, frac: decorMap(layout, baseRef.current.base?.d || null), solids: solidRects(layout) }
     if (geomRef.current.skey !== skey) { geomRef.current.skey = skey; geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES) }
     const { sprites, frac, solids } = geomRef.current
