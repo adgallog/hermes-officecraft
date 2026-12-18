@@ -151,3 +151,30 @@ At most 256 files per profile, 1 MiB per file, 128 x 128 per frame, 64 frames pe
 
 - `GET /api/plugins/hermes-officecraft/sprites`: the packs there are, with their revision, file names and errors (no pictures).
 - `GET /api/plugins/hermes-officecraft/sprites/<profile>`: the validated manifest and the pictures, base64.
+
+## Animal packs generator
+
+`tools/animal-packs.mjs` writes complete packs of anthropomorphic animals, one per profile, by turning the procedural bot into its animal
+(Node 20+, no dependency):
+
+```bash
+node tools/animal-packs.mjs ~/.hermes/officecraft-sprites                  # every species
+node tools/animal-packs.mjs ~/.hermes/officecraft-sprites --only jaguar,owl  # some of them
+node tools/animal-packs.mjs <dest> --force --preview <dir>                  # overwrite; previews elsewhere
+```
+
+For each profile it draws the procedural bot of the scene (`agentSprite` with `opt.bare`: the body alone, no head, no signs) for every action, side
+and frame of the table above (except `new`, whose jacket stays procedural), then paints it as the animal: skin becomes fur, an animal head goes over the
+head (placed as the pose sets it, eyes closed when it sleeps), and a tail, wings, fan or tentacles stand out of the silhouette. The clothes of the
+role, the poses and the rhythm (`ticks: 1`, the procedural cycles) are the procedural bot's, and the anchors put each frame on the cells of the
+procedural body: a sitting action at the seat (`[24, 50]` of a 48 x 64 frame), a standing one (`queued`, `walk`, `foosball`, `coffee`) on the floor
+(`[24, 59]`, the seat + `SEAT_Z`). `queued` is the first step of the walk and `portrait` the head and shoulders at the top of the inspector's window.
+The species are in `tools/animal-species.mjs` (palettes and one function per animal, drawn pixel by pixel): jaguar, owl, elephant, shark, octopus,
+anteater, armadillo, chameleon, eagle, mole, monkey, parrot and peacock. `default` has none, so it stays human. An existing file is kept unless
+`--force`. The previews (a contact sheet of every strip per profile, a sheet of key poses and `all.png`) go to `--preview` (default `<dest>/_preview`:
+choose another folder to keep the plugin's own folder clean).
+
+The role's clothes come from the name and the description of the profile (`description` in its `profile.yaml`, as in the species table), not from the
+skills it has now, so an agent whose skills point to another role is dressed as the description says. The head gear of a role (glasses, headphones, a
+cap) is not drawn. `tests/js/animal-packs.test.mjs` checks that every pack loads, that each frame covers the cells of the procedural body (the bot does
+not move or float), that nothing is empty or left in human skin, and that two runs write the same bytes.

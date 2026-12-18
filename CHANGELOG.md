@@ -11,6 +11,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `manifest.json`) in `<Hermes root>/officecraft-sprites/<profile>/`, picked up live (every 30 s). Actions the pack does not draw fall back
   to `idle` or to the procedural bot; the state bubbles and the crystal stay on top. New read-only routes `GET /sprites` and
   `GET /sprites/{profile}`, and `tools/sprite_template.py` to start a pack. See [docs/SPRITES.md](docs/SPRITES.md).
+- `tools/animal-packs.mjs`: a generator of complete sprite packs of anthropomorphic animals (jaguar, owl, elephant, shark, octopus, anteater,
+  armadillo, chameleon, eagle, mole, monkey, parrot, peacock) from the procedural bot: every action, side and frame, with the clothes of the role,
+  the anchors on the cells of the body, previews and a test. `agentSprite` takes an `opt.bare` (the body alone, no head, no signs) for it; nothing
+  changes for the page. See [docs/SPRITES.md](docs/SPRITES.md#animal-packs-generator).
 
 ### Fixed
 
