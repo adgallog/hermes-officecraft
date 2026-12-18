@@ -196,7 +196,7 @@ def journal(client):
 def test_health_capabilities_are_exactly_the_implemented_orders(world):
     orders = _m("orders")
     body = world.get(f"{BASE}/health").json()
-    assert body["capabilities"] == [*orders.VERBS, "campaign"] and list(orders.VERBS) == ["unblock", "comment", "launch", "cancel_campaign"]
+    assert body["capabilities"] == [*orders.VERBS, "campaign"] and list(orders.VERBS) == ["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert"]
     assert "orders" in body["reads"]   # GET /orders (the journal) is a read the page can gate on
 
 

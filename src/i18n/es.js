@@ -377,12 +377,13 @@ export const es = {
   orders: {
     risk: { safe: 'Sin riesgo', rev: 'Reversible', final: 'Definitivo' },
     riskTip: { safe: 'No cambia nada', rev: 'Se puede deshacer después', final: 'No se puede deshacer una vez enviado' },
-    verb: { unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción' },
+    verb: { unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción', approve_gate: 'Aprobar', reject_gate: 'Rechazar…', ack_alert: 'Entendido' },
     verbShort: { cancel_campaign: 'Cancelar' },
-    journalVerb: { approval: 'Aprobación', recruit: 'Reclutar', launch: 'Lanzar', cancel_campaign: 'Cancelar campaña', campaign: 'Campaña' },
+    journalVerb: { approval: 'Aprobación', recruit: 'Reclutar', launch: 'Lanzar', cancel_campaign: 'Cancelar campaña', campaign: 'Campaña', approve_gate: 'Aprobar puerta', reject_gate: 'Rechazar puerta', ack_alert: 'Alerta leída' },
     group: code => `Acciones para la tarjeta ${code}`,
     draftLabel: target => `Comentario sobre ${target}`,
     textLabel: target => `Comentario para ${target}: lo lee el bot que trabaja en la tarjeta y no se puede borrar`,
+    reasonLabel: target => `Motivo del rechazo de ${target}: lo lee la fábrica, que lo usa para revisar el trabajo, y no se puede borrar`,
     counter: (n, max) => `${n} / ${max}`,
     keys: 'Ctrl+Intro para continuar · Esc para descartar',
     continue: 'Continuar',
@@ -391,6 +392,8 @@ export const es = {
     confirmTitle: verb => `¿${verb}?`,
     target: 'Destino:',
     effect: {
+      approve_gate: 'La puerta pasa a «hecha»: la fábrica sigue con las tarjetas que esperaban tu aprobación. No se puede deshacer desde aquí.',
+      reject_gate: n => `La puerta pasa a «bloqueada» con tu motivo (${n} ${n === 1 ? 'carácter' : 'caracteres'}). La fábrica lo lee unos minutos después y crea una tarjeta de revisión. No se puede deshacer desde aquí.`,
       unblock: 'La tarjeta deja de estar «bloqueada» y pasa a «lista» (o a «por hacer» mientras siga abierta una tarjeta de la que depende); ya se puede retomar. No hay una forma limpia de volver a bloquearla.',
       comment: n => `Tu comentario (${n} ${n === 1 ? 'carácter' : 'caracteres'}) se añade a la tarjeta y lo lee el bot que trabaja en ella. Un comentario del kanban no se puede borrar.`,
       launch: 'La barrera inicial se termina (nunca se desbloquea): las tarjetas que la esperaban pasan a «lista» y empiezan en la próxima pasada del kanban.',
@@ -407,6 +410,9 @@ export const es = {
     verifying: what => `Verificando el estado tras: ${what}…`,
     tag: { ok: 'Hecho', ko: 'Fallo', cancel: 'Cancelado', unknown: 'Desconocido' },
     done: {
+      approve_gate: (target, status) => `${target} aprobada: ahora está «${status}» (verificado).`,
+      reject_gate: (target, status) => `${target} rechazada: ahora está «${status}» y la fábrica leerá tu motivo (verificado).`,
+      ack_alert: target => `Alerta ${target} marcada como leída.`,
       unblock: (target, status) => `${target} está ahora «${status}» (verificado).`,
       comment: (target, n) => `Comentario añadido a ${target}; la tarjeta tiene ahora ${n} comentario(s) (verificado).`,
       launch: (target, n) => `${target} lanzada (verificado): ${n} tarjeta(s) lista(s).`,
@@ -429,6 +435,10 @@ export const es = {
       too_late: 'Demasiado tarde para cancelar: la acción ya se envió.'
     },
     reason: {
+      not_a_gate: 'Esa tarjeta no es una puerta de aprobación de la fábrica.',
+      not_ready: 'La puerta ya no está lista para decidir: ya se respondió o aún espera tarjetas anteriores.',
+      not_an_alert: 'Esa tarjeta no es una alerta de la fábrica.',
+      empty_reason: 'Escribe el motivo del rechazo.',
       unknown_board: 'Ese proyecto no existe (o ya no).',
       archived_board: 'Ese proyecto está archivado.',
       unknown_task: 'Esa tarjeta no existe (o ya no) en este proyecto.',
@@ -1661,7 +1671,7 @@ export const es = {
       workingLabel: n => `${n} trabajando`,
       workingTip: 'Agentes con señales de actividad en los últimos 2 minutos',
       decisions: n => (n === 1 ? 'decisión' : 'decisiones'),
-      decisionsTip: 'Tarjetas bloqueadas y aprobaciones que esperan tu decisión',
+      decisionsTip: 'Tarjetas bloqueadas, aprobaciones y puertas o alertas de la fábrica que esperan tu decisión',
       agents: n => (n === 1 ? 'agente' : 'agentes')
     },
     badge: {
@@ -1694,9 +1704,20 @@ export const es = {
       chip: (slug, progress) => `${slug}: ${progress} terminadas`,
       details: 'Detalles'
     },
-    tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro' },
+    tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro', factory: 'Fábrica' },
     bar: { label: 'Vistas', office: 'Oficina' },
     dec: {
+      gateFor: name => `Puerta «${name}» · espera tu aprobación`,
+      gate: 'Aprobación de la fábrica',
+      alert: 'Alerta de la fábrica',
+      gateBody: 'Qué se aprueba',
+      gateComments: 'Últimos comentarios',
+      gateNoBody: 'La puerta no trae descripción.',
+      gateShow: 'Ver el detalle',
+      gateHide: 'Ocultar el detalle',
+      alertBy: 'Aviso del vigilante de la fábrica',
+      next: n => `${n} más por llegar`,
+      nextTip: 'Puertas que aún esperan tarjetas anteriores: no se pueden decidir todavía.',
       day: 'd',
       sort: 'Ordenar',
       byProject: 'Por proyecto',
@@ -1735,6 +1756,7 @@ export const es = {
       decideCard: title => `Decidir: ${title}`
     },
     prj: {
+      factory: 'por aprobar',
       done: 'hechas',
       pinned: 'Modelo fijado',
       blockedGo: slug => `Abrir las decisiones de ${slug}`,

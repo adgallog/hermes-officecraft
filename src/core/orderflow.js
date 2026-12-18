@@ -27,7 +27,7 @@ export const rereadOf = order => ({ recruit: 'roster', revise: 'roster', approva
 export const liveRead = (q, startedAt) => Boolean(q) && q.status !== 'error' && (q.dataUpdatedAt || 0) >= startedAt
 
 /** « Back » on a confirmation: a comment and a recruitment return to their draft; the others give up. */
-export const backAction = order => (order?.verb === 'comment' || order?.verb === 'recruit' ? 'back' : 'cancel')
+export const backAction = order => (order?.verb === 'comment' || order?.verb === 'reject_gate' || order?.verb === 'recruit' ? 'back' : 'cancel')
 
 /**
  * Where the keyboard goes when an order ends (outcome shown or cancelled): the button that launched it, else the panel, else its toggle.

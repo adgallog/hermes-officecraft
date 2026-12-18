@@ -849,11 +849,11 @@ def test_get_llm_lists_what_is_sent_per_function(world):
 # ------------------------------------------------------------------ health, register, contract with the page
 def test_health_announces_exactly_the_functions_available(world):
     body = world.client.get(f"{BASE}/health").json()
-    assert body["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "campaign", *(f"llm:{f}" for f in L.FEATURES)] and "llm" in body["reads"]
+    assert body["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert", "campaign", *(f"llm:{f}" for f in L.FEATURES)] and "llm" in body["reads"]
     world.engine.attach(None, False)
-    assert world.client.get(f"{BASE}/health").json()["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "campaign"]
+    assert world.client.get(f"{BASE}/health").json()["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert", "campaign"]
     world.engine.attach(world.llm, False)   # ctx.llm without the registered task: not available either
-    assert world.client.get(f"{BASE}/health").json()["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "campaign"]
+    assert world.client.get(f"{BASE}/health").json()["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert", "campaign"]
 
 
 def test_register_declares_the_auxiliary_task_and_hands_ctx_llm_over(monkeypatch):

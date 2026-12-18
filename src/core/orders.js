@@ -47,7 +47,12 @@ export const ORDERS = Object.freeze({
   // never an unblock). All three are final: nothing is un-created, un-launched or un-archived by Officecraft.
   campaign: { risk: 'final', writes: true, confirm: true, via: 'campaign' },
   launch: { risk: 'final', writes: true, confirm: true },
-  cancel_campaign: { risk: 'final', writes: true, confirm: true }
+  cancel_campaign: { risk: 'final', writes: true, confirm: true },
+  // the software factory (hermes_officecraft/factory.py): a gate approved (Done) or rejected (Blocked, with the owner's reason: a text, like a
+  // comment) moves the factory on; an alert acknowledged is only hidden here (nothing outside Officecraft changes): no confirmation, no 6 s.
+  approve_gate: { risk: 'final', writes: true, confirm: true },
+  reject_gate: { risk: 'final', writes: true, confirm: true, text: true },
+  ack_alert: { risk: 'safe', writes: true, confirm: false, instant: true }
 })
 
 /** The verbs POST /orders serves (and /health `capabilities` lists): the orders that go through the agent half. */
@@ -82,7 +87,9 @@ export const REASONS = Object.freeze([
   'already_settled', 'stale', 'still_pending',
   // campaign: the agent half's codes
   'board_exists', 'bad_slug', 'no_workdir', 'unknown_profile', 'cycle', 'no_head_guard', 'bad_guard', 'unguarded', 'too_many_cards', 'bad_parent',
-  'readback_mismatch', 'already_created', 'guard', 'not_a_guard', 'phase_not_done', 'launched', 'linked', 'partial'
+  'readback_mismatch', 'already_created', 'guard', 'not_a_guard', 'phase_not_done', 'launched', 'linked', 'partial',
+  // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
+  'not_a_gate', 'not_ready', 'not_an_alert'
 ])
 const REASON_SET = new Set(REASONS)
 export const reasonOf = code => (REASON_SET.has(code) ? code : 'unknown')
@@ -103,7 +110,7 @@ export function classifyError(error) {
 
 /* ---------- the request and its answer ---------- */
 
-/** Order of the machine -> body of POST /orders (closed fields; `text` only for a comment). */
+/** Order of the machine -> body of POST /orders (closed fields; `text` only for a comment and the reason of a rejected gate). */
 export function orderBody(order) {
   if (order.verb === 'campaign') return order.body   // the closed body `toRequest` built (src/core/campaign.js), held by the order for its 6 s only
   const body = { id: order.id, verb: order.verb, board: order.board, task: order.task }
@@ -202,6 +209,8 @@ export function orderReducer(state, action) {
       // the campaign editor's review step already named what will be written and where: straight to the 6 s window.
       // that shortcut is the `campaign` order's only; a launch, a cancel or an unblock always stops at its named confirmation.
       // and the revision of a description (the before / after on screen named the bot and the text)
+      // hiding an alert changes nothing outside this page: it leaves at once (no confirmation, no window)
+      if (spec.instant) return { ...base, phase: 'sending' }
       if (o.preconfirmed && (o.verb === 'campaign' || o.verb === 'revise')) return { ...base, phase: 'counting', sendAt: action.now + UNDO_SECONDS * 1000, left: UNDO_SECONDS }
       return spec.text ? { ...base, phase: 'draft' } : { ...base, phase: 'confirm' }
     }
@@ -291,7 +300,7 @@ export const recruitTarget = (draft, id, held = null) => (held
 
 /* ---------- the journal ---------- */
 
-const JOURNAL_VERBS = new Set(['unblock', 'comment', 'approval', 'recruit', 'revise', 'campaign', 'launch', 'cancel_campaign'])
+const JOURNAL_VERBS = new Set(['unblock', 'comment', 'approval', 'recruit', 'revise', 'campaign', 'launch', 'cancel_campaign', 'approve_gate', 'reject_gate', 'ack_alert'])
 const JOURNAL_RESULTS = new Set(['done', 'refused', 'failed'])
 const cut = (s, n = 64) => String(s ?? '').slice(0, n)
 

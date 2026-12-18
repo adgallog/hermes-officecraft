@@ -28,7 +28,8 @@ MAX_LIMIT = 50
 # the only keys a line can carry (and the only ones served back)
 FIELDS = ("ts", "id", "verb", "risk", "board", "task", "result", "reason", "before", "after", "len", "choice", "profile", "source", "request",
           "created", "links", "guards", "archived", "boardCreated", "boardArchived")   # counts and flags of a campaign, never a text
-VERBS = ("unblock", "comment", "approval", "recruit", "revise", "campaign", "launch", "cancel_campaign", "notify_test")
+VERBS = ("unblock", "comment", "approval", "recruit", "revise", "campaign", "launch", "cancel_campaign", "notify_test",
+         "approve_gate", "reject_gate", "ack_alert")
 COUNTS = ("created", "links", "guards", "archived")
 FLAGS = ("boardCreated", "boardArchived")
 RISKS = ("safe", "rev", "reversible", "final")   # `rev` = the page's reversible class (revise lines); `reversible` kept for old lines

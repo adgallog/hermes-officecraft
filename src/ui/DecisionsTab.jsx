@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
 
 import { guardName } from '../core/campaign.js'
-import { decisionRows, groupRows, onlyProject } from '../core/decisions.js'
-import { boardsKnown, inboxItems, inboxView } from '../core/panel.js'
+import { decisionRows, factoryRows, groupRows, onlyProject } from '../core/decisions.js'
+import { boardsKnown, factoryItems, inboxItems, inboxView } from '../core/panel.js'
 import { holdsBack, waitIndex } from '../core/queue.js'
 import { holdsLine } from '../core/queueText.js'
 import { isBusy } from '../core/orders.js'
 import { ApprovalRow } from './Approvals.jsx'
 import { DecisionFrame } from './DecisionCard.jsx'
+import { FactoryRow } from './FactoryRows.jsx'
 import { Icon } from './icons.jsx'
 import { CardOpen, CardOrders } from './Orders.jsx'
 import { PixelBadge } from './PixelBadge.jsx'
@@ -61,7 +62,8 @@ function ListHelp({ t }) {
 export function DecisionsTab({ office, history, orders, writes, openCard, approvals = [], answer = null, nowMs, project, onProject, sort, onSort, sceneBy, onModelFollowUp, t }) {
   const items = useMemo(() => inboxItems(office, history), [office, history])
   const view = useMemo(() => inboxView(items, approvals), [items, approvals])   // ~50 rows, then « N more »
-  const rows = useMemo(() => decisionRows(view, office), [view, office])
+  const factory = useMemo(() => factoryItems(office), [office])   // the software factory's gates and alerts: no cap, they are few
+  const rows = useMemo(() => [...decisionRows(view, office), ...factoryRows(factory)], [view, office, factory])
   const shown = useMemo(() => onlyProject(rows, project), [rows, project])
   // the card an order is counting / travelling for stays marked, so the floating bar's « t_… » points at something on screen
   // what a blocked card holds back: the cards that wait behind it and the bots that own them (src/core/queue.js)
@@ -72,6 +74,7 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
   const targeted = c => Boolean(o && o.board === c.board && o.task === c.id)
   const grouped = sort === 'project' && !project
   const known = boardsKnown(office) || approvals.length > 0
+  const next = useMemo(() => office.boards.filter(b => !project || b.slug === project).reduce((n, b) => n + (b.nextGates?.length || 0), 0), [office, project])   // gates still behind their parents
   const open = openCard?.kanban ?? null
   const card = row => {
     const c = row.card
@@ -106,14 +109,16 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
       </DecisionFrame>
     )
   }
-  const one = row => (row.kind === 'approval'
+  const one = row => (row.kind === 'gate' || row.kind === 'alert'
+    ? <FactoryRow key={row.key} row={row} orders={orders} writes={writes} openCard={openCard} grouped={grouped} project={project} nowMs={nowMs} targeted={targeted(row.factory)} t={t} />
+    : row.kind === 'approval'
     ? <ApprovalRow key={row.key} row={row} orders={answer} nowMs={nowMs} grouped={grouped} filtered={Boolean(project)} sceneAgent={sceneBy.get(row.req.profile)} onModelFollowUp={onModelFollowUp} t={t} />
     : card(row))
   const list = rs => <ul className="ux-dcl">{rs.map(one)}</ul>
   const groups = grouped ? groupRows(shown) : null
   const empty = !shown.length
   return (
-    <section data-inbox data-count={view.total} aria-label={t('ux.tab.decisions')}>
+    <section data-inbox data-count={view.total + factory.length} aria-label={t('ux.tab.decisions')}>
       <div className={`ux-pbar${project ? ' flt' : ''}`}>
         <span className={project ? 'lbl ux-vh' : 'lbl'} id="ux-sort-l">{t('ux.dec.sort')}</span>
         <span className="ux-seg" role="group" aria-labelledby="ux-sort-l">
@@ -135,6 +140,7 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
         </div>
       )) : list(shown)}
       {view.more ? <p className="ux-more" data-inbox-more>{t('inbox.more', view.more)}</p> : null}
+      {next ? <p className="ux-more" data-factory-next title={t('ux.dec.nextTip')}>{t('ux.dec.next', next)}</p> : null}
     </section>
   )
 }

@@ -14,7 +14,7 @@ export const OLD_AFTER_MS = 24 * 3_600_000
 export const SORTS = Object.freeze(['project', 'age'])
 export const isSort = v => SORTS.includes(v)
 
-/** Rows from `inboxView()` ({ approvals, cards }) and the office (agent -> home board). Approvals first: they expire. */
+/** Rows from `inboxView()` ({ approvals, cards }), the office (agent -> home board). Approvals first: they expire. */
 export function decisionRows(view, office) {
   const home = new Map((office?.agents || []).map(a => [a.name, a.home || null]))
   const rows = []
@@ -22,6 +22,9 @@ export function decisionRows(view, office) {
   for (const c of view?.cards || []) rows.push({ key: `card/${c.board}/${c.id}`, kind: 'card', board: c.board, sinceMs: c.blockedMs ?? c.createdMs ?? null, card: c })
   return rows
 }
+
+/** The factory's rows (`factoryItems`): its gates (no date: when a gate became actionable is not recorded, so none is invented) and its alerts. */
+export const factoryRows = items => items.map(f => ({ key: `${f.kind}/${f.board}/${f.id}`, kind: f.kind, board: f.board, sinceMs: f.kind === 'alert' ? f.createdMs ?? null : null, factory: f }))
 
 /** The longest waiting first; a row with no date last. Stable. */
 export const byAge = rows => [...rows].sort((a, b) => (a.sinceMs ?? Infinity) - (b.sinceMs ?? Infinity))

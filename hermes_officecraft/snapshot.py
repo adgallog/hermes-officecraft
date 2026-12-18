@@ -285,10 +285,13 @@ def read_board(db_path: Path, slug: str, *, created_at: Any = None, history: boo
         if not {"id", "title", "status"} <= set(cols):
             flag(source, "schema")   # the cards exist but this table is no longer the one Hermes writes
             return board
+        raw_titles: dict[str, str] = {}   # the stored titles, for the factory's gates and alerts (the served title is cleaned)
         guards: list = []   # (card, campaign id) of the guards of Officecraft; the key itself is never served
         every_key: list[str] = []
         for row in con.execute(f"SELECT {', '.join(cols)} FROM tasks WHERE status != 'archived' ORDER BY {'created_at, ' if 'created_at' in have else ''}id"):
             r = dict(zip(cols, row))
+            if reasons and isinstance(r.get("title"), str):
+                raw_titles[r["id"]] = r["title"][:TITLE_MAX]
             board["tasks"].append({
                 "id": r["id"], "title": _title(r.get("title")), "status": r["status"], "assignee": _name(r.get("assignee")),
                 "createdAt": task_epoch(r.get("created_at")), "startedAt": task_epoch(r.get("started_at")),
@@ -309,6 +312,11 @@ def read_board(db_path: Path, slug: str, *, created_at: Any = None, history: boo
             found = read_block_reasons(con, [t["id"] for t in blocked])
             for t in blocked:
                 t["blockReason"] = found.get(t["id"])
+            from . import factory   # late, like `campaign`: the gates and alerts of the software factory (an unassigned card, by its title)
+            try:
+                factory.annotate_board(con, slug, board["tasks"], raw_titles)
+            except Exception as exc:   # noqa: BLE001 - the gates are an extra: a board is never lost for them
+                flag(source, classify(exc))
         if links and not history:
             board["links"] = read_live_links(con, source)
         if history:

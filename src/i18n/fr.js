@@ -380,12 +380,13 @@ export const fr = {
   orders: {
     risk: { safe: 'Sans risque', rev: 'Réversible', final: 'Définitif' },
     riskTip: { safe: 'Ne change rien', rev: 'Peut être défait ensuite', final: 'Ne peut pas être annulé une fois envoyé' },
-    verb: { unblock: 'Débloquer', comment: 'Commenter', approval: 'Approbation', openSession: 'Ouvrir la session', openKanban: 'Ouvrir le kanban', recruit: 'Recruter', recruitModel: 'Appliquer le modèle', launch: 'Lancer', cancel_campaign: 'Annuler la campagne', campaign: 'Créer la campagne', revise: 'Appliquer la description' },
+    verb: { unblock: 'Débloquer', comment: 'Commenter', approval: 'Approbation', openSession: 'Ouvrir la session', openKanban: 'Ouvrir le kanban', recruit: 'Recruter', recruitModel: 'Appliquer le modèle', launch: 'Lancer', cancel_campaign: 'Annuler la campagne', campaign: 'Créer la campagne', revise: 'Appliquer la description', approve_gate: 'Approuver', reject_gate: 'Rejeter…', ack_alert: 'Compris' },
     verbShort: { cancel_campaign: 'Annuler' },
-    journalVerb: { approval: 'Approbation', recruit: 'Recruter', launch: 'Lancer', cancel_campaign: 'Annuler campagne', campaign: 'Campagne' },
+    journalVerb: { approval: 'Approbation', recruit: 'Recruter', launch: 'Lancer', cancel_campaign: 'Annuler campagne', campaign: 'Campagne', approve_gate: 'Approuver la porte', reject_gate: 'Rejeter la porte', ack_alert: 'Alerte lue' },
     group: code => `Actions pour la carte ${code}`,
     draftLabel: target => `Commentaire sur ${target}`,
     textLabel: target => `Commentaire pour ${target} : lu par l’agent qui traite la carte, impossible à supprimer`,
+    reasonLabel: target => `Motif du rejet de ${target} : la fabrique le lit pour réviser le travail, et il ne peut pas être supprimé`,
     counter: (n, max) => `${n} / ${max}`,
     keys: 'Ctrl+Entrée pour continuer · Échap pour abandonner',
     continue: 'Continuer',
@@ -394,6 +395,8 @@ export const fr = {
     confirmTitle: verb => `${verb} ?`,
     target: 'Cible :',
     effect: {
+      approve_gate: 'La porte passe à « terminée » : la fabrique poursuit avec les cartes qui attendaient votre approbation. Impossible de l’annuler d’ici.',
+      reject_gate: n => `La porte passe à « bloquée » avec votre motif (${n} ${n === 1 ? 'caractère' : 'caractères'}). La fabrique le lit quelques minutes plus tard et crée une carte de révision. Impossible de l’annuler d’ici.`,
       unblock: 'La carte passe de « bloquée » à « prête » (ou « à faire » tant qu’une carte dont elle dépend n’est pas terminée) et peut être reprise. Il n’existe pas de moyen simple de la rebloquer.',
       comment: n => `Votre commentaire (${n} ${n === 1 ? 'caractère' : 'caractères'}) est ajouté à la carte et lu par l’agent qui la traite. Un commentaire kanban ne peut pas être supprimé.`,
       launch: 'Le verrou de départ est levé (sa carte est terminée, jamais débloquée) : les cartes qui en dépendaient deviennent prêtes et démarrent au prochain passage de Hermes.',
@@ -410,6 +413,9 @@ export const fr = {
     verifying: what => `Vérification du résultat : ${what}…`,
     tag: { ok: 'Fait', ko: 'Échec', cancel: 'Annulé', unknown: 'Inconnu' },
     done: {
+      approve_gate: (target, status) => `${target} approuvée : elle est maintenant « ${status} » (vérifié).`,
+      reject_gate: (target, status) => `${target} rejetée : elle est maintenant « ${status} » et la fabrique lira votre motif (vérifié).`,
+      ack_alert: target => `Alerte ${target} marquée comme lue.`,
       unblock: (target, status) => `${target} est maintenant « ${status} » (vérifié).`,
       comment: (target, n) => `Commentaire ajouté à ${target} ; la carte compte maintenant ${n} commentaire(s) (vérifié).`,
       launch: (target, n) => `${target} lancée (vérifié) : ${n} carte(s) prête(s).`,
@@ -432,6 +438,10 @@ export const fr = {
       too_late: 'Trop tard pour annuler : l’action est déjà envoyée.'
     },
     reason: {
+      not_a_gate: 'Cette carte n’est pas une porte d’approbation de la fabrique.',
+      not_ready: 'La porte n’est plus prête pour une décision : elle a déjà reçu une réponse ou attend encore des cartes précédentes.',
+      not_an_alert: 'Cette carte n’est pas une alerte de la fabrique.',
+      empty_reason: 'Écrivez le motif du rejet.',
       unknown_board: 'Ce projet n’existe pas (ou plus).',
       archived_board: 'Ce projet est archivé.',
       unknown_task: 'Cette carte n’existe pas (ou plus) sur ce projet.',
@@ -1664,7 +1674,7 @@ export const fr = {
       workingLabel: n => `${n} au travail`,
       workingTip: 'Agents qui ont donné signe de vie il y a moins de 2 minutes',
       decisions: n => (n === 1 ? 'décision' : 'décisions'),
-      decisionsTip: 'Cartes bloquées et approbations qui attendent votre décision',
+      decisionsTip: 'Cartes bloquées, approbations et portes ou alertes de la fabrique qui attendent votre décision',
       agents: n => (n === 1 ? 'agent' : 'agents')
     },
     badge: {
@@ -1697,9 +1707,20 @@ export const fr = {
       chip: (slug, progress) => `${slug} : ${progress} terminées`,
       details: 'Détails'
     },
-    tab: { label: 'Détails', decisions: 'Décisions', agent: 'Équipe', projects: 'Projets', journal: 'Journal' },
+    tab: { label: 'Détails', decisions: 'Décisions', agent: 'Équipe', projects: 'Projets', journal: 'Journal', factory: 'Fabrique' },
     bar: { label: 'Vues', office: 'Bureau' },
     dec: {
+      gateFor: name => `Porte « ${name} » · attend votre approbation`,
+      gate: 'Approbation de la fabrique',
+      alert: 'Alerte de la fabrique',
+      gateBody: 'Ce qui est approuvé',
+      gateComments: 'Derniers commentaires',
+      gateNoBody: 'La porte ne contient pas de description.',
+      gateShow: 'Voir le détail',
+      gateHide: 'Masquer le détail',
+      alertBy: 'Avis du veilleur de la fabrique',
+      next: n => `${n} de plus à venir`,
+      nextTip: 'Portes qui attendent encore des cartes précédentes : elles ne peuvent pas être décidées pour l’instant.',
       day: 'j',
       sort: 'Trier',
       byProject: 'Par projet',
@@ -1738,6 +1759,7 @@ export const fr = {
       decideCard: title => `Décider : ${title}`
     },
     prj: {
+      factory: 'à approuver',
       done: 'faites',
       pinned: 'Modèle imposé',
       blockedGo: slug => `Ouvrir les décisions de ${slug}`,

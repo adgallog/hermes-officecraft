@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 
 import { percentText } from '../core/format.js'
-import { CARD_STATUSES, boardsKnown, byProgress, chainsView } from '../core/panel.js'
+import { CARD_STATUSES, boardsKnown, byProgress, chainsView, factoryCount } from '../core/panel.js'
 import { Icon, Ring } from './icons.jsx'
 import { PixelBadge } from './PixelBadge.jsx'
 import { useProjectStyle } from './ProjectChip.jsx'
@@ -18,6 +18,7 @@ function Card({ b, c, project, onProject, onDecide, openKanban, t }) {
   const running = n('running') + n('review')
   const todo = TODO.reduce((s, k) => s + n(k), 0)
   const blocked = b.blocked.length
+  const factory = factoryCount(b)
   const chainLabel = t('ux.prj.queue', c.queue.length)
   const listId = useId()
   const [listed, setListed] = useState(false)
@@ -38,6 +39,10 @@ function Card({ b, c, project, onProject, onDecide, openKanban, t }) {
           <span className={blocked ? 'w' : ''}><i className="ux-sw blocked" aria-hidden="true" /><b>{blocked}</b> {t('ux.prj.blocked')}</span>
         )}
         <span><i className="ux-sw todo" aria-hidden="true" /><b>{todo}</b> {t('ux.prj.todo')}</span>
+        {/* the software factory: its gates waiting for the owner and its unread alerts; a button to the decisions, like the blocked cards */}
+        {factory && onDecide ? (
+          <button type="button" className="ux-lnk w" data-decide-factory={b.slug} title={t('ux.prj.blockedGo', b.slug)} onClick={() => onDecide(b.slug)}><i className="ux-sw blocked" aria-hidden="true" /><b>{factory}</b> {t('ux.prj.factory')}</button>
+        ) : null}
       </div>
       <div className="ux-pips" role="list" aria-label={t('chains.queue', b.slug)} title={chainLabel}>
         {byProgress(c.queue).map(q => (

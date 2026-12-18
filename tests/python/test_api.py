@@ -30,7 +30,7 @@ def test_health_reports_identity_and_exactly_the_implemented_orders():
     assert body["plugin"] == "hermes-officecraft"
     assert body["api"] == 1
     # unblock and comment, launch, cancel_campaign and the campaign route: nothing else may be advertised.
-    assert body["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "campaign"]
+    assert body["capabilities"] == ["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert", "campaign"]
     assert body["reads"] == ["live", "history", "orders", "notify", "llm", "replay", "usage", "sprites"]
 
 

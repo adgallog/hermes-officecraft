@@ -31,6 +31,28 @@ export const BLOCK_REASON_MAX = 280
 const DONE = new Set(['done', 'archived'])
 const OK_RUN = new Set(['ok', 'success', 'completed', 'succeeded'])
 
+/** The software factory's cards (`/live`: `gate`, `alert`): the texts a gate / an alert is judged by, written by bots and drawn as text. */
+export const GATE_BODY_MAX = 4000
+export const GATE_COMMENTS_MAX = 3
+const GATE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/
+/** Text of several lines: each line cleaned like a title, line breaks kept, blank runs collapsed, bounded. */
+export const multiline = (v, max = GATE_BODY_MAX) => {
+  const text = str(v).split(/\r\n|\r|\n/).map(oneLine).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return [...text].length <= max ? text : `${[...text].slice(0, max - 1).join('').trimEnd()}…`
+}
+/** `gate` of a card: only an UNASSIGNED card in `ready` (actionable) or `todo` (coming), with a name of the shape the agent half serves. */
+function toGate(t) {
+  const g = t.gate
+  if (!g || typeof g !== 'object' || !GATE_NAME.test(str(g.name)) || str(t.assignee) || (t.status !== 'ready' && t.status !== 'todo')) return null
+  const wait = t.status !== 'ready'
+  return {
+    name: g.name,
+    wait,
+    body: wait ? '' : multiline(g.body),
+    comments: wait || !Array.isArray(g.comments) ? [] : g.comments.slice(-GATE_COMMENTS_MAX).map(c => ({ author: oneLine(c?.author).slice(0, 60) || '?', body: multiline(c?.body, 600), atMs: toMs(c?.at) })).filter(c => c.body)
+  }
+}
+
 /** One /live board -> counts, open/blocked cards, last activity per card. */
 export function toBoard(raw) {
   const tasks = (Array.isArray(raw?.tasks) ? raw.tasks : [])
@@ -43,6 +65,9 @@ export function toBoard(raw) {
       // since the page never trusts a text it did not write; absent when there is none. Read for a blocked card only.
       ...(t.status === 'blocked' && oneLine(t.blockReason) ? { blockReason: cutWords(oneLine(t.blockReason), BLOCK_REASON_MAX) } : {}),
       assignee: str(t.assignee) || null,
+      ...(toGate(t) ? { gate: toGate(t) } : {}),
+      // an alert of the factory (board `factory`, title starting with ⚠): served until it is done or acknowledged here
+      ...(t.alert === true && t.acked !== true && !DONE.has(t.status) ? { alert: true, alertBody: multiline(t.alertBody) } : {}),
       createdMs: toMs(t.createdAt),
       startedMs: toMs(t.startedAt),
       completedMs: toMs(t.completedAt),
@@ -69,6 +94,10 @@ export function toBoard(raw) {
     done: counts.done || 0,
     open,
     blocked: tasks.filter(t => t.status === 'blocked'),
+    // the factory: gates waiting for the owner (`ready`), the ones still behind their parents, and the alerts not yet read
+    gates: tasks.filter(t => t.gate && !t.gate.wait),
+    nextGates: tasks.filter(t => t.gate?.wait),
+    alerts: tasks.filter(t => t.alert),
     running: tasks.filter(t => t.status === 'running')
   }
 }

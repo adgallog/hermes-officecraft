@@ -1,4 +1,4 @@
-"""Kanban orders: ``unblock`` and ``comment``, executed by Hermes' own ``kanban_db``.
+"""Kanban orders: ``unblock``, ``comment``, the campaign's and the factory's (``approve_gate``, ``reject_gate``, ``ack_alert``), executed by Hermes' own ``kanban_db``.
 
 The desktop half cannot reach the kanban routes (``ctx.rest`` is confined to this plugin's namespace), so the
 agent half writes the card itself, with the rules the official kanban plugin applies: the board is explicit
@@ -14,7 +14,7 @@ agent half writes the card itself, with the rules the official kanban plugin app
 * runs alone: a second order while one is running gets ``busy`` (HTTP 409).
 
 No file path and no SQL text is built from the input: the board slug goes through Hermes' normaliser and path
-helpers, the card id only ever travels as a bound parameter. A comment text is passed to Hermes and forgotten:
+helpers, the card id only ever travels as a bound parameter. A comment text (or the reason of a rejected gate) is passed to Hermes and forgotten:
 it is neither logged nor journaled (its length only).
 """
 
@@ -31,16 +31,19 @@ from . import audit
 
 log = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign")   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
-RISK = {"unblock": "final", "comment": "final", "launch": "final", "cancel_campaign": "final", "campaign": "final"}   # unblocking has no clean inverse once sent
+VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert")   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
+RISK = {"unblock": "final", "comment": "final", "launch": "final", "cancel_campaign": "final", "campaign": "final",
+        "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe"}   # a gate answered moves the factory on; hiding an alert changes nothing outside Officecraft   # unblocking has no clean inverse once sent
 AUTHOR = "officecraft"                             # the official plugin writes `dashboard`
 MAX_TEXT = 4000
 MAX_BODY_BYTES = 24 * 1024
 REMEMBERED = 512
 REASONS = ("unknown_board", "archived_board", "unknown_task", "not_blocked", "running", "archived_task",
            "empty_text", "hermes_error", "id_conflict",
-           "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked")   # the guards of a campaign (campaign.py)
+           "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked",
+           "not_a_gate", "not_ready", "not_an_alert")   # the gates and alerts of the factory (factory.py)   # the guards of a campaign (campaign.py)
 
+TEXT_VERBS = ("comment", "reject_gate")   # the orders that carry a text (a comment; the reason of a rejected gate)
 BOARD_RE = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 TASK_RE = r"^t_[0-9a-f]{8}$"
 ID_RE = r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"   # a v4 UUID (`randomUuid` of the SDK)
@@ -50,17 +53,17 @@ class OrderIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
     id: str = Field(pattern=ID_RE)
-    verb: Literal["unblock", "comment", "launch", "cancel_campaign"]
+    verb: Literal["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert"]
     board: str = Field(pattern=BOARD_RE)
     task: str = Field(pattern=TASK_RE)
     text: Optional[str] = Field(default=None, max_length=MAX_TEXT)
 
     @model_validator(mode="after")
     def _text_only_for_comment(self):
-        if self.verb == "comment" and self.text is None:
-            raise ValueError("comment needs `text`")
-        if self.verb != "comment" and self.text is not None:
-            raise ValueError("only `comment` takes `text`")
+        if self.verb in TEXT_VERBS and self.text is None:
+            raise ValueError(f"{self.verb} needs `text`")
+        if self.verb not in TEXT_VERBS and self.text is not None:
+            raise ValueError("only `comment` and `reject_gate` take `text`")
         return self
 
 
@@ -233,7 +236,11 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
         if reason:
             return "refused", reason, before, {"status": before, "comments": _count_comments(conn, order.task)}
 
-        from . import campaign   # a guard is launched (`complete_task`), never unblocked
+        from . import campaign, factory   # a guard is launched (`complete_task`), never unblocked
+        if order.verb in ("approve_gate", "reject_gate"):
+            return factory.execute_gate(kb, conn, order, before)
+        if order.verb == "ack_alert":
+            return factory.execute_ack(slug, conn, order, before)
         if order.verb in ("launch", "cancel_campaign"):
             run = campaign.execute_launch if order.verb == "launch" else campaign.execute_cancel
             return run(kb, conn, order)
@@ -291,7 +298,7 @@ def run_order(order: OrderIn) -> tuple[int, dict]:
         entry = {"id": order.id, "verb": order.verb, "risk": RISK[order.verb], "board": order.board, "task": order.task,
                  "result": result, "reason": reason, "before": {"status": before} if before else None,
                  "after": {"status": after["status"]} if after and after.get("status") else None,
-                 "len": len(order.text) if order.verb == "comment" and order.text is not None else None,
+                 "len": len(order.text) if order.verb in TEXT_VERBS and order.text is not None else None,
                  "archived": after.get("archived") if after and order.verb == "cancel_campaign" else None,
                  "source": "agent"}
         try:

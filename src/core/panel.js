@@ -43,6 +43,26 @@ export const boardsKnown = office => Boolean(office) && office.mode !== 'roster'
  */
 export const heldPhaseGuard = (board, t) => Boolean(t.guard && !t.head && t.campaign && board.blocked.some(h => h.guard && h.head && h.campaign === t.campaign))
 
+/** What the software factory waits for on a board: its gates in `ready` and its unread alerts (src/core/office.js). */
+export const factoryCount = b => (b.gates?.length || 0) + (b.alerts?.length || 0)
+
+/**
+ * The factory's decisions of every board: a gate waiting for its owner (`kind: 'gate'`, actionable only in `ready`) and an unread alert
+ * (`kind: 'alert'`). Never offered: a checkpoint, an assigned card, a gate still behind its parents (those are `nextGates`, shown greyed).
+ */
+export function factoryItems(office) {
+  const items = []
+  for (const b of office?.boards || []) {
+    for (const t of b.gates || []) {
+      items.push({ board: b.slug, id: t.id, kind: 'gate', code: `${t.gate.name} gate`, name: t.gate.name, title: plainTitle(t.title, codeRef(t.title)), body: t.gate.body, comments: t.gate.comments, createdMs: t.createdMs })
+    }
+    for (const t of b.alerts || []) {
+      items.push({ board: b.slug, id: t.id, kind: 'alert', code: t.id, title: t.title.replace(/^⚠\s*/u, ''), body: t.alertBody || '', comments: [], createdMs: t.createdMs })
+    }
+  }
+  return items
+}
+
 /** Counters of the top strip; the card counters are null (unknown) in roster-only mode. */
 export function topStats(office) {
   const agents = office?.agents || []
@@ -52,7 +72,7 @@ export function topStats(office) {
     agents: agents.length,
     working: agents.filter(a => a.state === 'working').length,
     active: agents.filter(a => a.state === 'active').length,
-    decisions: sum(b => b.blocked.filter(t => !heldPhaseGuard(b, t)).length),
+    decisions: sum(b => b.blocked.filter(t => !heldPhaseGuard(b, t)).length + factoryCount(b)),
     open: sum(b => b.open.length),
     cards: sum(b => b.total)
   }

@@ -378,12 +378,13 @@ export const en = {
   orders: {
     risk: { safe: 'No risk', rev: 'Reversible', final: 'Final' },
     riskTip: { safe: 'Changes nothing', rev: 'Can be undone afterwards', final: 'Cannot be undone once sent' },
-    verb: { unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description' },
+    verb: { unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description', approve_gate: 'Approve', reject_gate: 'Reject…', ack_alert: 'Got it' },
     verbShort: { cancel_campaign: 'Cancel' },
-    journalVerb: { approval: 'Approval', recruit: 'Recruit', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Campaign' },
+    journalVerb: { approval: 'Approval', recruit: 'Recruit', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Campaign', approve_gate: 'Approve gate', reject_gate: 'Reject gate', ack_alert: 'Alert read' },
     group: code => `Actions for card ${code}`,
     draftLabel: target => `Comment on ${target}`,
     textLabel: target => `Comment for ${target}: read by the card’s worker, cannot be deleted`,
+    reasonLabel: target => `Reason for rejecting ${target}: the factory reads it to revise the work, and it cannot be deleted`,
     counter: (n, max) => `${n} / ${max}`,
     keys: 'Ctrl+Enter to continue · Esc to discard',
     continue: 'Continue',
@@ -392,6 +393,8 @@ export const en = {
     confirmTitle: verb => `${verb}?`,
     target: 'Target:',
     effect: {
+      approve_gate: 'The gate becomes done: the factory carries on with the cards that waited for your approval. It cannot be undone from here.',
+      reject_gate: n => `The gate becomes blocked with your reason (${n} ${n === 1 ? 'character' : 'characters'}). The factory reads it a few minutes later and creates a revision card. It cannot be undone from here.`,
       unblock: 'The card moves from “blocked” to “ready” (or “to do” while a parent is still open) and can be picked up again. There is no clean way to block it again.',
       comment: n => `Your comment (${n} ${n === 1 ? 'character' : 'characters'}) is added to the card and read by its worker. Kanban comments cannot be deleted.`,
       launch: 'The start guard is completed (never unblocked). The cards waiting for it become ready and start on the dispatcher’s next pass.',
@@ -408,6 +411,9 @@ export const en = {
     verifying: what => `Verifying: ${what}…`,
     tag: { ok: 'Done', ko: 'Failed', cancel: 'Canceled', unknown: 'Unknown' },
     done: {
+      approve_gate: (target, status) => `${target} approved: it is now "${status}" (verified).`,
+      reject_gate: (target, status) => `${target} rejected: it is now "${status}" and the factory will read your reason (verified).`,
+      ack_alert: target => `Alert ${target} marked as read.`,
       unblock: (target, status) => `${target} is now “${status}” (verified).`,
       comment: (target, n) => `Comment added to ${target}; the card now has ${n} comment(s) (verified).`,
       launch: (target, n) => `${target} launched (verified): ${n} card(s) ready.`,
@@ -430,6 +436,10 @@ export const en = {
       too_late: 'Too late to cancel: the action has already been sent.'
     },
     reason: {
+      not_a_gate: 'That card is not a factory approval gate.',
+      not_ready: 'The gate is no longer ready for a decision: it was already answered or still waits for earlier cards.',
+      not_an_alert: 'That card is not a factory alert.',
+      empty_reason: 'Write the reason for the rejection.',
       unknown_board: 'That project no longer exists.',
       archived_board: 'That project is archived.',
       unknown_task: 'That card no longer exists in this project.',
@@ -1662,7 +1672,7 @@ export const en = {
       workingLabel: n => `${n} working`,
       workingTip: 'Agents whose worker sent a signal in the last 2 minutes',
       decisions: n => (n === 1 ? 'decision' : 'decisions'),
-      decisionsTip: 'Blocked cards and approvals waiting for you',
+      decisionsTip: 'Blocked cards, approvals and factory gates or alerts waiting for your decision',
       agents: n => (n === 1 ? 'agent' : 'agents')
     },
     badge: {
@@ -1695,9 +1705,20 @@ export const en = {
       chip: (slug, progress) => `${slug}: ${progress} done`,
       details: 'Details'
     },
-    tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log' },
+    tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log', factory: 'Factory' },
     bar: { label: 'Views', office: 'Office' },
     dec: {
+      gateFor: name => `Gate "${name}" · waits for your approval`,
+      gate: 'Factory approval',
+      alert: 'Factory alert',
+      gateBody: 'What is being approved',
+      gateComments: 'Latest comments',
+      gateNoBody: 'The gate carries no description.',
+      gateShow: 'Show the detail',
+      gateHide: 'Hide the detail',
+      alertBy: 'Notice from the factory watcher',
+      next: n => `${n} more to come`,
+      nextTip: 'Gates that still wait for earlier cards: they cannot be decided yet.',
       day: 'd',
       sort: 'Sort',
       byProject: 'By project',
@@ -1736,6 +1757,7 @@ export const en = {
       decideCard: title => `Decide: ${title}`
     },
     prj: {
+      factory: 'to approve',
       done: 'done',
       pinned: 'Model set by card',
       blockedGo: slug => `Open the decisions of ${slug}`,

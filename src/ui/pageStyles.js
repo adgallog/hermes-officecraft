@@ -218,6 +218,11 @@ export const PAGE_CSS = `
 .ux-dc-r{margin:0;padding:0 0 0 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE});font-size:12px;line-height:1.4;color:${T2};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .ux-dc-r.whole{display:block;-webkit-line-clamp:unset;overflow:visible}
 .ux-dc-s{margin:0;font-size:12px;line-height:1.4;color:${T2};display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.oc-fdetail{display:flex;flex-direction:column;gap:8px;min-width:0}
+.oc-fh{margin:8px 0 4px;font-weight:600}
+.oc-fbody{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:inherit;font-size:12px;line-height:1.45;color:${T2};max-height:260px;overflow:auto;padding:4px 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE})}
+.oc-fcom{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:12px;color:${T2}}
+.oc-fcom .oc-fbody{display:inline;padding:0;border:0;max-height:none;overflow:visible;white-space:pre-wrap}
 .ux-dc-c{margin:0;min-width:0;font-size:11.5px;line-height:1.4;color:${T2};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
 .ux-dc-holds{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0;min-width:0;font-size:12px;color:${ink(COOL)};font-weight:600}
 .ux-dc-holds .oc-sti{color:${ink(COOL)}}

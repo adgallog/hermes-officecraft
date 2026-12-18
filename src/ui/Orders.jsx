@@ -40,14 +40,14 @@ export function RiskTag({ risk, t }) {
   )
 }
 
-const ICON = { unblock: 'unlock', comment: 'msg', launch: 'play', cancel_campaign: 'trash' }
+const ICON = { unblock: 'unlock', comment: 'msg', launch: 'play', cancel_campaign: 'trash', approve_gate: 'check', reject_gate: 'x', ack_alert: 'check' }
 
 function OrderButton({ verb, item, orders, t, primary, onClick }) {
   const busy = isBusy(orders.state)
   return (
     <button
       type="button"
-      className={`ux-b sm${primary ? ' pri' : ''}${verb === 'cancel_campaign' ? ' ghost cx' : ''}`}
+      className={`ux-b sm${primary || verb === 'approve_gate' ? ' pri' : ''}${verb === 'cancel_campaign' ? ' ghost cx' : ''}`}
       data-order={verb}
       data-card={item.id}
       data-board={item.board}
@@ -64,7 +64,7 @@ function OrderButton({ verb, item, orders, t, primary, onClick }) {
   )
 }
 
-/** The comment being written: a bounded text area, its counter, Ctrl+Enter to go on, Escape to give up. */
+/** The comment being written (or the reason of a rejected gate): a bounded text area, its counter, Ctrl+Enter to go on, Escape to give up. */
 function Draft({ item, orders, t }) {
   const { state, act, setText } = orders
   const ref = useRef(null)
@@ -75,9 +75,10 @@ function Draft({ item, orders, t }) {
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); act('cancel') }
   }
   const near = text.length >= COMMENT_MAX * 0.9
+  const reject = state.order.verb === 'reject_gate'   // the reason of a rejection is required and read by the factory
   return (
     <div className="ux-cf" role="group" aria-label={t('orders.draftLabel', target(state.order))} data-draft>
-      <label htmlFor={`oc-text-${item.id}`} className="fine">{t('orders.textLabel', target(state.order))}</label>
+      <label htmlFor={`oc-text-${item.id}`} className="fine">{t(reject ? 'orders.reasonLabel' : 'orders.textLabel', target(state.order))}</label>
       <textarea
         id={`oc-text-${item.id}`}
         ref={ref}
@@ -93,7 +94,7 @@ function Draft({ item, orders, t }) {
         <span id={`oc-count-${item.id}`} className={`ux-mono${near ? ' near' : ''}`} data-counter>{t('orders.counter', text.length, COMMENT_MAX)}</span>
         <span id={`oc-keys-${item.id}`}>{t('orders.keys')}</span>
       </div>
-      {state.notice === 'empty_text' ? <p className="note" role="alert">{t('orders.reason.empty_text')}</p> : null}
+      {state.notice === 'empty_text' ? <p className="note" role="alert">{t(reject ? 'orders.reason.empty_reason' : 'orders.reason.empty_text')}</p> : null}
       <div className="row">
         <button type="button" className="ux-b sm" data-order-cancel onClick={() => act('cancel')}>{t('orders.dismiss')}</button>
         <button type="button" className="ux-b sm pri" data-order-review aria-disabled={text.trim() ? undefined : true} onClick={() => act('review')}>{t('orders.continue')}</button>
@@ -123,6 +124,8 @@ function Confirm({ orders, t, blocked = false, children = null }) {
     : o.verb === 'recruit' ? t('recruit.effect', o.code)
     : o.verb === 'recruitModel' ? t('recruit.effectModel', o.code, `${o.model} (${o.provider})`)
     : o.verb === 'comment' ? t('orders.effect.comment', (o.text || '').length)
+    : o.verb === 'reject_gate' ? t('orders.effect.reject_gate', (o.text || '').length)
+    : o.verb === 'approve_gate' ? t('orders.effect.approve_gate')
     : o.verb === 'launch' ? (o.starts?.length ? t('orders.effect.launchNamed', o.starts.join(', ')) : t('orders.effect.launch'))
     : o.verb === 'cancel_campaign' ? t('orders.effect.cancel', o.size ?? '?') : t('orders.effect.unblock')
   return (
@@ -172,7 +175,10 @@ export function CardOrders({ item, orders, writes, t, onModelFollowUp }) {
   const out = orders.state.outcome
   const outMine = out && out.board === item.board && out.task === item.id
   // the guard of a campaign is launched (never unblocked) and, if it is the head guard, can be cancelled; it takes no comment
-  const buttons = item.guard
+  const buttons = item.kind === 'gate'
+    ? ['approve_gate', 'reject_gate'].filter(v => writes.includes(v))
+    : item.kind === 'alert' ? (writes.includes('ack_alert') ? ['ack_alert'] : [])
+    : item.guard
     ? [writes.includes('launch') ? 'launch' : null, item.head && writes.includes('cancel_campaign') ? 'cancel_campaign' : null].filter(Boolean)
     : [writes.includes('unblock') ? 'unblock' : null, writes.includes('comment') ? 'comment' : null].filter(Boolean)
   if (!buttons.length && !mine && !outMine) return null
@@ -217,6 +223,8 @@ function outcomeText(o, t) {
       : o.verb === 'launch' ? t('orders.done.launch', target(o), o.ready ?? '?')
       : o.verb === 'cancel_campaign' ? t('orders.done.cancel', target(o), o.archived ?? '?')
       : o.verb === 'campaign' ? t('orders.done.campaign', o.board, o.detail?.created ?? '?')
+      : o.verb === 'approve_gate' || o.verb === 'reject_gate' ? t(`orders.done.${o.verb}`, target(o), statusText(t, o.after))
+      : o.verb === 'ack_alert' ? t('orders.done.ack_alert', target(o))
       : t('orders.done.comment', target(o), o.comments ?? '?')
     return [base, o.replayed ? t('orders.replayed') : '', o.audited ? '' : t('orders.notAudited'), o.liveOk ? '' : t('orders.liveStale')].filter(Boolean).join(' ')
   }
