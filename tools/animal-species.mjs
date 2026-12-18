@@ -274,20 +274,19 @@ function octopus(k) {
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 const aeat = [hx('#8f8070'), hx('#6c5f51'), hx('#b0a291')]
-const ant = { stripe: hx('#2b221d'), edge: hx('#efe6d2'), nose: hx('#231c19'), tongue: hx('#d98a8a') }
+const ant = { stripe: hx('#2b221d'), edge: hx('#efe6d2'), nose: hx('#231c19'), tongue: hx('#d98a8a'), tail: hx('#4f4439'), tuft: hx('#b9ab94'), tube: hx('#cdbfa9'), tubeD: hx('#a69783') }
 
 function anteaterTail(P, side) {
-  // a huge plume, as long as the body, held up in an S: thin at its root, wide in the middle, with a dark tip and spiky fur
+  // a furry plume that starts low behind the legs and curves up, no higher than the shoulders: darker than the body, with pale tufts and a ragged edge
   const dx = side === 'front' ? 0 : -4
-  const segs = [[[6 + dx, -3], [9 + dx, -4], 2], [[9 + dx, -4], [12 + dx, -8], 4], [[12 + dx, -8], [13 + dx, -13], 5], [[13 + dx, -13], [12 + dx, -18], 5]]
-  for (const [a, b, w] of segs) P.line([a, b], w, aeat[0])
-  for (const [a, b, w] of segs) { if (w >= 4) P.line([[a[0] + w - 1, a[1]], [b[0] + w - 1, b[1]]], 1, aeat[1]); P.line([[a[0] + 1, a[1]], [b[0] + 1, b[1]]], 1, aeat[2]) }
-  P.line([[12 + dx, -9], [13 + dx, -15]], 1, ant.edge)
-  for (const [x, y] of [[17, -10], [18, -14], [17, -17], [10, -20], [13, -21]]) P.p(x + dx, y, aeat[1])
-  P.e(14.5 + dx, -19, 3.4, 3.8, aeat[0])
-  P.line([[13 + dx, -21], [16 + dx, -21]], 1, ant.stripe)
-  P.line([[12 + dx, -17], [14 + dx, -23]], 1, aeat[2])
-  P.p(15 + dx, -23, ant.stripe).p(14 + dx, -24, ant.stripe)
+  const segs = [[[4 + dx, 1], [8 + dx, 0], 3], [[8 + dx, 0], [12 + dx, -4], 5], [[12 + dx, -4], [13 + dx, -9], 6], [[13 + dx, -9], [12 + dx, -13], 5]]
+  for (const [a, b, w] of segs) P.line([a, b], w, ant.tail)
+  for (const [a, b, w] of segs) P.line([[a[0] + 1, a[1]], [b[0] + 1, b[1]]], 1, ant.tuft)
+  P.line([[10 + dx, -2], [12 + dx, -9]], 1, ant.tuft)
+  // ragged fur on the outside and the tip
+  for (const [x, y] of [[17, -3], [18, -6], [18, -9], [17, -12], [14, -15], [11, -15], [9, 2], [12, 3], [15, -1], [10 + 0, -11]]) P.p(x + dx, y, ant.tail)
+  for (const [x, y] of [[16, -5], [17, -8], [16, -11], [13, -14]]) P.p(x + dx, y, ant.tuft)
+  P.r(10 + dx, -14, 13 + dx, -14, ant.stripe)
 }
 
 function anteater(k) {
@@ -316,18 +315,17 @@ function anteater(k) {
   H.e(-0.5, 0, 4.7, 5.3, f)
   rightShade(H, c => d)
   H.r(-4, -3, 3, -3, l)
-  // the long snout, coming at you: wide at the brow, a thin tube to the nose
-  H.r(-2, -1, 1, 2, l).r(-1, 3, 0, 8, l)
-  H.shade((x, y, c) => (c === l && x >= 0 && y >= 2 ? hx('#8f8272') : null))
-  H.r(-1, 8, 0, 9, ant.nose)
-  H.p(-2, 3, d).p(1, 3, d)
-  if (k.talk) H.r(-1, 7, 0, 9, ant.tongue)
+  // the long snout: a thin pale tube that runs down in a diagonal, with a dark tip
+  H.r(-2, -1, 0, 2, ant.tube).r(-1, 3, 1, 4, ant.tube).r(0, 5, 1, 6, ant.tube)
+  H.r(1, -1, 1, 2, ant.tubeD).r(1, 3, 1, 4, ant.tubeD).r(1, 5, 1, 6, ant.tubeD)
+  H.r(0, 7, 1, 9, ant.nose)
+  if (k.talk) H.r(0, 8, 1, 10, ant.tongue)
   eyes(H, k, -4, -2, 1, 2, C.ink)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 const tan = [hx('#bd9f7c'), hx('#947b5d'), hx('#d6bd9b')]
-const arm = { shell: hx('#8a7869'), shellD: hx('#5d4f44'), shellL: hx('#b3a18f'), ear: hx('#e2aea6'), nose: hx('#3a2a26') }
+const arm = { shell: hx('#8a7869'), shellD: hx('#5d4f44'), shellL: hx('#b3a18f'), face: hx('#dcb7a3'), faceD: hx('#b98f7e'), faceL: hx('#efd3c4'), ear: hx('#e2aea6'), nose: hx('#3a2a26') }
 
 function armadillo(k) {
   const H = k.head
@@ -362,17 +360,17 @@ function armadillo(k) {
   }
   tail(k.behind)
   H.sp(-5, -8, arm.ear).sp(-5, -7, arm.ear).sp(-4, -7, arm.ear).sp(-6, -6, d)
-  // the face is a wedge under the helmet of the shell: wide at the brim, a long pointed snout
-  H.r(-4, -1, 3, 0, f).r(-3, 1, 2, 2, f).r(-2, 3, 1, 4, f).r(-2, 5, 1, 5, f).r(-1, 6, 0, 8, f)
-  H.shade((x, y, c) => (y >= -1 && x >= 1 && c === f ? d : null))
-  H.r(-2, 1, 1, 2, l).r(-1, 3, 0, 7, l)
-  H.e(-0.5, -2.6, 6.2, 4.2, arm.shell, (x, y) => y <= -1)
+  // a small head: a banded shield on top, a pink-beige face that runs down into a long conical snout with a dark nose
+  const sk = arm.face
+  H.r(-5, -2, 4, 0, sk).r(-4, 1, 3, 2, sk).r(-3, 3, 2, 4, sk).r(-2, 5, 1, 6, sk).r(-1, 7, 0, 8, sk)
+  H.shade((x, y, c) => (x >= 1 && c === sk ? arm.faceD : null))
+  H.r(-1, 1, 0, 6, arm.faceL)
+  H.e(-0.5, -3.6, 5.6, 3.2, arm.shell, (x, y) => y <= -2)
   tiles(H, -6)
-  H.shade((x, y, c) => (y === -1 && (c === arm.shell || c === arm.shellL) ? arm.shellD : null))
+  H.shade((x, y, c) => (y === -2 && (c === arm.shell || c === arm.shellL) ? arm.shellD : null))
   H.r(-1, 7, 0, 8, arm.nose)
-  eyes(H, k, -2, 1, 1, 2, C.ink)
+  eyes(H, k, -4, -1, 1, 2, C.ink)
   if (k.talk) H.r(-1, 6, 0, 7, hx('#7a2a2a'))
-  H.sr(-7, -2, -7, -1, arm.shellD)
   plates(k.paint, -7, -5, -16, -15, 2)
   plates(k.paint, 4, 6, -16, -15, 2)
 }
@@ -630,7 +628,7 @@ export const SPECIES = {
   shark: { description: 'Shark · Frontend Dev', fur: blue, draw: shark },
   octopus: { description: 'Octopus · DevOps / Release', fur: purple, draw: octopus },
   anteater: { description: 'Anteater · QA', fur: aeat, draw: anteater },
-  armadillo: { description: 'Armadillo · Security & Privacy', fur: tan, draw: armadillo },
+  armadillo: { description: 'Armadillo · Security & Privacy', fur: tan, hand: arm.face, neck: arm.face, draw: armadillo },
   chameleon: { description: 'Chameleon · UX/UI Designer', fur: green, draw: chameleon },
   eagle: { description: 'Eagle · Code Reviewer', fur: eag.body, draw: eagle },
   mole: { description: 'Mole · Backend Dev', fur: mol, hand: mo.pink, draw: mole },
