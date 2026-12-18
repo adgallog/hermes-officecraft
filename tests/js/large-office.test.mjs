@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import {
   BLOCKS, BLOCK_PIECES, DECOR_OFF, LIST_BELOW, LIST_BELOW_LARGE, ZONE_IDS, anchors, annexOf, artToScreen, buildBase, clampView, cropOf, cropScale, drawScene, fitScale, fittedView, layoutScene,
-  listBelowOf, loungeFurniture, placesFor, roomStep, screenToArt, stepStop, toSceneModel, upscale, zoomAt, zoomStops
+  listBelowOf, loungeFurniture, normalizeView, dragOver, wheelAccumulate, isTypingTarget, placesFor, roomStep, screenToArt, stepStop, toSceneModel, upscale, zoomAt, zoomStops
 } from '../../src/scene/index.js'
 import { ACTIONS, spriteAction } from '../../src/scene/spritePacks.js'
 import { POSES, accessOf, activityOf, gridOf, obstacles, routeOf } from '../../src/scene/wander.js'
@@ -371,4 +371,61 @@ test('the page: wheel (not passive), drag past 4 px, keys + - 0, double click on
   assert.match(src, /const view = zoomed \? \{ mode: 'scene'/)
   assert.match(src, /SESSION_ZOOM\.view = null/)
   assert.doesNotMatch(src, /storage|localStorage/)
+})
+
+test('normalizeView: a saved zoom follows a device pixel ratio that changed (canvas, HUD and crop share one scale)', () => {
+  const geo = { ...GEO, dpr: 1 }
+  const saved = { S: 2.5, px: -300, py: -200 }   // made at dpr 2: 5 device pixels per art pixel
+  const v = normalizeView(saved, { ...geo, dpr: 2 })
+  assert.equal(v.k, 5)
+  assert.equal(v.S, 2.5)
+  const w = normalizeView(saved, { ...geo, dpr: 1 })   // the window moved to a dpr 1 screen: 3 device pixels (2.5 rounded), S = 3
+  assert.equal(w.k, 3)
+  assert.equal(w.S, 3)
+  for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+    const n = normalizeView({ S: 2.37, px: -50, py: -50 }, { ...geo, dpr })
+    assert.equal(cropOf(n, { vw: geo.vw, vh: geo.vh, dpr }).k, n.k)
+    assert.ok(Math.abs(n.S * dpr - n.k) < 1e-9)
+  }
+})
+
+test('dragOver: a button let go out of the page ends the drag at the next move', () => {
+  assert.equal(dragOver(1, false), false)
+  assert.equal(dragOver(0, false), true)
+  assert.equal(dragOver(4, true), false)
+  assert.equal(dragOver(1, true), true)
+  assert.equal(dragOver(undefined, false), true)
+})
+
+test('wheelAccumulate: a notch is a step, a trackpad adds up to a step per 100 px, a pause forgets, a pinch counts more, lines and pages are scaled', () => {
+  const ev = (deltaY, extra = {}) => ({ deltaY, deltaMode: 0, ctrlKey: false, ...extra })
+  assert.equal(wheelAccumulate(null, ev(-100), 0).steps, 1)
+  assert.equal(wheelAccumulate(null, ev(100), 0).steps, -1)
+  assert.equal(wheelAccumulate(null, ev(-3, { deltaMode: 1 }), 0).steps, 0, '3 lines are 48 px')
+  assert.equal(wheelAccumulate(null, ev(-7, { deltaMode: 1 }), 0).steps, 1)
+  assert.equal(wheelAccumulate(null, ev(-1, { deltaMode: 2 }), 0, 800).steps, 8, 'a page is the height of the viewport')
+  let acc = null
+  let total = 0
+  for (let i = 0; i < 50; i++) { const r = wheelAccumulate(acc, ev(-8), i * 16); acc = r.acc; total += r.steps }   // 400 px in 800 ms of small deltas
+  assert.equal(total, 4)
+  let r = wheelAccumulate(null, ev(-60), 0)
+  r = wheelAccumulate(r.acc, ev(-60), 500)   // 500 ms of silence: the 60 are forgotten
+  assert.equal(r.steps, 0)
+  r = wheelAccumulate(null, ev(-60), 0)
+  r = wheelAccumulate(r.acc, ev(-60), 100)
+  assert.equal(r.steps, 1)
+  assert.equal(wheelAccumulate(null, ev(-20, { ctrlKey: true }), 0).steps, 1, 'a pinch sends small deltas')
+})
+
+test('the zoom keys leave a field alone, and the page checks it', () => {
+  assert.equal(isTypingTarget({ tagName: 'INPUT' }), true)
+  assert.equal(isTypingTarget({ tagName: 'textarea' }), true)
+  assert.equal(isTypingTarget({ tagName: 'SELECT' }), true)
+  assert.equal(isTypingTarget({ tagName: 'DIV', isContentEditable: true }), true)
+  assert.equal(isTypingTarget({ tagName: 'BUTTON' }), false)
+  assert.equal(isTypingTarget(null), false)
+  const src = readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8')
+  assert.match(src, /isTypingTarget\(e\.target\)/)
+  assert.match(src, /onLostPointerCapture=\{onUp\}/)
+  assert.match(src, /onDoubleClickCapture=\{swallowClick\}/)
 })

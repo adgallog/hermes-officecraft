@@ -23,9 +23,10 @@ export const SCENE_CSS = `
 .oc-ground{position:absolute;z-index:-1;display:block;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-hud{position:absolute;inset:0;pointer-events:none}
-.oc-stage[data-zoomed]{touch-action:none;cursor:grab}
+.oc-stage[data-zoomed]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .oc-stage[data-dragging]{cursor:grabbing}
-.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px)}
+.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px);opacity:.6;transition:opacity .15s ease}
+.oc-zoom:hover,.oc-zoom:focus-within{opacity:1}
 .oc-zbtn{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--foreground);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .oc-zbtn:hover:not(:disabled){background:color-mix(in oklab, var(--ui-accent) 14%, transparent)}
 .oc-zbtn:disabled{opacity:.45;cursor:default}

@@ -111,7 +111,8 @@ export function annexOf(n, X0, yStart) {
 /**
  * The permanent place of each bot of the large office: name -> index in the spot list. The bots, in the order of lounge.js slotsOf (a hash of the
  * name), go round the zones one after the other (rest, cafe, meet, lib, games), each on the next free place of its zone; a zone that is full gives
- * its turn to the next. Depends on the team only: a bot keeps its place when another arrives.
+ * its turn to the next. Depends on the team only (the names and the places), not on who is in the room; a bot that comes or goes can move the places of others
+ * (the rank of each one in the hash order shifts), the places themselves never change.
  */
 export function slotsByZone(names, spots) {
   const rank = slotsOf(names)

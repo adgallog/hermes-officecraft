@@ -17,7 +17,7 @@ export { RESYNC_MS, carryOver, geometrySig, roomStep, syncedPrev } from './room.
 export { FACE_SIZE, face, portrait } from './portrait.js'
 export { STATE_ICONS, STATE_ICON_SIZE, stateIconCells } from './stateicons.js'
 export { backingOf, cropScale, densityOf, fitScale, liftOf, LIST_BELOW, LIST_BELOW_LARGE, listBelowOf, upscale } from './fit.js'
-export { PAN_SLACK, ZOOM_MAX, artToScreen, clampView, cropOf, fittedView, screenToArt, stepStop, zoomAt, zoomStops } from './view.js'
+export { PAN_SLACK, ZOOM_MAX, artToScreen, clampView, cropOf, dragOver, fittedView, isTypingTarget, normalizeView, screenToArt, stepStop, wheelAccumulate, zoomAt, zoomStops } from './view.js'
 export { ANNEX_IDS, ZONE_IDS, ZONE_PLAN, annexOf, placesFor, slotsByZone, zoneOfSpot } from './zones.js'
 export { bleedOf, buildBackdrop } from './backdrop.js'
 export { ICON_ART, icon } from './icons.js'

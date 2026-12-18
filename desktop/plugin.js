@@ -17168,6 +17168,22 @@ function cropOf(view, { vw, vh, dpr = 1 }) {
   const d = dpr > 0 ? dpr : 1;
   return { w: Math.max(1, Math.round(vw * d)), h: Math.max(1, Math.round(vh * d)), k: Math.round(view.S * d), ox: Math.round(-view.px * d), oy: Math.round(-view.py * d) };
 }
+function normalizeView(view, geo) {
+  const d = geo.dpr > 0 ? geo.dpr : 1;
+  const k = Math.max(1, Math.round(view.S * d));
+  return { ...clampView({ ...view, S: k / d }, geo), k };
+}
+var dragOver = (buttons, middle) => ((buttons | 0) & (middle ? 4 : 1)) === 0;
+var wheelPixels = (e, pageH = 800) => e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * pageH : e.deltaY;
+var WHEEL_STEP = 100;
+var WHEEL_IDLE = 200;
+function wheelAccumulate(acc, e, now, pageH = 800) {
+  let sum = acc && now - acc.at <= WHEEL_IDLE ? acc.sum : 0;
+  sum += -wheelPixels(e, pageH) * (e.ctrlKey ? 5 : 1);
+  const steps = Math.trunc(sum / WHEEL_STEP);
+  return { acc: { sum: sum - steps * WHEEL_STEP, at: now }, steps };
+}
+var isTypingTarget = (el) => Boolean(el) && (/^(input|textarea|select)$/i.test(el.tagName || "") || el.isContentEditable === true);
 
 // src/scene/backdrop.js
 var BACKDROP_STEP = 16;
@@ -23361,9 +23377,10 @@ var SCENE_CSS = `
 .oc-ground{position:absolute;z-index:-1;display:block;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-hud{position:absolute;inset:0;pointer-events:none}
-.oc-stage[data-zoomed]{touch-action:none;cursor:grab}
+.oc-stage[data-zoomed]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .oc-stage[data-dragging]{cursor:grabbing}
-.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD2};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px)}
+.oc-zoom{position:absolute;top:10px;right:10px;z-index:6;display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:${CARD2};border:1px solid ${EDGE};box-shadow:${SHADOW};backdrop-filter:blur(3px);opacity:.6;transition:opacity .15s ease}
+.oc-zoom:hover,.oc-zoom:focus-within{opacity:1}
 .oc-zbtn{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:var(--foreground);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .oc-zbtn:hover:not(:disabled){background:color-mix(in oklab, var(--ui-accent) 14%, transparent)}
 .oc-zbtn:disabled{opacity:.45;cursor:default}
@@ -23781,9 +23798,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       setZoomState(null);
     }
   }, [officeSize]);
-  const zoomed = Boolean(zoomState) && size.w > 0 && size.h > 0;
-  const zv = zoomed ? clampView(zoomState, geo) : null;
+  const zvRaw = zoomState && size.w > 0 && size.h > 0 ? normalizeView(zoomState, geo) : null;
+  const zoomed = Boolean(zvRaw) && !(fitted.mode === "scene" && zvRaw.S <= fitted.scale * 1.04);
+  const zv = zoomed ? zvRaw : null;
   const crop = zoomed ? cropOf(zv, geo) : null;
+  useEffect16(() => {
+    if (zoomState && size.w > 0 && size.h > 0 && !zoomed) setZoom(null);
+  }, [zoomState, zoomed, size.w, size.h, setZoom]);
   const view = zoomed ? { mode: "scene", scale: zv.S, ...densityOf(zv.S, people) } : fitted;
   const asScene = view.mode === "scene";
   const S = view.scale;
@@ -23800,7 +23821,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const live = useRef20(null);
   const dim = useMemo11(() => dimOf(filter, layout2), [filter, layout2]);
   const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout2.lounge.spots?.length || 0) > 0;
-  live.current = { layout: layout2, model, selected, asScene, dim, roaming, crop };
+  const dragView = useRef20(null);
+  live.current = { layout: layout2, model, selected, asScene, dim, roaming, crop: dragView.current ? cropOf(dragView.current, geo) : crop };
   const roomNow = roaming && roamRef.current.res ? withMotion(layout2, roamRef.current.res) : layout2;
   useEffect16(() => {
     if (onFit && size.h > 0) onFit({ W: layout2.W, H: layout2.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode, listBelow });
@@ -23839,6 +23861,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     };
   }, [exportRef]);
   const cropKey = crop ? `${crop.w}x${crop.h}@${crop.k}:${crop.ox},${crop.oy}` : "";
+  const lastFrame = useRef20(null);
   const paint = useCallback7((frame, animated = false) => {
     const cur = live.current;
     const cv = canvasRef.current;
@@ -23860,6 +23883,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     }
     const drawn2 = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
     const px = drawScene(drawn2, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
+    lastFrame.current = { d: px.d, W: cur.layout.W, H: cur.layout.H };
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore, cur.crop);
     paintedRef.current += 1;
     cv.dataset.frames = String(paintedRef.current);
@@ -23868,7 +23892,18 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   }, []);
   useLayoutEffect8(() => {
     if (asScene) paint(frameRef.current);
-  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h, packs, cropKey]);
+  }, [asScene, paint, layout2, model, selected, S, visible, dim, back.w, back.h, packs]);
+  const recrop = useCallback7(() => {
+    const cur = live.current;
+    const f = lastFrame.current;
+    const cv = canvasRef.current;
+    if (!cur?.crop || !f || !cv || f.W !== cur.layout.W || f.H !== cur.layout.H) return false;
+    blit(cv, f.d, f.W, f.H, artStore, cur.crop);
+    return true;
+  }, []);
+  useLayoutEffect8(() => {
+    if (asScene && cropKey && !recrop()) paint(frameRef.current);
+  }, [asScene, cropKey, recrop, paint]);
   useEffect16(() => {
     if (!roaming) {
       setWalkers("");
@@ -23999,7 +24034,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width };
     };
     const hits2 = (a, b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
-    const sb = stage.getBoundingClientRect();
+    const sb = (zoomCtx.current?.zv ? hud : stage).getBoundingClientRect();
     const bubbles = [...hud.querySelectorAll("[data-thought]")].sort((a, b) => a.dataset.thought < b.dataset.thought ? -1 : 1);
     bubbles.forEach((b) => {
       b.removeAttribute("data-hide");
@@ -24052,32 +24087,61 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   useEffect16(() => {
     const el = boxRef.current;
     if (!el) return void 0;
-    let last = 0;
+    let acc = null;
     const onWheel = (e) => {
       const c = zoomCtx.current;
       if (!c || !c.scene || !e.deltaY) return;
       e.preventDefault();
-      const now = performance.now();
-      if (now - last < 70) return;
-      last = now;
+      const r = wheelAccumulate(acc, e, performance.now(), c.geo.vh);
+      acc = r.acc;
       const [x, y] = windowPoint(e.clientX, e.clientY);
-      zoomBy(e.deltaY < 0 ? 1 : -1, x, y);
+      for (let i = 0; i < Math.min(3, Math.abs(r.steps)); i++) zoomBy(Math.sign(r.steps), x, y);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomBy]);
   const dragRef = useRef20(null);
-  const dragged = useRef20(false);
+  const dragged = useRef20(-Infinity);
   const [dragging, setDragging] = useState19(false);
   const onDown = (e) => {
     if (!zoomCtx.current?.zv || e.button !== 0 && e.button !== 1) return;
     if (e.button === 1) e.preventDefault();
     dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomCtx.current.zv, moved: false, middle: e.button === 1 };
   };
+  const raf = useRef20(0);
+  const flushDrag = () => {
+    raf.current = 0;
+    const v = dragView.current;
+    const c = zoomCtx.current;
+    if (!v || !c) return;
+    if (hudRef.current) {
+      hudRef.current.style.left = `${v.px}px`;
+      hudRef.current.style.top = `${v.py}px`;
+    }
+    live.current.crop = cropOf(v, c.geo);
+    recrop();
+  };
+  const endDrag = (d) => {
+    dragRef.current = null;
+    if (!d.moved) return;
+    if (raf.current) {
+      cancelAnimationFrame(raf.current);
+      flushDrag();
+    }
+    const v = dragView.current;
+    dragView.current = null;
+    if (v) zoomCtx.current?.setZoom(v);
+    setDragging(false);
+    dragged.current = performance.now();
+  };
   const onMove = (e) => {
     const d = dragRef.current;
     const c = zoomCtx.current;
     if (!d || d.id !== e.pointerId || !c?.zv) return;
+    if (dragOver(e.buttons, d.middle)) {
+      endDrag(d);
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved) {
@@ -24089,28 +24153,23 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       } catch {
       }
     }
-    c.setZoom(clampView({ S: d.from.S, px: d.from.px + dx, py: d.from.py + dy }, c.geo));
+    dragView.current = { ...clampView({ S: d.from.S, px: d.from.px + dx, py: d.from.py + dy }, c.geo), k: d.from.k };
+    if (!raf.current) raf.current = requestAnimationFrame(flushDrag);
   };
   const onUp = (e) => {
     const d = dragRef.current;
-    if (!d || d.id !== e.pointerId) return;
-    dragRef.current = null;
-    if (d.moved) {
-      setDragging(false);
-      dragged.current = true;
-      setTimeout(() => {
-        dragged.current = false;
-      }, 0);
-    }
+    if (d && d.id === e.pointerId) endDrag(d);
   };
+  useEffect16(() => () => cancelAnimationFrame(raf.current), []);
   const swallowClick = (e) => {
-    if (dragged.current) {
+    const since = performance.now() - dragged.current;
+    if (since < (e.type === "dblclick" ? 600 : 80)) {
       e.preventDefault();
       e.stopPropagation();
     }
   };
   const onKeys = (e) => {
-    if (!asScene || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!asScene || e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return;
     if (e.key === "+" || e.key === "=") zoomBy(1);
     else if (e.key === "-" || e.key === "_") zoomBy(-1);
     else if (e.key === "0") setZoom(null);
@@ -24180,6 +24239,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const sp = spots.find((s) => s.id === tip.id);
     return sp ? tipFor(sp) : null;
   };
+  const stops = zoomStops(fitted.scale, dpr);
+  const hallName = layout2.large ? t("zone.rest") : t("hall");
   let body = null;
   if (asScene) {
     const at2 = (x, y) => [x * S, y * S];
@@ -24240,6 +24301,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     });
     const islands = layout2.pods.map((p) => /* @__PURE__ */ jsx28(Island, { board: p.b, dim: Boolean(filter) && filter !== p.b.slug, active: filter === p.b.slug, onPick: onProject, t }, `b:${p.b.slug}`));
     const shown = tipContent();
+    const tipLo = zv ? -zv.px : 0;
+    const tipHi = zv ? -zv.px + geo.vw : layout2.W * S;
     const spotZone = new Map(roomNow.lounge.spots.map((sp) => [sp.id, zoneOfSpot(sp)]));
     const zoneCounts = /* @__PURE__ */ new Map();
     for (const sc of roomNow.lounge.seats) {
@@ -24263,6 +24326,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         onPointerUp: onUp,
         onPointerCancel: onUp,
         onClickCapture: swallowClick,
+        onDoubleClickCapture: swallowClick,
+        onLostPointerCapture: onUp,
         onDoubleClick: fitOnFloor,
         children: [
           ground && !zoomed ? /* @__PURE__ */ jsx28(
@@ -24329,9 +24394,9 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
                 onMouseEnter: keepTip,
                 onMouseLeave: () => hide(tip.id),
                 style: {
-                  left: Math.min(Math.max(tip.x, Math.min(130, layout2.W * S / 2)), layout2.W * S - Math.min(130, layout2.W * S / 2)),
-                  top: tip.top > 80 ? tip.top - 6 : tip.bottom + 6,
-                  transform: tip.top > 80 ? "translate(-50%, -100%)" : "translate(-50%, 0)"
+                  left: Math.min(Math.max(tip.x, tipLo + Math.min(130, (tipHi - tipLo) / 2)), tipHi - Math.min(130, (tipHi - tipLo) / 2)),
+                  top: tip.top + (zv ? zv.py : 0) > 80 ? tip.top - 6 : tip.bottom + 6,
+                  transform: tip.top + (zv ? zv.py : 0) > 80 ? "translate(-50%, -100%)" : "translate(-50%, 0)"
                 },
                 children: [
                   /* @__PURE__ */ jsx28("b", { children: say(t, shown.name) }),
@@ -24352,10 +24417,10 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         " ",
         /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-notebtn", "data-list-beside-close": true, onClick: listNote.onClose, children: t("ux.stage.showDrawing") })
       ] }) : /* @__PURE__ */ jsx28("p", { children: t("narrowNote") }),
-      listZones(layout2).map((z) => /* @__PURE__ */ jsxs25("section", { className: "oc-lzone", "data-dim": filter && (z.board ? z.board.slug !== filter : true) ? "" : void 0, "aria-label": z.board ? z.board.slug : t("hall"), children: [
+      listZones(layout2).map((z) => /* @__PURE__ */ jsxs25("section", { className: "oc-lzone", "data-dim": filter && (z.board ? z.board.slug !== filter : true) ? "" : void 0, "aria-label": z.board ? z.board.slug : hallName, children: [
         /* @__PURE__ */ jsxs25("h2", { children: [
           z.board ? /* @__PURE__ */ jsx28(ListDot, { slug: z.board.slug }) : null,
-          z.board ? z.board.slug : t("hall"),
+          z.board ? z.board.slug : hallName,
           z.board ? /* @__PURE__ */ jsx28("span", { className: "oc-mono", children: t("boardCards", z.board.done, z.board.total) }) : null,
           z.board?.blocked.length ? /* @__PURE__ */ jsx28("span", { className: "oc-warn", children: t("blockedCards", z.board.blocked.length) }) : null
         ] }),
@@ -24416,9 +24481,9 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         /* @__PURE__ */ jsx28("span", { ref: accentRef, style: { display: "none", color: "var(--ui-accent)" }, "aria-hidden": "true" }),
         body,
         asScene ? /* @__PURE__ */ jsxs25("div", { className: "oc-zoom", role: "group", "aria-label": t("zoom.hint"), "data-zoom-bar": true, children: [
-          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "out", "aria-label": t("zoom.out"), disabled: !zoomed && fitted.mode === "scene", onClick: () => zoomBy(-1), children: "−" }),
+          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "out", "aria-label": t("zoom.out"), disabled: !zoomed || fitted.mode !== "scene" && zv.S <= (stops[0] ?? 0) + 1e-9, onClick: () => zoomBy(-1), children: "−" }),
           /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn oc-zfit", "data-zoom": "fit", title: t("zoom.fitTip"), disabled: !zoomed, onClick: () => setZoom(null), children: t("zoom.fit") }),
-          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "in", "aria-label": t("zoom.in"), onClick: () => zoomBy(1), children: "+" })
+          /* @__PURE__ */ jsx28("button", { type: "button", className: "oc-zbtn", "data-zoom": "in", "aria-label": t("zoom.in"), disabled: !stops.length || zoomed && zv.S >= stops[stops.length - 1] - 1e-9, onClick: () => zoomBy(1), children: "+" })
         ] }) : null
       ]
     }

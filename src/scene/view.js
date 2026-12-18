@@ -62,3 +62,35 @@ export function cropOf(view, { vw, vh, dpr = 1 }) {
   const d = dpr > 0 ? dpr : 1
   return { w: Math.max(1, Math.round(vw * d)), h: Math.max(1, Math.round(vh * d)), k: Math.round(view.S * d), ox: Math.round(-view.px * d), oy: Math.round(-view.py * d) }
 }
+
+/**
+ * A saved view on the CURRENT device pixel ratio: S is kept as whole device pixels per art pixel (k), so a ratio that changed under it (the viewport moved to
+ * another screen) cannot leave the canvas (round(S * dpr)) and the HUD (S) at two scales. -> { S: k / dpr, px, py, k }, clamped.
+ */
+export function normalizeView(view, geo) {
+  const d = geo.dpr > 0 ? geo.dpr : 1
+  const k = Math.max(1, Math.round(view.S * d))
+  return { ...clampView({ ...view, S: k / d }, geo), k }
+}
+
+/** Is the drag over? `buttons` of a pointer event; the left button is bit 1, the middle one bit 4. A release outside the page is never seen: the next move says so. */
+export const dragOver = (buttons, middle) => ((buttons | 0) & (middle ? 4 : 1)) === 0
+
+/** deltaY of a wheel event in pixels: lines count 16, pages the height of the viewport. */
+export const wheelPixels = (e, pageH = 800) => (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * pageH : e.deltaY)
+/** A step of the zoom for each WHEEL_STEP pixels of wheel; the sum is forgotten after WHEEL_IDLE ms without events. */
+export const WHEEL_STEP = 100
+export const WHEEL_IDLE = 200
+/**
+ * One wheel event into the accumulator { sum, at }: -> { acc, steps }, `steps` whole steps (+ closer: wheel up) to take now. A mouse notch (100 px, 3 lines)
+ * is one step, a trackpad's stream of small deltas adds up to one step per 100 px. A pinch (ctrlKey) sends small deltas: it counts 5 times as much.
+ */
+export function wheelAccumulate(acc, e, now, pageH = 800) {
+  let sum = acc && now - acc.at <= WHEEL_IDLE ? acc.sum : 0
+  sum += -wheelPixels(e, pageH) * (e.ctrlKey ? 5 : 1)
+  const steps = Math.trunc(sum / WHEEL_STEP)
+  return { acc: { sum: sum - steps * WHEEL_STEP, at: now }, steps }
+}
+
+/** Is a key typed into a field (so the page's zoom keys must leave it alone)? `el`: the event's target. */
+export const isTypingTarget = el => Boolean(el) && (/^(input|textarea|select)$/i.test(el.tagName || '') || el.isContentEditable === true)

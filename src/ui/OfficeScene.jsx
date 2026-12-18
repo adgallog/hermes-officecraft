@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { ZONE_IDS, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, drawScene, fittedView, hotspots, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
+import { ZONE_IDS, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, dragOver, drawScene, fittedView, hotspots, isTypingTarget, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, normalizeView, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, wheelAccumulate, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
 import { zoneLabel } from '../scene/zones.js'
 import { packsVersion, subscribePacks } from '../scene/spritePacks.js'
@@ -282,9 +282,13 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const [zoomState, setZoomState] = useState(() => (SESSION_ZOOM.size === officeSize ? SESSION_ZOOM.view : null))
   const setZoom = useCallback(v => { SESSION_ZOOM.size = officeSize; SESSION_ZOOM.view = v; setZoomState(v) }, [officeSize])
   useEffect(() => { if (SESSION_ZOOM.size !== officeSize) { SESSION_ZOOM.size = officeSize; SESSION_ZOOM.view = null; setZoomState(null) } }, [officeSize])   // another size of office: back to the fitted view
-  const zoomed = Boolean(zoomState) && size.w > 0 && size.h > 0
-  const zv = zoomed ? clampView(zoomState, geo) : null
+  // the saved zoom is read on the current device pixel ratio (whole device pixels per art pixel), and the canvas, the HUD and the crop all take their scale from it.
+  // A zoom that is no closer than the fitted view (the window grew) is the fitted view.
+  const zvRaw = zoomState && size.w > 0 && size.h > 0 ? normalizeView(zoomState, geo) : null
+  const zoomed = Boolean(zvRaw) && !(fitted.mode === 'scene' && zvRaw.S <= fitted.scale * 1.04)
+  const zv = zoomed ? zvRaw : null
   const crop = zoomed ? cropOf(zv, geo) : null
+  useEffect(() => { if (zoomState && size.w > 0 && size.h > 0 && !zoomed) setZoom(null) }, [zoomState, zoomed, size.w, size.h, setZoom])
   const view = zoomed ? { mode: 'scene', scale: zv.S, ...densityOf(zv.S, people) } : fitted
   const asScene = view.mode === 'scene'
   const S = view.scale
@@ -305,7 +309,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const dim = useMemo(() => dimOf(filter, layout), [filter, layout])   // what the project filter washes in the scene (null = nothing)
   // the common room walks live only: never in a replay or under reduced motion (both come as 'reduced'), never in sober mode, never in the classic drawing
   const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout.lounge.spots?.length || 0) > 0
-  live.current = { layout, model, selected, asScene, dim, roaming, crop }
+  const dragView = useRef(null)   // the view being dragged (not yet in the state: a drag does not render the page)
+  live.current = { layout, model, selected, asScene, dim, roaming, crop: dragView.current ? cropOf(dragView.current, geo) : crop }
   // the room as it stands now: labels, hit boxes and zones are placed on it, not on the places of origin. It changes with the room's key only
   // (somebody leaves, arrives, changes what it does), never from one image to the next: nobody walking costs nothing.
   const roomNow = roaming && roamRef.current.res ? withMotion(layout, roamRef.current.res) : layout
@@ -351,6 +356,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     return () => { exportRef.current = null }
   }, [exportRef])
   const cropKey = crop ? `${crop.w}x${crop.h}@${crop.k}:${crop.ox},${crop.oy}` : ''
+  const lastFrame = useRef(null)   // the last frame drawn { d, W, H }: a drag only cuts it again
   const paint = useCallback((frame, animated = false) => {   // eslint-disable-line react-hooks/exhaustive-deps
     const cur = live.current
     const cv = canvasRef.current
@@ -364,6 +370,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     else if (r.state) { r.state = null; r.eff = null; r.res = null; r.layout = null; r.key = ''; r.names = ''; r.shown = ''; setRoomKey('') }
     const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout
     const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true })   // blit copies it before the next frame
+    lastFrame.current = { d: px.d, W: cur.layout.W, H: cur.layout.H }
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore, cur.crop)
     paintedRef.current += 1
     cv.dataset.frames = String(paintedRef.current)
@@ -375,7 +382,19 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // still frame whenever the facts, the selection, the light or the size change
   useLayoutEffect(() => {
     if (asScene) paint(frameRef.current)
-  }, [asScene, paint, layout, model, selected, S, visible, dim, back.w, back.h, packs, cropKey])
+  }, [asScene, paint, layout, model, selected, S, visible, dim, back.w, back.h, packs])
+  // only the viewport moved (a drag, a pan): the last frame is cut again, nothing is drawn
+  const recrop = useCallback(() => {
+    const cur = live.current
+    const f = lastFrame.current
+    const cv = canvasRef.current
+    if (!cur?.crop || !f || !cv || f.W !== cur.layout.W || f.H !== cur.layout.H) return false
+    blit(cv, f.d, f.W, f.H, artStore, cur.crop)
+    return true
+  }, [])
+  useLayoutEffect(() => {
+    if (asScene && cropKey && !recrop()) paint(frameRef.current)
+  }, [asScene, cropKey, recrop, paint])
 
   // someone walks: the images follow at the ticker's pace; nobody walks: one look a second at the planner (a turn comes up, a pose changes), a repaint only then
   useEffect(() => {
@@ -505,7 +524,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     // first; with no free spot it is not drawn (its text stays in the agent's accessible description). Same order every time: by name.
     const rect = e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width } }
     const hits = (a, b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)
-    const sb = stage.getBoundingClientRect()
+    const sb = (zoomCtx.current?.zv ? hud : stage).getBoundingClientRect()   // zoomed: the whole art (the HUD), not the viewport it is seen through
     const bubbles = [...hud.querySelectorAll('[data-thought]')].sort((a, b) => (a.dataset.thought < b.dataset.thought ? -1 : 1))
     bubbles.forEach(b => { b.removeAttribute('data-hide'); b.style.removeProperty('--dx'); b.style.removeProperty('--lift') })
     const placed = [...stations.map(chipOf).filter(Boolean).map(rect), ...zones.map(rect)].filter(r => r.width)
@@ -546,37 +565,57 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     if (to == null) { c.setZoom(null); return }
     c.setZoom(zoomAt(cur, to, px ?? c.geo.vw / 2, py ?? c.geo.vh / 2, c.geo))
   }, [])
-  // the wheel zooms round the cursor (a listener of its own: React's is passive and the page would scroll); a trackpad's burst of events is one step
+  // the wheel zooms round the cursor (a listener of its own: React's is passive and the page would scroll): one step per 100 px of wheel, a trackpad's stream adds up (view.js wheelAccumulate)
   useEffect(() => {
     const el = boxRef.current
     if (!el) return undefined
-    let last = 0
+    let acc = null
     const onWheel = e => {
       const c = zoomCtx.current
       if (!c || !c.scene || !e.deltaY) return
-      e.preventDefault()
-      const now = performance.now()
-      if (now - last < 70) return
-      last = now
+      e.preventDefault()   // a pinch (ctrl) too: the page does not zoom
+      const r = wheelAccumulate(acc, e, performance.now(), c.geo.vh)
+      acc = r.acc
       const [x, y] = windowPoint(e.clientX, e.clientY)
-      zoomBy(e.deltaY < 0 ? 1 : -1, x, y)
+      for (let i = 0; i < Math.min(3, Math.abs(r.steps)); i++) zoomBy(Math.sign(r.steps), x, y)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomBy])   // eslint-disable-line react-hooks/exhaustive-deps
   // a drag (left or middle button, the left one after DRAG_MIN px so that a click stays a click) moves the zoomed scene; the click that ends a drag is swallowed
   const dragRef = useRef(null)
-  const dragged = useRef(false)
+  const dragged = useRef(-Infinity)   // when the last drag ended
   const [dragging, setDragging] = useState(false)
   const onDown = e => {
     if (!zoomCtx.current?.zv || (e.button !== 0 && e.button !== 1)) return
     if (e.button === 1) e.preventDefault()
     dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomCtx.current.zv, moved: false, middle: e.button === 1 }
   }
+  const raf = useRef(0)
+  const flushDrag = () => {   // the pan of the frame: the HUD moved by its offsets, the last frame cut again; React is not asked to render
+    raf.current = 0
+    const v = dragView.current
+    const c = zoomCtx.current
+    if (!v || !c) return
+    if (hudRef.current) { hudRef.current.style.left = `${v.px}px`; hudRef.current.style.top = `${v.py}px` }
+    live.current.crop = cropOf(v, c.geo)
+    recrop()
+  }
+  const endDrag = d => {
+    dragRef.current = null
+    if (!d.moved) return
+    if (raf.current) { cancelAnimationFrame(raf.current); flushDrag() }
+    const v = dragView.current
+    dragView.current = null
+    if (v) zoomCtx.current?.setZoom(v)
+    setDragging(false)
+    dragged.current = performance.now()
+  }
   const onMove = e => {
     const d = dragRef.current
     const c = zoomCtx.current
     if (!d || d.id !== e.pointerId || !c?.zv) return
+    if (dragOver(e.buttons, d.middle)) { endDrag(d); return }   // the button was let go where the page did not see it
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
     if (!d.moved) {
@@ -585,21 +624,21 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       setDragging(true)
       try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* a pointer that is gone */ }
     }
-    c.setZoom(clampView({ S: d.from.S, px: d.from.px + dx, py: d.from.py + dy }, c.geo))
+    dragView.current = { ...clampView({ S: d.from.S, px: d.from.px + dx, py: d.from.py + dy }, c.geo), k: d.from.k }
+    if (!raf.current) raf.current = requestAnimationFrame(flushDrag)
   }
   const onUp = e => {
     const d = dragRef.current
-    if (!d || d.id !== e.pointerId) return
-    dragRef.current = null
-    if (d.moved) {
-      setDragging(false)
-      dragged.current = true
-      setTimeout(() => { dragged.current = false }, 0)   // the click that follows the button's release comes before this
-    }
+    if (d && d.id === e.pointerId) endDrag(d)
   }
-  const swallowClick = e => { if (dragged.current) { e.preventDefault(); e.stopPropagation() } }
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  // the click (and the double click) that ends a drag is not one
+  const swallowClick = e => {
+    const since = performance.now() - dragged.current
+    if (since < (e.type === 'dblclick' ? 600 : 80)) { e.preventDefault(); e.stopPropagation() }
+  }
   const onKeys = e => {
-    if (!asScene || e.altKey || e.ctrlKey || e.metaKey) return
+    if (!asScene || e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return   // a field keeps its own keys
     if (e.key === '+' || e.key === '=') zoomBy(1)
     else if (e.key === '-' || e.key === '_') zoomBy(-1)
     else if (e.key === '0') setZoom(null)
@@ -660,6 +699,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     return sp ? tipFor(sp) : null
   }
 
+  const stops = zoomStops(fitted.scale, dpr)   // the stops of the wheel, the keys and the buttons (the top one follows the device pixel ratio)
+  const hallName = layout.large ? t('zone.rest') : t('hall')   // the common room of the large office is its Lounge zone
   let body = null
   if (asScene) {
     const at = (x, y) => [x * S, y * S]
@@ -721,6 +762,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       <Island key={`b:${p.b.slug}`} board={p.b} dim={Boolean(filter) && filter !== p.b.slug} active={filter === p.b.slug} onPick={onProject} t={t} />
     ))
     const shown = tipContent()
+    const tipLo = zv ? -zv.px : 0   // the tooltip stays in what is seen (the viewport when zoomed), not in the whole art
+    const tipHi = zv ? -zv.px + geo.vw : layout.W * S
     const spotZone = new Map(roomNow.lounge.spots.map(sp => [sp.id, zoneOfSpot(sp)]))
     const zoneCounts = new Map()
     for (const sc of roomNow.lounge.seats) { const z = spotZone.get(sc.spot); if (z) zoneCounts.set(z, (zoneCounts.get(z) || 0) + 1) }
@@ -740,6 +783,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onClickCapture={swallowClick}
+        onDoubleClickCapture={swallowClick}
+        onLostPointerCapture={onUp}
         onDoubleClick={fitOnFloor}
       >
         {ground && !zoomed ? (
@@ -799,9 +844,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
               onMouseEnter={keepTip}
               onMouseLeave={() => hide(tip.id)}
               style={{
-                left: Math.min(Math.max(tip.x, Math.min(130, layout.W * S / 2)), layout.W * S - Math.min(130, layout.W * S / 2)),
-                top: tip.top > 80 ? tip.top - 6 : tip.bottom + 6,
-                transform: tip.top > 80 ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+                left: Math.min(Math.max(tip.x, tipLo + Math.min(130, (tipHi - tipLo) / 2)), tipHi - Math.min(130, (tipHi - tipLo) / 2)),
+                top: tip.top + (zv ? zv.py : 0) > 80 ? tip.top - 6 : tip.bottom + 6,
+                transform: tip.top + (zv ? zv.py : 0) > 80 ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
               }}
             >
               <b>{say(t, shown.name)}</b>
@@ -823,10 +868,10 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
           </p>
         ) : <p>{t('narrowNote')}</p>}
         {listZones(layout).map(z => (
-          <section key={z.key} className="oc-lzone" data-dim={filter && (z.board ? z.board.slug !== filter : true) ? '' : undefined} aria-label={z.board ? z.board.slug : t('hall')}>
+          <section key={z.key} className="oc-lzone" data-dim={filter && (z.board ? z.board.slug !== filter : true) ? '' : undefined} aria-label={z.board ? z.board.slug : hallName}>
             <h2>
               {z.board ? <ListDot slug={z.board.slug} /> : null}
-              {z.board ? z.board.slug : t('hall')}
+              {z.board ? z.board.slug : hallName}
               {z.board ? <span className="oc-mono">{t('boardCards', z.board.done, z.board.total)}</span> : null}
               {z.board?.blocked.length ? <span className="oc-warn">{t('blockedCards', z.board.blocked.length)}</span> : null}
             </h2>
@@ -885,9 +930,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       {body}
       {asScene ? (
         <div className="oc-zoom" role="group" aria-label={t('zoom.hint')} data-zoom-bar>
-          <button type="button" className="oc-zbtn" data-zoom="out" aria-label={t('zoom.out')} disabled={!zoomed && fitted.mode === 'scene'} onClick={() => zoomBy(-1)}>−</button>
+          <button type="button" className="oc-zbtn" data-zoom="out" aria-label={t('zoom.out')} disabled={!zoomed || (fitted.mode !== 'scene' && zv.S <= (stops[0] ?? 0) + 1e-9)} onClick={() => zoomBy(-1)}>−</button>
           <button type="button" className="oc-zbtn oc-zfit" data-zoom="fit" title={t('zoom.fitTip')} disabled={!zoomed} onClick={() => setZoom(null)}>{t('zoom.fit')}</button>
-          <button type="button" className="oc-zbtn" data-zoom="in" aria-label={t('zoom.in')} onClick={() => zoomBy(1)}>+</button>
+          <button type="button" className="oc-zbtn" data-zoom="in" aria-label={t('zoom.in')} disabled={!stops.length || (zoomed && zv.S >= stops[stops.length - 1] - 1e-9)} onClick={() => zoomBy(1)}>+</button>
         </div>
       ) : null}
     </div>
