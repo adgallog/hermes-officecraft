@@ -5,7 +5,6 @@ import { isLanguagePref } from '../core/locale.js'
 import { DEFAULT_OFFICE_SIZE, isOfficeSize } from '../core/officesize.js'
 import { normalizeNight } from '../core/replay.js'
 import { isSeatChoice } from '../core/seating.js'
-import { panelOpenOf } from '../core/uistate.js'
 
 /**
  * Per-machine preferences, persisted in ctx.storage (keys live under
@@ -22,9 +21,6 @@ export const $motionPref = atom('auto')
 
 /** The night « what happened this night » covers: whole hours { from, to } on the local clock (default 19 h – 7 h, the light's). Kept per machine. */
 export const $nightPref = atom({ from: 19, to: 7 })
-
-/** Side panel open (true) or folded (false) on a wide pane: a layout preference, kept per machine. The drawer of a narrow pane stays transient. */
-export const $panelOpen = atom(true)
 
 /** Seating: 'relays' (neighbours follow the real hand-offs, the default once the function is on) | 'model' (the order the model proposed) | 'default' (by name). Kept per machine. */
 export const $seatChoice = atom('relays')
@@ -47,7 +43,6 @@ export function initPrefs(ctx) {
   const motion = storage?.get?.('motion', 'auto')
   $motionPref.set(isMotionPref(motion) ? motion : 'auto')
   $nightPref.set(normalizeNight(storage?.get?.('night', null)))
-  $panelOpen.set(panelOpenOf(storage?.get?.('panel', true)))
   const seating = storage?.get?.('seating', 'relays')
   $seatChoice.set(isSeatChoice(seating) ? seating : 'relays')
   const size = storage?.get?.('officeSize', DEFAULT_OFFICE_SIZE)
@@ -90,12 +85,6 @@ export function setNightPref(value) {
   const next = normalizeNight(value)
   $nightPref.set(next)
   storage?.set?.('night', next)
-}
-
-export function setPanelOpen(open) {
-  const next = open !== false
-  $panelOpen.set(next)
-  storage?.set?.('panel', next)   // explicit true / false, never removed (same rule as the other keys)
 }
 
 export function setSeatChoice(value) {

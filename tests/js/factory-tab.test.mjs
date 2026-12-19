@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { COLUMNS, FLAG_STRIKES, canPick, factoryOn, failsOf, firstDir, flagsOf, sortAgents, span, toFactory } from '../../src/core/factory.js'
-import { BAR, FACTORY_TAB, TABS, barFor, isTab, tabsFor } from '../../src/core/tabs.js'
+import { FACTORY_TAB, TABS, isTab, tabsFor } from '../../src/core/tabs.js'
 import { messages } from '../../src/i18n/index.js'
 
 const src = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -30,23 +30,20 @@ test('the tab is offered only when the agent half announces the factory read', (
   assert.equal(factoryOn(undefined), false)
 })
 
-test('without a factory the panel keeps its four tabs and its four bar entries; with one, a fifth after them', () => {
+test('without a factory the panel keeps its four tabs; with one, a fifth after them', () => {
   assert.deepEqual([...tabsFor(false)], ['decisions', 'agent', 'projects', 'journal'])
   assert.deepEqual([...tabsFor(true)], [...TABS, FACTORY_TAB])
-  assert.deepEqual([...barFor(false)], [...BAR])
-  assert.deepEqual([...barFor(true)], [...BAR, 'factory'])
   assert.ok(isTab('factory') && !isTab('nope'))
 })
 
-test('the page draws no factory tab, reads nothing and does not send the tab to the bar unless a factory is configured', () => {
+test('the page draws no factory tab, reads nothing unless a factory is configured', () => {
   const panel = src('src/ui/SidePanel.jsx')
   assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\)\)/)
   assert.match(panel, /TABS\.includes\(tabAsked\) \? tabAsked : 'decisions'/, 'a remembered factory tab with no factory falls back to the decisions')
-  const page = src('src/ui/OfficePage.jsx')
+  const page = src('src/ui/PanelPage.jsx')
   assert.match(page, /const factory = hasFactory \? \{/)
   assert.match(page, /enabled: hasFactory && tab === 'factory'/, 'nothing is read while the tab is not shown')
-  assert.match(page, /factory=\{hasFactory\}/)
-  assert.match(src('src/ui/TabBar.jsx'), /barFor\(factory, designs\)/)
+  assert.match(page, /factory=\{factory\}/)
 })
 
 test('toFactory: no factory, a failed read and a read are three different answers', () => {

@@ -1,6 +1,6 @@
 /**
  * What the office page DECIDES, as pure functions: no SDK, no DOM, no clock of its own, no React. The
- * components (OfficePage.jsx, SidePanel.jsx, ...) only wire these to hooks and elements; tests/js/page.test.mjs checks them
+ * components (OfficePage.jsx, PanelPage.jsx, ...) only wire these to hooks and elements; tests/js/page.test.mjs checks them
  * by value under node (a mutated condition fails a test, which a regex on the component's source never guaranteed).
  *
  * The banner. ONE discreet `role="status"` line says two things: the last reading of /live is old because the read keeps
@@ -8,11 +8,10 @@
  */
 import { gameShown } from './game.js'
 import { toPartial } from './history.js'
-import { fitScale } from '../scene/fit.js'
 import { NARROW_AT } from './tabs.js'
 import { escapeCloses } from '../ui/dialogKeys.js'
 
-/** At or below 700 px of pane (the pane the plugin gets, not the window) the page shows ONE view at a time (office, decisions, projects, journal) and a bar of four at the bottom; wider, the panel sits beside the office. */
+/** At or below 700 px of pane (the pane the plugin gets, not the window) the page drops to its narrow layout (a short header, the replay's facts in a drawer). */
 export const DRAWER_BELOW = NARROW_AT + 1
 
 /** Sober mode: the game layer computes and shows nothing unless it is on AND /history answered AND the office is complete. */
@@ -29,126 +28,12 @@ export function bodyOf({ isLoading, isError, hasData, deskCount }) {
   return 'office'
 }
 
-/** What closing the side panel does: the drawer of a narrow pane closes, a wide panel folds (a preference), and the focus always goes back to the toggle. */
-export const panelCloseEffects = ({ narrow }) => ({ closeDrawer: Boolean(narrow), foldPanel: !narrow, focusToggle: true })
-
 /**
- * Escape closes the drawer, only while the narrow drawer is open, by the dialogs' rule (ui/dialogKeys.js `escapeCloses`): an Escape that ends an
+ * Escape closes the replay's drawer (the facts of the past, over the office of a narrow pane), only while it is open, by the dialogs' rule (ui/dialogKeys.js `escapeCloses`): an Escape that ends an
  * input-method composition, comes with a modifier, or was already handled by a field (`defaultPrevented`) is not a close. `e` = the key event.
  */
 export const drawerKeyCloses = ({ narrow, drawerOpen }, e) =>
   escapeCloses(e) && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen)
-
-/* ---------- the panel yields to the office ---------- */
-
-/** Width of the details column: 328 px up to 1320 px of pane, 400 px from 1500 px, else 360 (pageStyles.js container queries). */
-export const PANEL_MEDIUM_AT = 1320
-export const PANEL_WIDE_AT = 1500
-export const panelWidthOf = paneW => (paneW <= PANEL_MEDIUM_AT ? 328 : paneW >= PANEL_WIDE_AT ? 400 : 360)
-/** Gap between the stage and the panel (.ux-main), and the stage's own 1 px borders. */
-export const MAIN_GAP = 12
-export const STAGE_EDGE = 2
-/** A folded panel comes back only when the office would keep 10 % MORE than the list threshold beside it (no folding / unfolding flicker). */
-export const FIT_MARGIN = 1.1
-
-/**
- * Would the office still be DRAWN (not a list) with the panel beside it? Same rule as the scene itself (`fitScale`: the list starts under
- * LIST_BELOW), applied to the width the stage keeps next to the panel: the threshold is the scene's, not a number of this page's.
- * `art` = { W, H, availH, dpr, people } as the scene measured it. `margin` > 1 asks for that much room to spare. null art -> true.
- */
-export function sceneFitsBeside(paneW, art, margin = 1) {
-  if (!art || !(paneW > 0)) return true
-  const availW = (paneW - panelWidthOf(paneW) - MAIN_GAP - STAGE_EDGE) / margin
-  return fitScale({ availW, availH: art.availH / margin, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === 'scene'
-}
-
-/** Would the office be drawn with the whole pane? (If even that is a list, folding the panel would not help.) */
-export function sceneFitsAlone(paneW, art) {
-  if (!art || !(paneW > 0)) return true
-  return fitScale({ availW: paneW - STAGE_EDGE, availH: art.availH, W: art.W, H: art.H, dpr: art.dpr, people: art.people, listBelow: art.listBelow }).mode === 'scene'
-}
-
-/**
- * Is the panel folded by the page (not by the user)? Decided from what is on screen, one step at a time:
- *   - no wish to see the panel, or nothing measured: no;
- *   - the panel is shown: it folds when the scene REALLY fell to a list (`art.mode`) and the whole pane would draw it;
- *   - the panel is folded: it stays folded until the office would keep `FIT_MARGIN` more room than the list threshold beside it
- *     (or the whole pane would not draw it either: then the panel comes back, a hidden panel buys nothing).
- */
-export function foldStep({ folded, wideOpen, paneW, art }) {
-  if (!wideOpen || !art) return false
-  if (!folded) return art.mode === 'list' && sceneFitsAlone(paneW, art)
-  return sceneFitsAlone(paneW, art) && !sceneFitsBeside(paneW, art, FIT_MARGIN)
-}
-
-/**
- * The fold must not depend on its own effect. `foldStep` predicts « the office fits beside the panel » from the art as
- * measured with the panel in ONE state; the scene then measures the other state (stage height with the selection bar, list vs scene)
- * and may contradict the prediction: folded -> « fits beside » -> unfold -> list -> fold -> ... one render per turn, until React gives
- * up (#185). Here the page remembers WHICH inputs a fold was taken on (`refused` = the key of pane width + art W/H/people/dpr: what the
- * panel state cannot change) and a folded panel only unfolds once one of them has changed. Each transition therefore needs a change
- * from outside (a resize, another roster): no loop is possible whatever the measures say.
- */
-export const foldKey = (paneW, art) => (art ? [paneW, art.W, art.H, art.people, art.dpr].join('|') : '')
-
-/** Slack (CSS px) between the width the page expects the stage to have and the one the scene measured (frame padding, scrollbar). */
-export const READ_TOL = 48
-
-/**
- * Was `art` taken at the width the stage has NOW? The scene reports the width it measured (`art.availW`); the page knows what
- * the stage gets in each panel state (the whole pane alone, or the pane minus the panel beside it). A reading taken at another width is
- * STALE (the pane just grew from 380 to 1024 px and the scene still reports the narrow list): it decides nothing, neither a fold nor
- * the end of a forced panel. A reading without `availW` (older callers) counts as current.
- */
-export function readingCurrent({ paneW, panelShown, art }) {
-  if (!art || !(art.availW > 0) || !(paneW > 0)) return true
-  const expected = panelShown ? paneW - panelWidthOf(paneW) - MAIN_GAP - STAGE_EDGE : paneW - STAGE_EDGE
-  return Math.abs(art.availW - expected) <= READ_TOL
-}
-
-/**
- * -> { folded, refused }: the next state of the fold from the current one (`refused` = key of the inputs of the last fold, or '').
- * `held` = the pane width at which the user opened the panel by hand: at that width the page does not fold it again (it lets go when the
- * width changes). A stale reading changes nothing.
- */
-export function foldPlan({ folded, refused = '', wideOpen, paneW, art, held = null }) {
-  if (!wideOpen || !art) return { folded: false, refused: '' }
-  if (!readingCurrent({ paneW, panelShown: !folded, art })) return { folded, refused }
-  const key = foldKey(paneW, art)
-  if (!folded) return held !== paneW && foldStep({ folded, wideOpen, paneW, art }) ? { folded: true, refused: key } : { folded: false, refused }
-  if (foldStep({ folded, wideOpen, paneW, art }) || key === refused) return { folded: true, refused }
-  return { folded: false, refused }
-}
-
-/**
- * Does a FORCED panel stay forced? It becomes an ordinary open panel only when the office is drawn AND fits beside
- * it, as READ with the panel shown. A reading taken while the panel was still folded (full width, panel not yet laid out) or at another
- * width is not « the scene is drawn again »: dropping `forced` on it would shut the panel the instant the user opened it.
- */
-export const forcedStep = ({ forced, paneW, art }) =>
-  Boolean(forced) && !(art?.mode === 'scene' && readingCurrent({ paneW, panelShown: true, art }) && sceneFitsBeside(paneW, art))
-
-/**
- * What a wide pane does with the panel: the preference `wideOpen` is the user's wish; the page folds it (`folded`) when the office would
- * fall to a list beside it, the drawing stays. `forced` = the user opened it anyway: the panel shows and the office is a list, SAID on
- * screen (`listBeside`), never silently. -> { open, autoFolded, listBeside }
- */
-export function panelPlan({ wideOpen, forced, folded, listed }) {
-  const wish = Boolean(wideOpen)
-  const open = (wish && !folded) || Boolean(forced)
-  return { open, autoFolded: wish && Boolean(folded) && !forced, listBeside: open && Boolean(listed) }
-}
-
-/**
- * The toggle of a wide pane, from what is on screen. Closing a panel that only showed because the user forced it leaves the preference
- * alone (the page folds it again); closing a plain open panel folds it (a preference). Opening a page-folded panel, or one that would not
- * fit, forces it (so the page does not undo the user's gesture). -> { wideOpen: boolean | undefined (unchanged), forced }
- */
-export function panelToggle({ shown, forced, folded, wideOpen, fits }) {
-  if (shown) return forced ? { wideOpen: undefined, forced: false } : { wideOpen: false, forced: false }
-  if (wideOpen && folded) return { wideOpen: undefined, forced: true }
-  return { wideOpen: true, forced: !fits }
-}
 
 /* ---------- staleness of /live ---------- */
 
@@ -193,20 +78,16 @@ export function bannerOf({ live, history, streaks = null }) {
 
 /**
  * Everything the page decides from what the hooks returned.
- *   width, drawerOpen, wideOpen   layout (width 0 = not measured yet)
+ *   width   layout (0 = not measured yet)
  *   roster { isLoading, isError, hasData }, deskCount
  *   gameOn, history (the /history reading or null), office (buildOffice)
  *   live { data, dataUpdatedAt, errorUpdatedAt }
  */
-export function pageModel({ width, drawerOpen, wideOpen, forced = false, folded = false, art = null, roster, deskCount, gameOn, history, office, live, streaks = null }) {
+export function pageModel({ width, roster, deskCount, gameOn, history, office, live, streaks = null }) {
   const narrow = width > 0 && width < DRAWER_BELOW
   const sober = soberOf(gameOn, history, office)
-  const plan = panelPlan({ wideOpen, forced, folded, listed: art?.mode === 'list' })
   return {
     narrow,
-    autoFolded: width > 0 && !narrow && plan.autoFolded,
-    listBeside: width > 0 && !narrow && plan.listBeside,
-    panelOpen: width > 0 && (narrow ? Boolean(drawerOpen) : plan.open),
     body: bodyOf({ ...roster, deskCount }),
     sober,
     showGameBar: !sober && deskCount > 0,

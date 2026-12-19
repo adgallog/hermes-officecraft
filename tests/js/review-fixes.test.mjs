@@ -369,7 +369,7 @@ test('a second click on an answer while an order is out asks nothing; a failed r
   assert.match(read('src/data/llm.js'), /cancelQueries\?\.\(\{ queryKey: LLM_KEY \}\)[\s\S]{0,160}rest\('\/llm\/settings', \{ method: 'POST'/)
 })
 
-test('the postcard button is not offered while the scene is not on the page (a narrow pane on a panel view)', () => {
-  assert.match(read('src/ui/OfficePage.jsx'), /onPostcard=\{narrow && panelOpen \? null : postcard\}/)
+test('the postcard button is offered wherever the header badge opens the showcase: the scene is always on the page', () => {
+  assert.match(read('src/ui/OfficePage.jsx'), /onPostcard=\{postcard\}/)
   assert.match(read('src/ui/GameBar.jsx'), /\{onPostcard \? \(/)
 })

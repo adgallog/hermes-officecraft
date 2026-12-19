@@ -15,15 +15,6 @@ export function hitBox({ left, top, width, height }) {
   return { left: left - (w - width) / 2, top: top - (h - height) / 2, width: w, height: h }
 }
 
-/**
- * The skip link « Go to the details »: with the panel open, the focus goes to its title now; folded, the panel opens first (the drawer
- * on a narrow pane, the side panel on a wide one) and the focus follows once it is there.
- */
-export function skipPlan({ panelOpen, narrow }) {
-  if (panelOpen) return { focusNow: true, open: null }
-  return { focusNow: false, open: narrow ? 'drawer' : 'panel' }
-}
-
 /** The tooltip of a scene object (src/core/tips.js). */
 export const spotTip = (sp, office, ctx) => tipOf(sp, office, ctx)
 

@@ -89,9 +89,9 @@ test('dialogs: the body of a window shows a shadow where more is hidden (scroll 
 })
 
 // --- 1920 px / 380 px ---
-test('1920 / 380: header badge 32 px, wide panel ends with its content, projects on one scrollable row, replay keeps its list', () => {
+test('1920 / 380: header badge 32 px, the replay panel keeps its width, projects on one scrollable row, replay keeps its list', () => {
   assert.match(PAGE_CSS, /\.ux-game\{[^}]*height:32px/)
-  assert.match(PAGE_CSS, /@container ux \(min-width: 1500px\)\{[\s\S]*?\.ux-panel\{align-self:start/)
+  assert.match(PAGE_CSS, /@container ux \(min-width: 1500px\)\{[\s\S]*?\.ux-main\.withpanel\{grid-template-columns:minmax\(0,1fr\) 400px/)
   assert.match(PAGE_CSS, /\.ux-dk-l\{[^}]*flex-wrap:nowrap;[^}]*overflow-x:auto/)
   assert.match(PAGE_CSS, /\.ux-stage\[data-replaying\] \.oc-list>p\{display:none\}/)
   const bar = src('src/ui/ReplayBar.jsx')
@@ -112,8 +112,9 @@ test('wiring: the page feeds the read streaks to pageModel and keeps seen trophi
   const streaks = page.match(/const streaks = \{ live: usePartialStreaks\(live\.data, live\.dataUpdatedAt\), history: usePartialStreaks\(history\.data, history\.dataUpdatedAt\) \}/)
   assert.ok(streaks, 'one streak counter per route, moved by each answer')
   assert.match(page, /pageModel\(\{\s*streaks,/, 'pageModel receives the streaks (without them every blip is a banner)')
-  assert.match(page, /const unreadable = !history\.data\?\.ok \|\| partialSources\(live\.data \?\? null, history\.data \?\? null\)\.length > 0/)
-  assert.match(page, /keepSeenWhilePartial\(computeGame\([^)]*\), readSeen\(\), unreadable\)/)
+  const data = src('src/ui/useOfficeData.js')
+  assert.match(data, /const unreadable = !history\.data\?\.ok \|\| partialSources\(live\.data \?\? null, history\.data \?\? null\)\.length > 0/)
+  assert.match(data, /keepSeenWhilePartial\(computeGame\([^)]*\), readSeen\(\), unreadable\)/)
 })
 
 test('Journal tiles: 8 tiles in a 3-column grid, the last one spans 2 so no cell stays empty', () => {

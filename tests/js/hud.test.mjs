@@ -7,7 +7,7 @@ import { anchors, boardAnchors, layoutScene, toSceneModel, LIST_BELOW } from '..
 import { messages } from '../../src/i18n/index.js'
 import { translate } from '../../src/core/translate.js'
 import { readFileSync } from 'node:fs'
-import { panelOpenOf, recallSelection, rememberSelection, rememberedSelection } from '../../src/core/uistate.js'
+import { recallSelection, rememberSelection, rememberedSelection } from '../../src/core/uistate.js'
 import { buildRoster, RECENT_WINDOW_MS, WORKER_LIVE_WINDOW_MS } from '../../src/core/roster.js'
 import { detectRole } from '../../src/scene/wardrobe.js'
 import { kitOf, kitsOf } from '../../src/scene/kits.js'
@@ -315,25 +315,14 @@ test('the selection survives in module memory, and is forgotten once its agent n
   rememberSelection(42); assert.equal(rememberedSelection(), null, 'only a name is kept')
 })
 
-test('the panel preference is explicit true / false, open unless stored false', () => {
-  assert.equal(panelOpenOf(false), false)
-  assert.equal(panelOpenOf(true), true)
-  for (const junk of [undefined, null, 'false', 0, '']) assert.equal(panelOpenOf(junk), true, String(junk))
-})
-
-test('the page reads the memory at mount and writes it on select; the wide panel is the $panelOpen pref, written explicitly', () => {
-  const page = src('src/ui/OfficePage.jsx')
-  assert.match(page, /useState\(\(\) => rememberedSelection\(\)\)/)
-  assert.match(page, /rememberSelection\(name\)/)
-  assert.match(page, /onSelect=\{selectAgent\}/)
-  assert.match(page, /const selectAgent = name => \{\n    setSelected\(name\)/)
-  assert.match(page, /const wideOpen = useValue\(\$panelOpen\)/)
-  assert.doesNotMatch(page, /setWideOpen/, 'no local useState for the wide panel any more')
-  assert.match(page, /recallSelection\(desks\.map/, 'a vanished agent is forgotten')
+test('the data hook reads the selection memory at mount and writes it on select; a vanished agent is forgotten; no panel preference is kept any more', () => {
+  const data = src('src/ui/useOfficeData.js')
+  assert.match(data, /useState\(\(\) => rememberedSelection\(\)\)/)
+  assert.match(data, /rememberSelection\(name\)/)
+  assert.match(data, /recallSelection\(desks\.map/, 'a vanished agent is forgotten')
+  assert.match(src('src/ui/OfficePage.jsx'), /onSelect=\{setSelected\}/)
   const prefs = src('src/data/prefs.js')
-  assert.match(prefs, /export const \$panelOpen = atom\(true\)/)
-  assert.match(prefs, /\$panelOpen\.set\(panelOpenOf\(storage\?\.get\?\.\('panel', true\)\)\)/, 'read at start-up')
-  assert.match(prefs, /export function setPanelOpen\(open\)[\s\S]*storage\?\.set\?\.\('panel', next\)/, 'written as an explicit value')
+  assert.doesNotMatch(prefs, /panelOpen|PanelOpen|'panel'/, 'the side panel is a page now: nothing about it is stored')
   assert.doesNotMatch(prefs, /storage\??\.(remove|delete)/, 'never removed')
 })
 

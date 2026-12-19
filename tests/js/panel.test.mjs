@@ -259,13 +259,12 @@ test('an absent or unreachable agent half is asked again, a present one never', 
 
 // closing the wide panel with its X unmounts the focused button: left alone, the focus falls to <body> (keyboard users lose their place).
 // DOM-free contract on the source: both branches of closePanel hand the focus to the toggle.
-test('closePanel gives the focus to the toggle in the wide layout too', () => {
+test('the replay journal closes through one handler that gives the focus to the replay button, wide layout too', () => {
   const src = readFileSync(new URL('../../src/ui/OfficePage.jsx', import.meta.url), 'utf8')
-  const body = src.match(/const closePanel = \(\) => \{([\s\S]*?)\n  \}/)?.[1] ?? ''
-  assert.match(body, /toggleWide\(true\)/, "the wide branch folds the panel through the shared toggle")
-  assert.match(body, /setDrawerOpen\(false\)/)
-  assert.match(body, /toggleRef\.current\?\.focus\(\)/)
-  assert.ok(!/else setPanelOpen\(false\)\s*$/.test(body.trim()), 'the wide branch must not be the last statement without a focus call')
+  const body = src.match(/const closeReplayPanel = \(\) => \{([\s\S]*?)\}\n/)?.[1] ?? ''
+  assert.match(body, /setReplayPanelOpen\(false\)/)
+  assert.match(body, /giveFocusBack\('\[data-replay-open\]'\)/)
+  assert.match(src, /onClose=\{closeReplayPanel\}/)
 })
 }
 
@@ -303,7 +302,7 @@ test('Projects tab: « N blocked » is orange and opens the decisions of the pro
   assert.ok(ac.indexOf('data-project-filter') < ac.indexOf('data-queue-toggle') && ac.indexOf('data-queue-toggle') < ac.indexOf('openKanban'), 'filter, cards, kanban')
   const order = [...tab.matchAll(/<span><i className="ux-sw (\w+)"/g)].map(m => m[1])
   assert.deepEqual(order, ['done', 'running', 'todo'], 'the legend follows the strip (blocked sits between, as a button or a span)')
-  assert.match(readFileSync(new URL('../../src/ui/SidePanel.jsx', import.meta.url), 'utf8'), /<ProjectsTab [^>]*onDecide=\{frozen \? null : slug => \{ onProject\(slug\); onTab\('decisions'\) \}\}/, 'the same path as the sheet\'s « Decide »; none in a replay')
+  assert.match(readFileSync(new URL('../../src/ui/SidePanel.jsx', import.meta.url), 'utf8'), /<ProjectsTab [^>]*onDecide=\{slug => \{ onProject\(slug\); onTab\('decisions'\) \}\}/, 'the same path as the sheet\'s « Decide »')
   assert.match(PAGE_CSS, /\.ux-pjc \.cn \.w\{color:color-mix\(in oklab, var\(--ui-orange/, 'orange text')
   for (const code of ['en', 'fr', 'es']) for (const k of ['done', 'pinned']) assert.ok(messages[code].ux.prj[k].length > 3, `${code} ${k}`)
   assert.equal(messages.fr.ux.prj.pinned, 'Modèle imposé')

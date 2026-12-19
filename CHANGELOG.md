@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The side panel (Decisions, Team, Projects, Log, Factory, Designs) left the Officecraft page and is a page of its own, **Panel**, with its own sidebar entry and command-palette entry. The office now takes the whole width. A click on a counter of the header, or on **View in Panel** next to the selected agent, opens it on the right tab. The replay's journal of facts still shows beside the office while a past moment is shown. The "panel open" preference is no longer stored.
+
 ### Fixed
 
 - Factory alerts are now born blocked (factory `c864954`): a blocked alert was listed twice in Decisions, also as a normal blocked card with **Unblock**. It is now only a

@@ -647,7 +647,7 @@ test('a whole command taller than its frame is read to its end before Confirm an
 })
 
 test('tab lists: the element is read before the frame, never from the event inside it', () => {
-  for (const f of ['SidePanel.jsx', 'TabBar.jsx']) {
+  for (const f of ['SidePanel.jsx']) {
     const src = readFileSync(new URL(`../../src/ui/${f}`, import.meta.url), 'utf8')
     assert.doesNotMatch(src, /requestAnimationFrame\(\(\) => e\./, f)
   }

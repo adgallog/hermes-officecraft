@@ -3,6 +3,8 @@ import { isOne } from './plural.js'
 export const en = {
   nav: 'Officecraft',
   paletteOpen: 'Open Officecraft',
+  navPanel: 'Panel',
+  palettePanel: 'Open Panel',
   title: 'Officecraft',
   loading: 'Loading your agents…',
   emptyTitle: 'No agents yet',
@@ -64,7 +66,6 @@ export const en = {
   waitTip: n => (n === 1 ? 'a decision is waiting for you' : `${n} decisions are waiting for you`),
   narrowNote: 'The window is too narrow for the office, so it is shown as a list. Widen the window to bring it back.',
   sceneLabel: 'The office',
-  skipDetails: 'Skip to details',
   selected: name => `${name} selected`,
   legend: {
     button: 'Legend',
@@ -102,10 +103,6 @@ export const en = {
   },
   panel: {
     title: 'Details',
-    show: 'Show details',
-    hide: 'Hide details',
-    showTip: 'Open the inspector, the decisions, the chains and the journal next to the office',
-    hideTip: 'Close the details and give the room back to the office',
     close: 'Close details',
     region: 'Details panel',
     needsAgentHalf: 'Officecraft cannot read the agents\' data right now.'
@@ -1672,10 +1669,6 @@ export const en = {
     tierAt: (at, unit) => `at ${at}${unit ? ` ${unit}` : ''}`
   },
   ux: {
-    stage: {
-      listBeside: 'The office is too narrow beside the panel, so it is shown as a list.',
-      showDrawing: 'Hide the panel to see the drawing'
-    },
     isl: { filter: slug => `Filter the office and lists by ${slug}` },
     pill: {
       label: 'Office state, live',
@@ -1714,10 +1707,9 @@ export const en = {
       label: 'Projects: filter the office and lists',
       all: 'All',
       chip: (slug, progress) => `${slug}: ${progress} done`,
-      details: 'Details'
+      panel: 'View in Panel'
     },
     tab: { label: 'Details', decisions: 'Decisions', agent: 'Team', projects: 'Projects', journal: 'Log', factory: 'Factory', designs: 'Designs' },
-    bar: { label: 'Views', office: 'Office' },
     dec: {
       gateRejected: 'Rejected: waiting for the factory\'s revision',
       gateCut: 'Text cut: open it in the Kanban to read it whole.',

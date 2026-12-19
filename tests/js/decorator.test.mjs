@@ -453,7 +453,7 @@ test('nothing calls a model by itself: the routes are posted from gestures only,
   assert.match(block, /refetchInterval: poll \? LLM_POLL_MS : false/)
   assert.doesNotMatch(block, /method: 'POST'/, 'the query only reads')
   // the page reads `/llm` only when the agent half says it serves it, and starts no call
-  const page = src('src/ui/OfficePage.jsx')
+  const page = src('src/ui/useOfficeData.js')
   assert.match(page, /useLlm\(\{ enabled: reads\.includes\('llm'\), poll: (?:true|!replayOn) \}\)/)
   assert.doesNotMatch(page, /callLlm|useLlmActions|\bcall\(/, 'the page never calls a model itself')
   // the only places that start a call are the buttons of the two components (a handler each), never an effect

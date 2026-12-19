@@ -46,7 +46,7 @@ test('the revision is kept by the agent half until Apply or Ignore, never forgot
   const done = src.slice(src.indexOf('// the order has left and was done'), src.indexOf('// another bot picked'))
   // the forgetting of a done order lives in the always-mounted page (core/reviseDraft.js, tests/js/revise-draft.test.mjs); the row only resets itself
   assert.doesNotMatch(done, /forgetDraft/, 'the row does not forget it a second time')
-  assert.match(read('src/ui/OfficePage.jsx'), /reviseDraftToForget\(outcome, /, 'the page forgets it, mounted tab or not')
+  assert.match(read('src/ui/useOfficeData.js'), /reviseDraftToForget\(outcome, /, 'the shared reads of both pages forget it, mounted tab or not')
 })
 
 /* ---------- 3. the drawer's Escape ---------- */
@@ -62,7 +62,7 @@ test('drawerKeyCloses follows the dialogs: no composition, no modifier, nothing 
   assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: false }, esc()), false)
 })
 test('the page hands the whole key event to the drawer rule', () => {
-  assert.match(read('src/ui/OfficePage.jsx'), /drawerKeyCloses\(\{ narrow, drawerOpen \}, e\)/)
+  assert.match(read('src/ui/OfficePage.jsx'), /drawerKeyCloses\(\{ narrow, drawerOpen: replayPanelShown \}, e\)/)
 })
 
 /* ---------- 4. an incomplete card ---------- */

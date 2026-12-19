@@ -21,7 +21,7 @@ const FROZEN = {
   game: { atom: '$gameMode', setter: 'setGameMode', default: true, accepted: [true, false] },
   light: { atom: '$lightPref', setter: 'setLightPref', default: 'auto', accepted: ['auto', 'day', 'night'] },
   motion: { atom: '$motionPref', setter: 'setMotionPref', default: 'auto', accepted: ['auto', 'reduced'] },
-  panel: { atom: '$panelOpen', setter: 'setPanelOpen', default: true, accepted: [true, false] },
+  // « panel »: removed on purpose, the side panel became its own page (a value stored by an older version is simply never read)
   // « Seating »: added on purpose, a new key (nothing stored before it: the default is what every user had)
   seating: { atom: '$seatChoice', setter: 'setSeatChoice', default: 'relays', accepted: ['relays', 'model', 'default'] },
   // « Office size »: added on purpose, a new key (nothing stored before it: users get the large office by default)
@@ -51,7 +51,7 @@ test('every accepted value written by the current version is read back unchanged
 })
 
 test('all choices together survive a restart', () => {
-  const chosen = { language: 'es', game: false, light: 'night', motion: 'reduced', panel: false, seating: 'default', officeSize: 'compact' }
+  const chosen = { language: 'es', game: false, light: 'night', motion: 'reduced', seating: 'default', officeSize: 'compact' }
   const storage = fakeStorage()
   prefs.initPrefs({ storage })
   for (const [key, spec] of Object.entries(FROZEN)) prefs[spec.setter](chosen[key])

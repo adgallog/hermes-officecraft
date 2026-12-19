@@ -7,7 +7,7 @@ import { messages } from '../../src/i18n/index.js'
 import { pollingGuard } from './helpers/polling-guard.mjs'
 import { buildOffice } from '../../src/core/office.js'
 import { en } from '../../src/i18n/en.js'
-import { panelCloseEffects, soberOf } from '../../src/core/page.js'
+import { soberOf } from '../../src/core/page.js'
 
 // ===== source-guards =====
 {
@@ -32,8 +32,9 @@ test('the game layer shows only with /history ok and /live read (else nothing of
   assert.equal(blind.office.done, 0)
   // the page derives its « sober » flag from that guard, so every game element (strip, grades, decor, cabinet, journal) follows it
   const page = src('src/ui/OfficePage.jsx')
-  assert.match(page, /const \{ sober, narrow, panelOpen \} = model/)   // the flag comes from pageModel (soberOf = !gameShown, tests/js/page.test.mjs)
-  assert.ok(page.indexOf('const model = pageModel(') < page.indexOf('computeGame('), 'sober is known before the game is computed')
+  assert.match(page, /const \{ sober, narrow \} = model/)   // the flag comes from pageModel (soberOf = !gameShown, tests/js/page.test.mjs)
+  const data = src('src/ui/useOfficeData.js')   // the game is computed by the hook both pages share
+  assert.ok(data.indexOf('const sober = soberOf(') < data.indexOf('computeGame('), 'sober is known before the game is computed')
 })
 
 // Without the agent half (/health 404, roster only) the side panel said « 0 Decisions », « 0/0 Open cards »,
@@ -97,9 +98,9 @@ test('every query that retries waits at least 5 s before its retry (≤ 1 reques
 // mode with a quiet roster the wall clock and the day/night switch freeze. msUntilNextSwitch exists and is tested,
 // but nothing schedules it.
 test('the page does not derive its clock from data reads only (day/night switch and wall clock keep time)', () => {
-  const page = src('src/ui/OfficePage.jsx')
+  const page = src('src/ui/useOfficeData.js')
   const memo = page.match(/const \{ office(?:: \w+)?, nowMs(?:: \w+)? \} = useMemo\([\s\S]*?\}, \[([^\]]*)\]\)/)
-  assert.ok(memo, 'the nowMs memo of OfficePage is where the page clock is taken')
+  assert.ok(memo, 'the nowMs memo of useOfficeData is where the page clock is taken')
   const deps = memo[1].split(',').map(s => s.trim()).filter(Boolean)
   const dataOnly = deps.every(d => ['desks', 'live.data', 'history.data'].includes(d))
   const scheduled = /msUntilNextSwitch/.test(page) || /msUntilNextSwitch/.test(src('src/ui/OfficeScene.jsx'))
@@ -226,10 +227,8 @@ test('a page whose game layer can never show (sober forced to true) is rejected 
   assert.match(page, /pageModel\(/, 'the page takes sober from pageModel')
 })
 
-test('a closePanel that gives the focus back in the narrow layout only is rejected by value', () => {
-  assert.equal(panelCloseEffects({ narrow: false }).focusToggle, true, 'wide layout keeps the keyboard')
-  assert.equal(panelCloseEffects({ narrow: true }).focusToggle, true)
-  assert.match(src('src/ui/OfficePage.jsx'), /if \(fx\.focusToggle\) toggleRef\.current\?\.focus\(\)/, 'and the page obeys it, unconditionally on the layout')
+test('closing the replay journal gives the focus back to the replay button, in the wide layout too', () => {
+  assert.match(src('src/ui/OfficePage.jsx'), /const closeReplayPanel = \(\) => \{ setReplayPanelOpen\(false\); giveFocusBack\('\[data-replay-open\]'\) \}/, 'unconditionally on the layout')
 })
 
 test('a rewrite that keeps the behaviour is accepted (the rule is pinned, not the spelling)', () => {

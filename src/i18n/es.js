@@ -2,6 +2,8 @@ import { isOne } from './plural.js'
 export const es = {
   nav: 'Officecraft',
   paletteOpen: 'Abrir Officecraft',
+  navPanel: 'Panel',
+  palettePanel: 'Abrir Panel',
   title: 'Officecraft',
   loading: 'Cargando los agentes…',
   emptyTitle: 'Todavía no hay agentes',
@@ -63,7 +65,6 @@ export const es = {
   waitTip: n => (n === 1 ? 'una decisión te espera' : `${n} decisiones te esperan`),
   narrowNote: 'Ventana estrecha: la oficina se muestra como lista. El dibujo vuelve si ensanchas la ventana.',
   sceneLabel: 'La oficina',
-  skipDetails: 'Ir a los detalles',
   selected: name => `${name} seleccionado`,
   legend: {
     button: 'Leyenda',
@@ -101,10 +102,6 @@ export const es = {
   },
   panel: {
     title: 'Detalles',
-    show: 'Mostrar detalles',
-    hide: 'Ocultar detalles',
-    showTip: 'Abrir el inspector, las decisiones, las cadenas y el diario junto a la oficina',
-    hideTip: 'Cerrar los detalles y devolver el espacio a la oficina',
     close: 'Cerrar detalles',
     region: 'Panel de detalles',
     needsAgentHalf: 'Officecraft no puede leer los datos de los agentes ahora mismo.'
@@ -1671,10 +1668,6 @@ export const es = {
     tierAt: (at, unit) => `a ${at}${unit ? ` ${unit}` : ''}`
   },
   ux: {
-    stage: {
-      listBeside: 'La oficina es demasiado estrecha junto al panel: se muestra como lista.',
-      showDrawing: 'Ocultar el panel para ver el dibujo'
-    },
     isl: { filter: slug => `Filtrar la oficina y las listas por ${slug}` },
     pill: {
       label: 'Estado de la oficina, en directo',
@@ -1713,10 +1706,9 @@ export const es = {
       label: 'Proyectos: filtrar la oficina y las listas',
       all: 'Todos',
       chip: (slug, progress) => `${slug}: ${progress} terminadas`,
-      details: 'Detalles'
+      panel: 'Ver en el Panel'
     },
     tab: { label: 'Detalles', decisions: 'Decisiones', agent: 'Equipo', projects: 'Proyectos', journal: 'Registro', factory: 'Fábrica', designs: 'Diseños' },
-    bar: { label: 'Vistas', office: 'Oficina' },
     dec: {
       gateRejected: 'Rechazada: esperando la revisión de la fábrica',
       gateCut: 'Texto recortado: ábrelo en el Kanban para leerlo entero.',

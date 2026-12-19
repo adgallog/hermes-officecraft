@@ -6,7 +6,7 @@ import { buildRoster } from '../../src/core/roster.js'
 import { translate } from '../../src/core/translate.js'
 import { messages } from '../../src/i18n/index.js'
 import { hotspots, layoutScene, toSceneModel } from '../../src/scene/index.js'
-import { MIN_TARGET, hitBox, spotTip, skipPlan } from '../../src/ui/targets.js'
+import { MIN_TARGET, hitBox, spotTip } from '../../src/ui/targets.js'
 import { newAttention } from '../../src/core/panel.js'
 import { msUntilPageTick, pageTickDelay } from '../../src/core/daylight.js'
 import { es } from '../../src/i18n/es.js'
@@ -18,8 +18,7 @@ import { PAGE_CSS } from '../../src/ui/pageStyles.js'
 
 // ===== a11y =====
 {
-// Keyboard and targets. Every target is at least 24 CSS px (WCAG 2.5.8),
-// and a skip link « Go to the details » leads from the header to the side panel.
+// Keyboard and targets. Every target is at least 24 CSS px (WCAG 2.5.8).
 const src = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const NOW = 1_800_000_000_000
 const desks = buildRoster({ profiles: [{ name: 'a', last_session: null, worker_session: null }, { name: 'b', last_session: null, worker_session: null }] }, NOW)
@@ -63,19 +62,6 @@ test('the scene wires the 24 px boxes (objects and agent stations) and the lamp 
   assert.doesNotMatch(scene, /tipOf\(sp, office/, 'the tooltip and the label come from spotTip, not the bare tipOf')
 })
 
-test('the page opens with a skip link to the details, visible at focus, in the three languages', () => {
-  const page = src('src/ui/OfficePage.jsx')
-  assert.match(page, /data-skip/, 'the link exists')
-  assert.ok(page.indexOf('data-skip') < page.indexOf('<PageHeader'), 'it is the first stop of the page (the header is PageHeader)')
-  assert.match(page, /t\('skipDetails'\)/)
-  const css = src('src/ui/panelStyles.js')
-  assert.match(css, /\.oc-skip:not\(:focus\)/, 'hidden until it takes the focus')
-  assert.match(css, /\.oc-skip:focus/, 'and shown at focus')
-  for (const lang of ['en', 'fr', 'es']) assert.ok(say(['skipDetails'], lang).length > 4, lang)
-  assert.match(say(['skipDetails'], 'fr'), /détails/i)
-  assert.match(page, /skipToDetails/, 'activating it moves the focus into the panel (opening it first when it is folded)')
-  assert.match(page, /headRef\.current\?\.focus\(\)/)
-})
 }
 
 // ===== a11y =====
@@ -135,7 +121,7 @@ const ui = f => readFileSync(new URL(`../../src/ui/${f}`, import.meta.url), 'utf
 const dock = ui('ProjectDock.jsx')
 
 test('the legend sits outside every aria-live region of the page, and the live region exists once, off screen', () => {
-  const live = ['OfficePage.jsx', 'PageHeader.jsx', 'ProjectDock.jsx', 'AlertRail.jsx', 'DecisionsTab.jsx', 'SidePanel.jsx', 'TabBar.jsx'].map(f => [...ui(f).matchAll(/aria-live="polite"/g)].length).reduce((a, b) => a + b, 0)
+  const live = ['OfficePage.jsx', 'PageHeader.jsx', 'ProjectDock.jsx', 'AlertRail.jsx', 'DecisionsTab.jsx', 'SidePanel.jsx', 'PanelPage.jsx'].map(f => [...ui(f).matchAll(/aria-live="polite"/g)].length).reduce((a, b) => a + b, 0)
   // the dedicated announce region alone: the header's three pills are no live region (an agent state said once, with the agent's name)
   assert.equal(live, 1, 'one polite region: the dedicated announcement')
   const bar = dock.match(/<div className="ux-dock"[^>]*>/)?.[0] ?? ''
@@ -183,14 +169,6 @@ test('a badge and an attention change in the same read are both announced (one w
 
 // ===== a11y =====
 {
-// The skip link « Go to the details »: panel open -> the focus goes to its title now; panel folded -> it
-// opens first (the drawer on a narrow pane, the side panel on a wide one), and the focus follows once it is there.
-test('skip link: focus now when the panel is open, otherwise open the right panel first', () => {
-  assert.deepEqual(skipPlan({ panelOpen: true, narrow: false }), { focusNow: true, open: null })
-  assert.deepEqual(skipPlan({ panelOpen: true, narrow: true }), { focusNow: true, open: null })
-  assert.deepEqual(skipPlan({ panelOpen: false, narrow: false }), { focusNow: false, open: 'panel' })
-  assert.deepEqual(skipPlan({ panelOpen: false, narrow: true }), { focusNow: false, open: 'drawer' })
-})
 }
 
 // ===== a11y =====

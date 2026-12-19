@@ -5,6 +5,8 @@ const de = name => (/^[aeiouyàâäéèêëîïôöùûü]/i.test(String(name)) 
 export const fr = {
   nav: 'Officecraft',
   paletteOpen: 'Ouvrir Officecraft',
+  navPanel: 'Panneau',
+  palettePanel: 'Ouvrir le Panneau',
   title: 'Officecraft',
   loading: 'Chargement des agents…',
   emptyTitle: 'Aucun agent pour l’instant',
@@ -66,7 +68,6 @@ export const fr = {
   waitTip: n => (n === 1 ? 'une décision vous attend' : `${n} décisions vous attendent`),
   narrowNote: 'Fenêtre étroite : le bureau s’affiche en liste. Élargissez-la pour retrouver la vue du bureau.',
   sceneLabel: 'Le bureau',
-  skipDetails: 'Aller aux détails',
   selected: name => `${name} sélectionné`,
   legend: {
     button: 'Légende',
@@ -104,10 +105,6 @@ export const fr = {
   },
   panel: {
     title: 'Détails',
-    show: 'Afficher les détails',
-    hide: 'Masquer les détails',
-    showTip: 'Ouvrir l’inspecteur, les décisions, les chaînes et le journal à côté du bureau',
-    hideTip: 'Fermer les détails et rendre la place au bureau',
     close: 'Fermer les détails',
     region: 'Panneau de détails',
     needsAgentHalf: 'Officecraft ne peut pas lire les données des agents pour l\'instant.'
@@ -1674,10 +1671,6 @@ export const fr = {
     tierAt: (at, unit) => `à ${at}${unit ? ` ${unit}` : ''}`
   },
   ux: {
-    stage: {
-      listBeside: 'Le bureau est trop étroit à côté du panneau : il s’affiche en liste.',
-      showDrawing: 'Masquer le panneau pour voir le dessin'
-    },
     isl: { filter: slug => `Filtrer le bureau et les listes sur ${slug}` },
     pill: {
       label: 'État du bureau, en direct',
@@ -1716,10 +1709,9 @@ export const fr = {
       label: 'Projets : filtrer le bureau et les listes',
       all: 'Tous',
       chip: (slug, progress) => `${slug} : ${progress} terminées`,
-      details: 'Détails'
+      panel: 'Voir dans le Panneau'
     },
     tab: { label: 'Détails', decisions: 'Décisions', agent: 'Équipe', projects: 'Projets', journal: 'Journal', factory: 'Fabrique', designs: 'Design' },
-    bar: { label: 'Vues', office: 'Bureau' },
     dec: {
       gateRejected: 'Rejetée : en attente de la révision de la fabrique',
       gateCut: 'Texte coupé : ouvrez-la dans le Kanban pour la lire en entier.',

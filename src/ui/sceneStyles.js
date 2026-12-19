@@ -128,10 +128,6 @@ export const SCENE_CSS = `
 .oc-lrow[data-dim]:not([aria-pressed="true"]) .oc-chip{border-style:dashed}
 .oc-lrow[data-dim]:not([aria-pressed="true"]) .oc-nm{font-weight:500}
 .oc-lrow[data-dim]:not([aria-pressed="true"]) .oc-face{filter:grayscale(1);opacity:.7}
-.oc-note{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.oc-notebtn{display:inline-flex;align-items:center;height:24px;padding:0 8px;border:1px solid var(--ui-stroke-secondary);border-radius:6px;background:${SURFACE};color:var(--foreground);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
-.oc-notebtn:hover{border-color:var(--ui-accent)}
-.oc-notebtn:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-dense .oc-station:not(.oc-s-working):not(.oc-s-waiting):not(.oc-s-stale):not([aria-pressed="true"]) .oc-chip{padding:1px;gap:0}
 .oc-dense .oc-station:not(.oc-s-working):not(.oc-s-waiting):not(.oc-s-stale):not([aria-pressed="true"]) .oc-chip > :not(.oc-dot){display:none}
 .oc-dense .oc-station:hover .oc-chip > *,.oc-dense .oc-station:focus-visible .oc-chip > *{display:inline-flex!important}

@@ -110,7 +110,7 @@ test('the key stands in for the office: the game computed from what the key keep
 })
 
 test('the game is memoised on the key, /history, sober and the extra definitions only (page wiring)', () => {
-  const page = readFileSync(new URL('../../src/ui/OfficePage.jsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../src/ui/useOfficeData.js', import.meta.url), 'utf8')
   assert.match(page, /const gameKey = useMemo\(\(\) => gameInputsKey\(liveOffice, liveNow, history\.data \?\? null\), \[liveOffice, liveNow, history\.data\]\)/)
   assert.match(page, /computeGame\(history\.data \?\? null, liveOffice, liveNow, \{ sober \}, command\)[^\n]*\[history\.data, gameKey, sober, command, unreadable\]/)
 })

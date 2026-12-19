@@ -7,7 +7,7 @@ import {
   CANCEL_PHRASE, IMAGE_URL, PREVIEW_CSP, VIEWPORT, addFeedback, colorValue, defaultProduct, designGateCount, designsOn, filterMockups, frameProps, gateItem, gatePanel, gatePhase,
   isTokensFile, mdBlocks, mdInline, neighbour, parseTokensCss, parseTokensJson, platformCounts, previewDoc, scaleFor, startFilter, toDesignFile, toDesigns
 } from '../../src/core/designs.js'
-import { BAR, DESIGNS_TAB, FACTORY_TAB, TABS, barFor, isTab, tabsFor } from '../../src/core/tabs.js'
+import { DESIGNS_TAB, FACTORY_TAB, TABS, isTab, tabsFor } from '../../src/core/tabs.js'
 import { messages } from '../../src/i18n/index.js'
 
 const src = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -39,8 +39,6 @@ test('the tab is offered only when the agent half announces the designs read', (
   assert.equal(designsOn(undefined), false)
   assert.deepEqual([...tabsFor(false, false)], [...TABS])
   assert.deepEqual([...tabsFor(true, true)], [...TABS, FACTORY_TAB, DESIGNS_TAB], 'next to the factory tab')
-  assert.deepEqual([...barFor(true, true)], [...BAR, FACTORY_TAB, DESIGNS_TAB])
-  assert.deepEqual([...barFor(false, false)], [...BAR])
   assert.ok(isTab('designs') && !isTab('nope'))
 })
 
@@ -48,11 +46,10 @@ test('the page draws no designs tab and reads nothing unless a factory is config
   const panel = src('src/ui/SidePanel.jsx')
   assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\)\)/)
   assert.match(panel, /tab === 'designs'/)
-  const page = src('src/ui/OfficePage.jsx')
+  const page = src('src/ui/PanelPage.jsx')
   assert.match(page, /const designs = hasDesigns \? \{/)
   assert.match(page, /enabled: hasDesigns && tab === 'designs'/, 'nothing is read while the tab is not shown')
-  assert.match(page, /designs=\{hasDesigns\}/)
-  assert.match(src('src/ui/TabBar.jsx'), /barFor\(factory, designs\)/)
+  assert.match(page, /designs=\{designs\}/)
 })
 
 test('toDesigns keeps the groups, drops platforms and paths it does not serve, and tells failures from "no factory"', () => {

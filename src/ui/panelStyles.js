@@ -26,9 +26,6 @@ export const PANEL_CSS = `
 /* the focus ring of Hermes' buttons (border in the ring colour + 3 px halo), radius 4 px, weight 500 */
 .oc-x:focus-visible,.oc-btn:focus-visible,.oc-toggle:focus-visible,.oc-gear:focus-visible,.oc-legend-btn:focus-visible,.oc-btn-open:focus-visible,.oc-gbtn:focus-visible{${RING_FOCUS}}
 .oc-btn-open{font-weight:500}
-/* skip link, first stop of the page; invisible until the keyboard reaches it, then over the header */
-.oc-skip:not(:focus){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.oc-skip:focus{position:absolute;z-index:60;top:8px;left:50%;transform:translateX(-50%);padding:6px 14px;font-size:12px;font-weight:500;text-decoration:none;color:var(--foreground);background:${CARD};border:1px solid var(--ui-accent);border-radius:4px;box-shadow:0 4px 14px color-mix(in oklab, var(--foreground) 24%, transparent);outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-pbody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 14px 16px;display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain}
 .oc-pbody > *{flex:0 0 auto}
 .oc-psec h3{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:${SOFT}}

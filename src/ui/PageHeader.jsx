@@ -87,11 +87,11 @@ function MoreMenu({ items, label }) {
 }
 
 /**
- * The header, one row: the brand, the live state in three buttons (working, decisions, agents: each one takes you to what it counts),
- * the game badge, then the actions: replay, resources, recruit, (decorator), the panel and the settings. Under 1500 px of pane the labels
+ * The header, one row: the brand, the live state in three buttons (working, decisions, agents: each one takes you to what it counts in the panel),
+ * the game badge, then the actions: replay, resources, recruit, (decorator) and the settings. Under 1500 px of pane the labels
  * are icons (their text stays in aria-label and title); in a narrow pane only the decisions pill, the badge, « more » and the settings stay.
  */
-export function PageHeader({ t, counts, decisionCount, game, onBadge, onGo, replayOn, replay, usage, recruit, campaign, decor, panel, gear, narrow }) {
+export function PageHeader({ t, title = t('title'), counts, decisionCount, game, onBadge, onGo, replayOn, replay, usage, recruit, campaign, decor, gear, narrow }) {
   const more = []
   if (replay) more.push({ key: 'replay', icon: 'replay', label: t('replay.open'), pressed: replayOn, disabled: replay.disabled, why: replay.disabled ? t('replay.openBusy') : '', onClick: replay.onClick })
   if (usage) more.push({ key: 'usage', icon: 'usage', label: t('usage.open'), onClick: usage.onClick })
@@ -102,7 +102,7 @@ export function PageHeader({ t, counts, decisionCount, game, onBadge, onGo, repl
     <header className="ux-top">
       <div className="ux-brand">
         <span className="mk" aria-hidden="true"><Icon name="house" size={20} /></span>
-        <h1>{t('title')}</h1>
+        <h1>{title}</h1>
       </div>
       {counts.total > 0 ? (
         <div className="ux-live" role="group" aria-label={t('ux.pill.label')}>
@@ -145,12 +145,6 @@ export function PageHeader({ t, counts, decisionCount, game, onBadge, onGo, repl
         {decor ? (
           <button type="button" className="ux-b ico" data-decor-open title={t('llm.decor.openTip')} aria-label={t('llm.decor.open')} onClick={decor.onClick}>
             <Icon name="spark" />
-          </button>
-        ) : null}
-        {panel ? <span className="sep" aria-hidden="true" /> : null}
-        {panel ? (
-          <button ref={panel.ref} type="button" className={`ux-b ico${replayOn ? ' keep' : ''}`} data-panel-toggle aria-expanded={panel.open} aria-controls="oc-panel" title={panel.open ? t('panel.hideTip') : t('panel.showTip')} aria-label={panel.open ? t('panel.hide') : t('panel.show')} onClick={panel.onClick}>
-            <Icon name="panel" />
           </button>
         ) : null}
         {narrow && more.length ? <MoreMenu items={more} label={t('ux.more')} /> : null}

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { alertsOf, foldAlerts } from '../../src/core/alerts.js'
 import { OLD_AFTER_MS, SORTS, byAge, decisionRows, groupRows, isOld, isSort, onlyProject, shortAge } from '../../src/core/decisions.js'
-import { BAR, NARROW_AT, TABS, barOf, isNarrow, isTab, tabForKey } from '../../src/core/tabs.js'
+import { NARROW_AT, TABS, isNarrow, isTab, tabForKey } from '../../src/core/tabs.js'
 import { messages } from '../../src/i18n/index.js'
 import { PROJECT_HUES, hueOfSlug, layoutScene, projectColor, projectRanks, toSceneModel } from '../../src/scene/index.js'
 import { PAGE_CSS } from '../../src/ui/pageStyles.js'
@@ -118,15 +118,12 @@ test('alerts: a narrow pane folds them into the worst one + a count', () => {
 })
 
 /* ---------- tabs ---------- */
-test('tabs: four in the panel (Decisions first), four in the bar of a narrow pane (the Agent view is reached from an agent)', () => {
+test('tabs: four in the panel page (Decisions first)', () => {
   assert.deepEqual([...TABS], ['decisions', 'agent', 'projects', 'journal'])
-  assert.deepEqual([...BAR], ['office', 'decisions', 'projects', 'journal'])
   assert.equal(NARROW_AT, 700)
   assert.deepEqual([isNarrow(0), isNarrow(700), isNarrow(701)], [false, true, false], 'unmeasured is not narrow')
   assert.equal(isTab('agent'), true)
   assert.equal(isTab('office'), false)
-  assert.equal(barOf('agent'), 'office')
-  assert.equal(barOf('journal'), 'journal')
 })
 
 test('tabs keyboard (WAI-ARIA): arrows wrap, Home / End jump, other keys are not taken', () => {
@@ -141,7 +138,7 @@ test('tabs keyboard (WAI-ARIA): arrows wrap, Home / End jump, other keys are not
 
 /* ---------- the page's sources and styles ---------- */
 test('the new stylesheet and components hold no colour literal: theme variables only', () => {
-  for (const f of ['pageStyles.js', 'PageHeader.jsx', 'AlertRail.jsx', 'ProjectDock.jsx', 'DecisionCard.jsx', 'DecisionsTab.jsx', 'AgentTab.jsx', 'ProjectsTab.jsx', 'JournalTab.jsx', 'TabBar.jsx', 'Popover.jsx', 'icons.jsx']) {
+  for (const f of ['pageStyles.js', 'PageHeader.jsx', 'AlertRail.jsx', 'ProjectDock.jsx', 'DecisionCard.jsx', 'DecisionsTab.jsx', 'AgentTab.jsx', 'ProjectsTab.jsx', 'JournalTab.jsx', 'PanelPage.jsx', 'Popover.jsx', 'icons.jsx']) {
     const text = src(`src/ui/${f}`)
     assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b(?![\w-])/, `${f}: no hex colour`)
     assert.doesNotMatch(text, /\brgba?\(|\bhsla?\(|\boklch\(\s*[\d.]/, `${f}: no colour function with a literal`)

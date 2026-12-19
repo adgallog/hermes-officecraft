@@ -125,9 +125,9 @@ export const PAGE_CSS = `
 .ux-al.warn .ux-i:first-child{color:${ORANGE}}
 .ux-al.info{border-style:dashed;color:${T2}}
 .ux-al .chev{color:${T3}}
-/* ---------- main: the stage (scene + dock) and the panel ---------- */
-.ux-main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;flex:1 1 auto;min-width:0;min-height:0}
-.ux-main.nopanel{grid-template-columns:minmax(0,1fr)}
+/* ---------- main: the stage (scene + dock), or the panel page's tabs; beside the stage only the replay's journal (withpanel) ---------- */
+.ux-main{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;flex:1 1 auto;min-width:0;min-height:0}
+.ux-main.withpanel{grid-template-columns:minmax(0,1fr) 360px}
 .ux-stage{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;overflow:hidden;background:${CARD}}
 .ux-stage .oc-box{flex:1 1 auto;border:0;border-radius:0;padding:8px 0 4px}
 .ux-stage .oc-box.oc-listing{padding:8px 12px}
@@ -153,7 +153,7 @@ export const PAGE_CSS = `
 .ux-sel{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;flex:0 0 auto;min-width:0;padding-left:8px;border-left:1px solid ${EDGE}}
 .ux-sel>b{font-size:12.5px;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ux-sel .oc-portrait{width:24px;height:24px;border-radius:6px;border:0}
-/* ---------- the panel: four tabs (WAI-ARIA tab list), one scrolling body ---------- */
+/* ---------- the panel page: the tabs (WAI-ARIA tab list), one scrolling body ---------- */
 .ux-panel{container:uxp / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
 .ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE};overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .ux-tabs::-webkit-scrollbar{display:none}
@@ -501,17 +501,9 @@ export const PAGE_CSS = `
 .ux-pop.menu button{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--foreground);font:inherit;text-align:left;cursor:pointer}
 .ux-pop.menu button .why{display:block;margin-left:8px;font-size:11px;color:${T3};white-space:normal}
 .ux-pop.menu button:hover{background:color-mix(in oklab, var(--foreground) 6%, transparent)}
-/* ---------- bottom tab bar of a narrow pane ---------- */
-.ux-bar{display:none}
-.ux-bar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:56px;padding:0 4px;border:0;background:transparent;color:${T3};font:inherit;font-size:11px;font-weight:600;cursor:pointer}
-.ux-bar button[aria-selected="true"]{color:var(--ui-accent)}
-.ux-bar button[aria-selected="true"]::before{content:"";position:absolute;top:0;left:25%;right:25%;height:2px;border-radius:2px;background:var(--ui-accent)}
-.ux-bar .ux-n{position:absolute;top:4px;left:calc(50% + 4px);min-width:16px;height:16px;border-radius:8px;font-size:11px;background:${ink(ORANGE)};color:${CARD}}
-.ux-bar .ux-n.work{background:${ink('var(--ui-accent)')}}
 /* a very wide pane (1920 px window: 1250 px stage). The panel is a little wider and ends with its content instead of a card with a void; the project chips share the dock */
 @container ux (min-width: 1500px){
-  .ux-main{grid-template-columns:minmax(0,1fr) 400px}
-  .ux-panel{align-self:start;max-height:100%;min-height:min(100%,320px)}
+  .ux-main.withpanel{grid-template-columns:minmax(0,1fr) 400px}
   .ux-dk-l .ux-pj:not(.all){flex:1 0 auto;max-width:260px}   /* from their content width, never shrunk (the row scrolls instead of cutting a name) */
   .ux-dk-l .ux-pj .n{margin-left:auto}
   .ux-gs.cmp{display:none}
@@ -524,12 +516,10 @@ export const PAGE_CSS = `
 }
 /* ---------- a medium pane (up to 1320 px) ---------- */
 @container ux (max-width: 1320px){
-  .ux-main{grid-template-columns:minmax(0,1fr) 328px}
-  /* the panel is 328 px wide from here down: « Launch » and « Cancel the campaign » must share one row, so the cancel says « Cancel » */
+  .ux-main.withpanel{grid-template-columns:minmax(0,1fr) 328px}
+  /* the cards are narrow from here down: « Launch » and « Cancel the campaign » must share one row, so the cancel says « Cancel » */
   .ux-dc-o .ux-b.cx .full{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .ux-dc-o .ux-b.cx .short{display:inline}
   .ux-lvp.agents{display:none}
-  .ux-tab svg{display:none}
-  .ux-tab{padding:0 8px}
   .ux-top{gap:12px}
   .ux-gs{padding:0 8px}
   .ux-kpis-wide{display:none}
@@ -537,7 +527,7 @@ export const PAGE_CSS = `
 @container ux (max-width: 1180px){ .ux-pj.all b{display:none} }
 /* a pane under 980 px (a 1024 window with the host sidebar open): tighter gaps. The word of the « working » pill stays: the badge is compact and has no caption to give up first */
 @container ux (max-width: 980px){ .ux-top{gap:8px} .ux-acts{gap:4px} .ux-acts .sep{margin:0} }
-/* ---------- a narrow pane (<= 700 px): one view at a time, the bar at the bottom ---------- */
+/* ---------- a narrow pane (<= 700 px) ---------- */
 @container ux (max-width: 700px){
   .ux-top{gap:8px;min-height:40px}
   .ux-brand h1{font-size:15px}
@@ -550,7 +540,6 @@ export const PAGE_CSS = `
   .ux-acts .ux-b:not(.keep){display:none}
   .ux-acts .sep{display:none}
   .ux-acts .only-n{display:inline-flex}
-  .ux-main{grid-template-columns:minmax(0,1fr)}
   .ux-stage .oc-box{padding:0}
   /* in the replay of a 380 px pane the list of desks keeps its height: only what the past needs stays above it (no note, banner sentence nor window ends) */
   .ux-stage[data-replaying] .oc-list>p{display:none}
@@ -567,7 +556,6 @@ export const PAGE_CSS = `
   .ux-sel .ux-st .w{display:none}
   .ux-sel:has(.oc-btn-open) .oc-legend-btn span{display:none}
   .ux-sel:has(.oc-btn-open) .oc-legend-btn{width:28px;padding:0}
-  .ux-tabs{display:none}
   /* the page already frames the panel: a second frame (border and inner margin) would cost a card; the cards keep their own edge */
   .ux-panel{border:0;border-radius:0;background:transparent}
   .ux-pbody{padding:0 0 12px;scrollbar-gutter:auto}
@@ -585,8 +573,6 @@ export const PAGE_CSS = `
   [data-inbox] > .ux-pbar:not(.flt) + div > .ux-grp .ln{display:none}   /* the name of the project gets the room the rule would take */
   [data-inbox] > .ux-pbar:not(.flt) + div > ul{order:2;flex:1 0 100%;margin-top:8px}
   [data-inbox] > .ux-pbar:not(.flt) + ul{margin-top:12px}
-  .ux-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:0 0 auto;margin:0 -16px -12px;border-top:1px solid ${EDGE};background:${CARD}}
-  .ux-panel{border-radius:12px}
 }
 @container ux (max-width: 420px){ .ux-brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)} }
 /* ---------- a finger (pointer: coarse): 40 px at least for every target, 8 px between two of them; nothing changes under a mouse ----------

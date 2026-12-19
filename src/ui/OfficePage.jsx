@@ -1,42 +1,28 @@
 import { EmptyState, host, useQueryClient, useValue } from '@hermes/plugin-sdk'
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 
+import { PANEL_ROUTE } from '../constants.js'
 import { resolveLight } from '../core/daylight.js'
-import { computeGame, decorOf, keepSeenWhilePartial, unlockAnnouncement } from '../core/game.js'
-import { gameInputsKey } from '../core/gamekey.js'
-import { sceneProfiles } from '../core/history.js'
-import { modelOf, withWorkerModels } from '../core/models.js'
-import { withNonEmptySessions } from '../core/roster.js'
-import { buildOffice, summarizeOffice } from '../core/office.js'
+import { decorOf, unlockAnnouncement } from '../core/game.js'
+import { requestPanel, takeReplayRequest } from '../core/handoff.js'
+import { modelOf } from '../core/models.js'
+import { summarizeOffice } from '../core/office.js'
 import { focusSelector } from '../core/orderflow.js'
-import { drawerKeyCloses, foldPlan, forcedStep, pageModel, partialSources, panelCloseEffects, panelToggle, sceneFitsBeside } from '../core/page.js'
-import { commandDefs } from '../core/achievements.js'
+import { drawerKeyCloses, pageModel } from '../core/page.js'
 import { trophyPayload } from '../core/notify.js'
-import { llmView, manualProfiles, withModelRoles } from '../core/llm.js'
+import { llmView, manualProfiles } from '../core/llm.js'
 import { relaysOfOffice } from '../core/seating.js'
 import { thoughtRoles } from '../core/thoughts.js'
-import { clampCursor, clockLabel, journalOf, livePollMs, nightSummary, nightWindow, officeAt, replayKeyExits, replayPollNeeded } from '../core/replay.js'
-import { JOURNAL_FETCH, isBusy, journalServed, offeredWrites } from '../core/orders.js'
+import { clampCursor, clockLabel, journalOf, nightSummary, nightWindow, officeAt, replayKeyExits, replayPollNeeded } from '../core/replay.js'
+import { isBusy } from '../core/orders.js'
 import { badgesOf, cardRef, newAttention, newBadges, newQuiet, quietNow, topStats } from '../core/panel.js'
 import { formatSpan } from '../core/hud.js'
 import { alertsOf } from '../core/alerts.js'
-import { shouldRecheckHealth } from '../core/health.js'
-import { isSort } from '../core/decisions.js'
-import { designGateCount, designsOn } from '../core/designs.js'
-import { factoryOn } from '../core/factory.js'
-import { isTab } from '../core/tabs.js'
-import { recallSelection, rememberSelection, rememberedSelection } from '../core/uistate.js'
-import { $gameMode, $lightPref, $motionPref, $nightPref, $officeSize, $panelOpen, $seatChoice, readSeen, setPanelOpen, setSeatChoice, writeSeen } from '../data/prefs.js'
-import { useApprovals } from '../data/approvals.js'
-import { JOURNAL_POLL_MS, useOrderJournal, useOrders } from '../data/orders.js'
-import { forgetDraft, useLlm } from '../data/llm.js'
-import { reviseDraftToForget } from '../core/reviseDraft.js'
+import { $gameMode, $lightPref, $motionPref, $nightPref, $officeSize, $seatChoice, readSeen, setSeatChoice, writeSeen } from '../data/prefs.js'
 import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
-import { useDesigns } from '../data/designs.js'
-import { useFactory } from '../data/factory.js'
-import { HISTORY_POLL_MS, LIVE_KEY, PAGE_POLL_MS, ROSTER_KEY, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
+import { LIVE_KEY, ROSTER_KEY } from '../data/queries.js'
 import { useSprites } from '../data/sprites.js'
 import { AlertRail } from './AlertRail.jsx'
 import { ProfileNotice } from './ProfileNotice.jsx'
@@ -50,7 +36,6 @@ import { PAGE_CSS } from './pageStyles.js'
 import { ProjectColors, useProjectColors } from './ProjectChip.jsx'
 import { dockBoards } from '../core/dock.js'
 import { ProjectDock } from './ProjectDock.jsx'
-import { TabBar } from './TabBar.jsx'
 import { OrderBar } from './Orders.jsx'
 import { ReplayBar } from './ReplayBar.jsx'
 import { ReplayPanel } from './ReplayPanel.jsx'
@@ -60,39 +45,23 @@ import { UsageDialog } from './UsageDialog.jsx'
 import { USAGE_CSS } from './usageStyles.js'
 import { SeatingDialog } from './SeatingDialog.jsx'
 import { SettingsGear } from './SettingsGear.jsx'
-import { SidePanel } from './SidePanel.jsx'
-import { focusBackTarget, skipPlan } from './targets.js'
+import { focusBackTarget } from './targets.js'
 import { EmptyOffice } from './EmptyOffice.jsx'
 import { usePartialStreaks } from './usePartialStreaks.js'
-import { canOpenKanban, canOpenSession, openDeskSession, openKanban } from './openSession.js'
+import { canOpenSession, openDeskSession } from './openSession.js'
 import { postcardName, savePostcard } from './postcard.js'
 import { toSceneModel } from '../scene/index.js'
 import { PANEL_CSS } from './panelStyles.js'
 import * as s from './styles.js'
-import { usePageClock } from './usePageClock.js'
+import { useOfficeData } from './useOfficeData.js'
 import { useT } from './useT.js'
-
-
-/** Content width of an element, measured; 0 until the first measure. No timer: a ResizeObserver, disconnected on unmount. */
-function useWidth(ref) {
-  const [w, setW] = useState(0)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver !== 'function') return undefined
-    const ro = new ResizeObserver(entries => {
-      const r = entries[0]?.contentRect
-      if (r) setW(prev => (prev === Math.floor(r.width) ? prev : Math.floor(r.width)))
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
-}
+import { useWidth } from './useWidth.js'
 
 /**
- * The page draws the office (isometric canvas + HUD, or the same facts as a list in a narrow pane) and,
- * beside it, a read-only side panel (inspector, decisions waiting, chains, journal) that is a drawer in a narrow pane.
- * One query per source (roster, /live, /history), polled by useQuery; the scene only repaints what changed.
+ * The page draws the office (isometric canvas + HUD, or the same facts as a list in a narrow pane), full width, with the project dock under
+ * it. What used to sit beside it (inspector, decisions waiting, chains, journal) is the panel page (PanelPage.jsx); an agent or a counter
+ * clicked here opens it, through src/core/handoff.js. The one panel left is the replay's journal of facts, while a past moment is shown.
+ * One query per source (roster, /live, /history), polled by useQuery (useOfficeData); the scene only repaints what changed.
  */
 export function OfficePage({ ctx }) {
   const t = useT()
@@ -102,72 +71,12 @@ export function OfficePage({ ctx }) {
   const [replayKind, setReplayKind] = useState('night')
   const [cursor, setCursor] = useState(null)   // ms, null until the facts are read
   const [factFilter, setFactFilter] = useState({ board: null, agent: null, group: null, all: false })
-  const roster = useRoster(livePollMs(replayOn, PAGE_POLL_MS))
-  const health = useBackendHealth(ctx)
-  const reads = health.data?.reads ?? []
-  const live = useLive(ctx, reads.includes('live'), livePollMs(replayOn, PAGE_POLL_MS))
-  // health cached as present, then the user switched profile: /live fails like a wrong profile -> ask /health again (src/core/health.js)
-  const recheckAt = useRef(0)
-  useEffect(() => {
-    const now = Date.now()
-    if (!shouldRecheckHealth(health.data, live.error, recheckAt.current, now)) return
-    recheckAt.current = now
-    health.refetch()
-  }, [live.errorUpdatedAt])   // eslint-disable-line react-hooks/exhaustive-deps
-  const history = useHistory(ctx, reads.includes('history'), livePollMs(replayOn, HISTORY_POLL_MS))
+  const { roster, health, reads, live, history, llmState, orders, writes, approvals, desks, selected, setSelected, liveOffice, liveNow, game, profiles, clock } = useOfficeData(ctx, { replayOn })
   useSprites(ctx, reads.includes('sprites'))   // custom sprite packs (docs/SPRITES.md): read here, drawn by the scene
-  // the LLM functions' state (switches, month's spend, fiches), read from the agent half: never a model call; once on mount, then once a minute at most
-  const llmQuery = useLlm({ enabled: reads.includes('llm'), poll: !replayOn })
-  // the decision box. Orders exist only when the agent half announces them (/health capabilities); the journal only when it serves it.
-  const served = journalServed(health.data)
-  const orders = useOrders(ctx, { audit: served, replay: replayOn })   // no order on the past (the reducer refuses every request while `replay`)
-  // an applied revision ends the kept draft of that bot even when the Agent tab was unmounted during the 6 s window (this page is always mounted)
-  const draftClient = useQueryClient()
-  const outcome = orders.state.outcome
-  useEffect(() => {
-    const id = reviseDraftToForget(outcome, llmQuery.data?.pending?.revise)
-    if (id) forgetDraft('revise', id, draftClient)
-  }, [outcome])   // eslint-disable-line react-hooks/exhaustive-deps
-  const writes = useMemo(() => offeredWrites(health.data), [health.data])
-  // Hermes approvals (events + reads of `approval.pending`), answered through the same order machine
-  const approvals = useApprovals()
-  const orderJournal = useOrderJournal(ctx, served, livePollMs(replayOn, JOURNAL_POLL_MS))
   const lightPref = useValue($lightPref)
   const motionPref = useValue($motionPref)
   const gameOn = useValue($gameMode)
-  // the selection lives in a module memory (leaving the page unmounts this tree, coming back finds it again); the
-  // side panel of a wide pane is a layout preference kept by ctx.storage. Only the drawer of a narrow pane is transient.
-  const [selected, setSelectedState] = useState(() => rememberedSelection())
-  const setSelected = useCallback(name => { setSelectedState(rememberSelection(name)) }, [])
-  const wideOpen = useValue($panelOpen)
-  // a wide pane shows the panel beside the office, on one of four tabs; a narrow one shows ONE view at a time (the office, or
-  // the panel on that tab). `drawerOpen` is the narrow « the panel is the view » (kept under its name: replay and keyboard read it).
-  const [tab, setTabState] = useState('decisions')
-  const setTab = useCallback(k => { if (isTab(k)) setTabState(k) }, [])
-  // the panel yields to the office. `art` = what the scene measured (sceneFitsBeside); `forced` = the user opened the panel
-  // although the office no longer fits beside it (the panel shows, the office is a list and says why).
-  const [art, setArt] = useState(null)
-  const [forced, setForced] = useState(false)
-  const [folded, setFolded] = useState(false)   // the page folded the panel because the office would fall to a list beside it (src/core/page.js foldStep)
-  const [held, setHeld] = useState(null)   // pane width at which the user opened the panel by hand (the page does not fold it again there)
-  const [refused, setRefused] = useState('')   // key of the inputs of the last fold (src/core/page.js foldPlan)
-  const [officeView, setOfficeView] = useState(true)
-  // the « Factory » tab: only while the agent half announces the read (a software factory was found); read only while the tab is shown
-  const hasFactory = factoryOn(health.data)
-  const [factoryProduct, setFactoryProduct] = useState(null)
-  const factoryQuery = useFactory(ctx, { enabled: hasFactory && tab === 'factory', product: factoryProduct })
-  const factory = hasFactory ? { query: factoryQuery, product: factoryProduct, onProduct: setFactoryProduct } : null
-  // the « Designs » tab: the same rule (the agent half announces `designs`); read only while the tab is shown, the badge comes from /live
-  const hasDesigns = designsOn(health.data)
-  const [designSlug, setDesignSlug] = useState(null)
-  const designsQuery = useDesigns(ctx, { enabled: hasDesigns && tab === 'designs' })
-  const designs = hasDesigns ? { query: designsQuery, slug: designSlug, onSlug: setDesignSlug, ctx } : null
-  const drawerOpen = !officeView
-  const setDrawerOpen = useCallback(v => setOfficeView(prev => !(typeof v === 'function' ? v(!prev) : v)), [])
-  const [project, setProject] = useState(null)   // the project filter of the dock, the lists and the journal
-  const [sortPref, setSortPref] = useState('project')
-  const sort = isSort(sortPref) ? sortPref : 'project'
-  const [jfilter, setJfilter] = useState('all')
+  const [project, setProject] = useState(null)   // the project filter of the dock
   const [hireOpen, setHireOpen] = useState(false)   // the recruitment window
   const usageBtnRef = useRef(null)
   const pageRef = useRef(null)
@@ -189,35 +98,16 @@ export function OfficePage({ ctx }) {
   const vitrineFrom = useRef(null)
   const openVitrine = useCallback(() => { vitrineFrom.current = document.activeElement; setVitrineOpen(true) }, [])
   const closeVitrine = useCallback(() => { setVitrineOpen(false); setTimeout(() => vitrineFrom.current?.focus?.(), 0) }, [])
-  const toggleRef = useRef(null)
+  const [replayPanelOpen, setReplayPanelOpen] = useState(true)   // the replay's journal of facts, while a past moment is shown
   const headRef = useRef(null)
   const width = useWidth(pageRef)
   const sheet = settingsSheet(width)
-
-  const desks = roster.data?.desks ?? []
-  // what the Agent tab needs of the roster that `office.agents` does not carry (the description to read and to revise)
-  const bots = useMemo(() => new Map(desks.map(d => [d.name, { description: d.description ?? '', cut: d.descriptionCut === true, isDefault: d.isDefault === true }])), [desks])
-  // an agent that no longer exists is forgotten (only judged once the roster answered with someone: an empty read knows nothing)
-  useEffect(() => {
-    if (!desks.length) return
-    const kept = recallSelection(desks.map(d => d.name))
-    if (kept !== selected) setSelectedState(kept)
-  }, [desks, selected])
-  const clock = usePageClock()   // the page clock moves by the minute and at the day/night switch, not only when a read changes
-  const { office: liveOffice, nowMs: liveNow } = useMemo(() => {
-    const now = Date.now()
-    const built = buildOffice(desks, live.data ?? null, now)
-    // what /history says the worker session really ran with, next to the card's pinned model
-    return { office: { ...built, agents: withNonEmptySessions(withWorkerModels(built.agents, history.data ?? null), history.data ?? null) }, nowMs: now }
-  }, [desks, live.data, history.data, clock])
 
   // the facts of a window (GET /replay), read once when the window is chosen; the cursor and the journal work on that answer in memory.
   const replayServed = reads.includes('replay')
   const replayTo = useRef(0)   // the end of the window on screen (the previous render's): the poll decision needs it before the new answer
   const nightPref = useValue($nightPref)
   const nightWin = useMemo(() => nightWindow(Date.now(), nightPref), [nightPref, clock])
-  // « what happened this night »: read when the page opens (and once a minute while the night lasts and the present is shown)
-  const nightQuery = useReplay(ctx, { enabled: replayServed, kind: 'night', night: nightPref, anchor: nightWin.from, poll: nightWin.ongoing && !replayOn })
   const replayRead = useReplay(ctx, {
     enabled: replayServed && replayOn, kind: replayKind, night: nightPref, anchor: nightWin.from,
     // the window gains facts only while it ends now, and they matter only with the cursor on the live edge (src/core/replay.js)
@@ -237,45 +127,17 @@ export function OfficePage({ ctx }) {
   const entries = useMemo(() => (replayData ? journalOf(replayData) : []), [replayData])
   const office = replayOffice ?? liveOffice
   const nowMs = replayOffice ? cursorMs : liveNow
-  // skill objects and diploma come from /history; absent or failed -> {} (outfits from name + roster description only)
-  const factProfiles = useMemo(() => sceneProfiles(history.data ?? null, liveOffice.agents, liveNow), [history.data, liveOffice.agents, liveNow])
-  // game layer: recomputed from the real history on every read; sober mode (game off) computes and shows nothing,
-  // and so does a page whose /history or /live has not answered (no agent half, first read pending): nothing invented
-  // what the page decides (narrow or wide, panel open, body, sober, banner) is src/core/page.js; this component wires it
+  const replayPanelShown = replayOn && Boolean(replayData) && replayPanelOpen   // the replay's journal of facts: beside the office, a drawer over it in a narrow pane
+  // what the page decides (narrow or wide, body, sober, banner) is src/core/page.js; this component wires it
   const streaks = { live: usePartialStreaks(live.data, live.dataUpdatedAt), history: usePartialStreaks(history.data, history.dataUpdatedAt) }   // a blip is not said
   const model = pageModel({
     streaks,
-    width, drawerOpen, wideOpen, forced, folded, art, deskCount: desks.length, gameOn, history: history.data ?? null, office: liveOffice,
+    width, deskCount: desks.length, gameOn, history: history.data ?? null, office: liveOffice,
     roster: { isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data) },
     live: { data: live.data ?? null, dataUpdatedAt: live.dataUpdatedAt, errorUpdatedAt: live.errorUpdatedAt }
   })
-  const { sober, narrow, panelOpen } = model
-  // one step at a time from what the scene measured: fold when it really fell to a list, unfold with room to spare; a forced panel whose scene
-  // is drawn again (the window grew) is an ordinary open panel
-  useEffect(() => {
-    if (narrow) return
-    if (held != null && held !== width) { setHeld(null); return }   // the width changed: the hand-opened panel is an ordinary one again
-    const next = foldPlan({ folded, refused, wideOpen, paneW: width, art, held })   // a fold is only undone once its inputs changed, and never on a stale reading
-    const release = Boolean(forced && art) && !forcedStep({ forced, paneW: width, art })   // only once the office is drawn beside the panel, as read with it shown
-    if (release) setForced(false)
-    const nextFolded = release ? false : next.folded
-    if (nextFolded !== folded) setFolded(nextFolded)
-    if (next.refused !== refused) setRefused(next.refused)
-  }, [narrow, folded, refused, wideOpen, width, art, forced, held])
-  // « Command »: the three achievements of the orders, read from the audit journal (none while the journal is not served or not read)
-  const command = useMemo(() => commandDefs(orderJournal.data ?? null, JOURNAL_FETCH), [orderJournal.data])
-  // a trophy already seen does not vanish while a source is unreadable (« to be re-checked » until the whole reading is back)
-  const unreadable = !history.data?.ok || partialSources(live.data ?? null, history.data ?? null).length > 0
-  // the game is recomputed when what it reads changes (src/core/gamekey.js), not at every /live read: the body carries a timestamp and the
-  // heartbeats move, so the office object is new each time while the game stays the same (40 000 events cost ~90 ms a read, 720 reads an hour)
-  const gameKey = useMemo(() => gameInputsKey(liveOffice, liveNow, history.data ?? null), [liveOffice, liveNow, history.data])
-  const game = useMemo(() => keepSeenWhilePartial(computeGame(history.data ?? null, liveOffice, liveNow, { sober }, command), readSeen(), unreadable), [history.data, gameKey, sober, command, unreadable])   // eslint-disable-line react-hooks/exhaustive-deps
+  const { sober, narrow } = model
   const gameDecor = useMemo(() => decorOf(game), [game])
-  // what the model chose (fiches kept by the agent half), drawn by the engine only while its function is ON, and never in sober
-  // mode (« nothing LLM shown »). A role picked by hand still wins over the model's (wardrobe roleOf); the game never sees these roles.
-  const llmState = llmQuery.data ?? null
-  const roleView = useMemo(() => llmView(llmState, sober), [llmState, sober])   // src/core/llm.js: one decision, tested by value
-  const profiles = useMemo(() => withModelRoles(factProfiles, roleView.roles), [factProfiles, roleView])
   // wall art (the real milestones of the game), seating (the real hand-offs between agents) and thought bubbles (agents at work)
   const seatChoice = useValue($seatChoice)
   const officeSize = useValue($officeSize)
@@ -356,6 +218,7 @@ export function OfficePage({ ctx }) {
     setReplayKind(kind)
     setCursor(null)
     setFactFilter({ board: null, agent: null, group, all: false })
+    setReplayPanelOpen(true)
     setReplayOn(true)
   }, [busy])
   const exitReplay = useCallback(() => {
@@ -365,6 +228,14 @@ export function OfficePage({ ctx }) {
     queryClient.refetchQueries({ queryKey: ROSTER_KEY })
     giveFocusBack('[data-replay-open]')
   }, [queryClient, giveFocusBack])
+  // the panel page asked for the replay of the night (its summary's buttons): taken once, and started when the replay is served
+  const [replayAsk, setReplayAsk] = useState(null)
+  useEffect(() => { setReplayAsk(takeReplayRequest()) }, [])
+  useEffect(() => {
+    if (!replayAsk || !replayServed || !desks.length) return
+    setReplayAsk(null)
+    enterReplay('night', replayAsk.group)
+  }, [replayAsk, replayServed, desks.length, enterReplay])
   const chooseWindow = useCallback(kind => { setReplayKind(kind); setCursor(null) }, [])
   // Escape leaves the replay, unless something nearer is open (the dialogs, the settings, the narrow drawer: they take Escape first)
   const dialogOpen = hireOpen || decorOpen || seatOpen || campaignOpen
@@ -372,11 +243,11 @@ export function OfficePage({ ctx }) {
     if (!replayOn) return undefined
     const onKey = e => {
       const settings = Boolean(document.querySelector('[data-settings-panel]'))
-      if (replayKeyExits({ key: e.key, dialogOpen: dialogOpen || settings, drawerOpen, narrow, defaultPrevented: e.defaultPrevented })) exitReplay()
+      if (replayKeyExits({ key: e.key, dialogOpen: dialogOpen || settings, drawerOpen: replayPanelShown, narrow, defaultPrevented: e.defaultPrevented })) exitReplay()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [replayOn, dialogOpen, drawerOpen, narrow, exitReplay])
+  }, [replayOn, dialogOpen, replayPanelShown, narrow, exitReplay])
   // the keyboard lands on the cursor once the facts are there (arrows move it at once)
   const focused = useRef(false)
   useEffect(() => {
@@ -395,11 +266,8 @@ export function OfficePage({ ctx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayData])
 
-  // « what happened this night »: the counted summary of the night's window, for the panel (and for the replay's own window)
-  const nightData = nightQuery.data ?? null
-  const nightSum = useMemo(() => (nightData ? nightSummary(nightData, { from: nightData.fromMs, to: nightData.toMs, ongoing: nightData.ongoing }) : null), [nightData])
+  // the counted summary of the replay's window, for its journal
   const windowSum = useMemo(() => (replayData ? nightSummary(replayData, { from: replayData.fromMs, to: replayData.toMs, ongoing: replayData.ongoing }) : null), [replayData])
-  const nightCard = useMemo(() => (nightSum && !replayOn ? { summary: nightSum, onShow: group => enterReplay('night', group), onReplay: () => enterReplay('night') } : null), [nightSum, replayOn, enterReplay])
   const replayCounts = useMemo(() => (replayOn && replayOffice ? summarizeOffice(replayOffice) : null), [replayOn, replayOffice])
   const replayStatus = replayRead.isError ? 'error' : !replayServed ? 'unavailable' : 'loading'
   // the moment on screen, said in the banner and again on the scene's own frame
@@ -409,51 +277,13 @@ export function OfficePage({ ctx }) {
     const desk = office.agents.find(a => a.name === name)
     if (desk) openDeskSession(desk)
   }
-  // a wide pane: open or close the panel (src/core/page.js panelToggle decides what is the preference and what is only forced)
-  const toggleWide = shown => {
-    const r = panelToggle({ shown, forced, folded, wideOpen, fits: sceneFitsBeside(width, art) })
-    if (r.wideOpen !== undefined) setPanelOpen(r.wideOpen)
-    setForced(r.forced)
-    setRefused('')   // a gesture of the user clears the page's refusal; a panel opened by hand holds at this width
-    setHeld(shown ? null : width)
+  // closing the replay's journal: the X that held the focus is about to unmount, the replay button takes it, not <body>
+  const closeReplayPanel = () => { setReplayPanelOpen(false); giveFocusBack('[data-replay-open]') }
+  // a counter, the badge or the dock's link asks for the panel page, on a tab and with an agent (src/core/handoff.js)
+  const goPanel = (tab, agent = null) => {
+    requestPanel({ tab, agent })
+    host.navigate(PANEL_ROUTE)
   }
-  const closePanel = () => {
-    const fx = panelCloseEffects({ narrow })   // what closing does is decided in src/core/page.js
-    if (fx.closeDrawer) setDrawerOpen(false)
-    if (fx.foldPanel) toggleWide(true)
-    if (fx.focusToggle) toggleRef.current?.focus()   // the X that held the focus is about to unmount: the toggle takes it, not <body>
-  }
-  // the skip link « Go to the details » puts the keyboard on the panel's title (opening the panel first when it is folded)
-  const skipPending = useRef(false)
-  const skipToDetails = e => {
-    e.preventDefault()
-    const plan = skipPlan({ panelOpen, narrow })   // decided in src/ui/targets.js, tested by value
-    if (plan.focusNow) headRef.current?.focus()
-    else {
-      skipPending.current = true
-      if (plan.open === 'drawer') setDrawerOpen(true)
-      else toggleWide(false)
-    }
-  }
-  useEffect(() => {
-    if (!panelOpen || !skipPending.current) return
-    skipPending.current = false
-    headRef.current?.focus()
-  }, [panelOpen])
-  const togglePanel = () => (narrow ? setDrawerOpen(v => !v) : toggleWide(panelOpen))
-  // a pill, the badge, a card or the bar asks for a tab: the panel opens on it (wide: unfolded; narrow: it becomes the view)
-  const goTab = k => {
-    setTab(k)
-    if (narrow) setOfficeView(false)
-    else if (!panelOpen) toggleWide(false)
-  }
-  const goView = k => (k === 'office' ? setOfficeView(true) : goTab(k))
-  // a click on the scene opens the Agent tab of a wide pane that is open (a narrow pane keeps the office: the dock says « Details »)
-  const selectAgent = name => {
-    setSelected(name)
-    if (name && !narrow && panelOpen) setTab('agent')
-  }
-  const pickAgent = name => { setSelected(name); setTab('agent') }
   const projectColors = useProjectColors(liveOffice.boards)
   const stats = topStats(office)
   const approvalRows = replayOn ? [] : approvals.view
@@ -470,18 +300,10 @@ export function OfficePage({ ctx }) {
     banner: model.banner,
     rosterOnly: office.mode === 'roster' && desks.length > 0 && Boolean(health.data)
   })), [replayOn, game, office, failingCrons, model.banner, desks.length, health.data])
-  // « open » orders of a waiting card: its worker's session (when the app has one), the kanban (no deep link to a card)
-  const openCard = useMemo(() => ({
-    session: card => {
-      const desk = office.agents.find(a => a.name === card.assignee)
-      return desk && canOpenSession(desk) ? () => openDeskSession(desk) : null
-    },
-    kanban: canOpenKanban() ? openKanban : null
-  }), [office])
-  // an order ends (outcome shown or cancelled): the keyboard goes back to the button that launched it, else to the panel, else to its toggle
+  // an order ends (outcome shown or cancelled): the keyboard goes back to the button that launched it, else to the journal's title
   const focusAfterOrder = out => {
     // which button takes the keyboard back is decided in src/core/orderflow.js (focusSelector)
-    const el = pageRef.current?.querySelector(focusSelector(out)) || headRef.current || toggleRef.current
+    const el = pageRef.current?.querySelector(focusSelector(out)) || headRef.current
     el?.focus()
   }
 
@@ -495,16 +317,15 @@ export function OfficePage({ ctx }) {
 
   // drawer: focus moves into it when it opens, Escape closes it and gives the focus back to its button
   useEffect(() => {
-    if (!(narrow && drawerOpen)) return undefined
+    if (!(narrow && replayPanelShown)) return undefined
     headRef.current?.focus()
     const onKey = e => {
-      if (!drawerKeyCloses({ narrow, drawerOpen }, e)) return
-      setDrawerOpen(false)
-      toggleRef.current?.focus()
+      if (!drawerKeyCloses({ narrow, drawerOpen: replayPanelShown }, e)) return
+      closeReplayPanel()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [narrow, drawerOpen])
+  }, [narrow, replayPanelShown])   // eslint-disable-line react-hooks/exhaustive-deps
 
   let body
   if (model.body === 'loading') {
@@ -519,8 +340,8 @@ export function OfficePage({ ctx }) {
     const canOpen = picked && !replayOn ? canOpenSession(picked) : false
     const why = picked ? (replayOn ? t('replay.noAction') : canOpen ? t('openSession', picked.label) : t('noSession', picked.label)) : ''
     body = (
-      <div className={`ux-main${panelOpen ? '' : ' nopanel'}`}>
-        {narrow && panelOpen ? null : <div className="ux-stage" data-replaying={replayOn ? '' : undefined}>
+      <div className={`ux-main${replayPanelShown && !narrow ? ' withpanel' : ''}`}>
+        <div className="ux-stage" data-replaying={replayOn ? '' : undefined}>
           {/* the past is marked on the scene itself (accent frame + the moment), not only in the banner above it */}
           {replayOn && replayData ? <span className="oc-rp-tag" aria-hidden="true" data-replay-tag><span className="oc-rp-dot" />{t('replay.banner', replayAt)}</span> : null}
           <OfficeScene
@@ -530,7 +351,7 @@ export function OfficePage({ ctx }) {
             nowMs={nowMs}
             night={night}
             selected={picked?.name ?? null}
-            onSelect={selectAgent}
+            onSelect={setSelected}
             onOpen={open}
             badges={badges}
             motion={replayOn ? 'reduced' : motionPref}   // « without invented animation »: the replay shows a state, it does not act it out
@@ -541,9 +362,7 @@ export function OfficePage({ ctx }) {
             grades={sober ? null : game.grades}
             exportRef={exportRef}
             project={project}
-            onFit={setArt}
             officeSize={officeSize}
-            listNote={model.listBeside ? { onClose: () => toggleWide(true) } : null}
           />
           {replayOn ? (
             <ReplayBar
@@ -572,14 +391,12 @@ export function OfficePage({ ctx }) {
             canOpen={canOpen}
             why={why}
             onOpen={() => open(picked.name)}
-            onDetails={() => goTab('agent')}
-            narrow={narrow}
-            showSel={!panelOpen}
+            onPanel={() => goPanel('agent', picked.name)}
             announce={announce}
             t={t}
           />
-        </div>}
-        {panelOpen && replayOn && replayData ? (
+        </div>
+        {replayPanelShown ? (
           <ReplayPanel
             replay={replayData}
             office={replayOffice}
@@ -591,46 +408,10 @@ export function OfficePage({ ctx }) {
             onFilter={setFactFilter}
             onAt={ms => setCursor(clampCursor(ms, replayData))}
             onShowGroup={group => setFactFilter(f => ({ ...f, group }))}
-            onClose={closePanel}
+            onClose={closeReplayPanel}
             drawer={narrow}
             headRef={headRef}
             t={t}
-          />
-        ) : panelOpen ? (
-          <SidePanel
-            office={office}
-            history={history.data ?? null}
-            profiles={profiles}
-            selected={picked?.name ?? null}
-            nowMs={nowMs}
-            onOpen={open}
-            canOpen={canOpen}
-            frozen={replayOn}
-            game={sober ? null : game}
-            readMs={live.dataUpdatedAt || nowMs}
-            tab={tab}
-            onTab={setTab}
-            narrow={narrow}
-            headRef={headRef}
-            orders={!replayOn && (writes.length || openCard.kanban) ? orders : null}
-            writes={replayOn ? [] : writes}
-            openCard={replayOn ? null : openCard}
-            journal={{ served, data: orderJournal.data ?? null, error: orderJournal.isError }}
-            approvals={approvalRows}
-            answer={replayOn ? null : orders}
-            night={nightCard}
-            project={project}
-            onProject={setProject}
-            sort={sort}
-            onSort={setSortPref}
-            jfilter={jfilter}
-            onJfilter={setJfilter}
-            decisions={decisionCount}
-            onModelFollowUp={followUpModel}
-            onPick={pickAgent}
-            bots={bots}
-            factory={factory}
-            designs={designs}
           />
         ) : null}
         {replayOn ? null : <OrderBar orders={orders} onFocusBack={focusAfterOrder} onModelFollowUp={followUpModel} />}
@@ -643,21 +424,19 @@ export function OfficePage({ ctx }) {
     <ProjectColors value={projectColors}>
       <div className="ux" style={s.page} lang={t.lang} ref={pageRef} data-motion={motionPref}>
         <style>{PANEL_CSS + REPLAY_CSS + USAGE_CSS + PAGE_CSS}</style>
-        {model.body === 'office' ? <a href="#oc-panel" className="oc-skip" data-skip onClick={skipToDetails}>{t('skipDetails')}</a> : null}
         <PageHeader
           t={t}
           counts={counts}
           decisionCount={desks.length ? decisionCount : null}
           game={showBadge ? game : null}
           onBadge={openVitrine}
-          onGo={goTab}
+          onGo={goPanel}
           replayOn={replayOn}
           replay={replayServed && desks.length > 0 ? { ref: replayBtnRef, disabled: !replayOn && busy, onClick: () => (replayOn ? exitReplay() : enterReplay()) } : null}
           usage={reads.includes('usage') && desks.length > 0 && !replayOn ? { ref: usageBtnRef, onClick: () => setUsageOpen(true) } : null}
           recruit={roster.data && !replayOn ? { onClick: () => setHireOpen(true) } : null}
           campaign={roster.data && !replayOn && writes.includes('campaign') ? { onClick: () => setCampaignOpen(true) } : null}
           decor={decorReady ? { onClick: () => { decorFrom.current = '[data-decor-open]'; setDecorOpen(true) } } : null}
-          panel={desks.length > 0 && width > 0 ? { ref: toggleRef, open: panelOpen, onClick: togglePanel } : null}
           gear={<SettingsGear sheet={sheet} llm={llmActions} />}
           narrow={narrow}
         />
@@ -674,11 +453,10 @@ export function OfficePage({ ctx }) {
         {health.data?.reason === 'wrong_profile' ? <ProfileNotice ctx={ctx} t={t} /> : null}
         <AlertRail alerts={alerts} narrow={narrow} t={t} failingNames={failingNames} />
         {body}
-        {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} factory={hasFactory} designs={hasDesigns} designCount={hasDesigns ? designGateCount(liveOffice) : 0} t={t} /> : null}
-        {roster.data ? <HireDialog open={hireOpen} onClose={closeHire} profiles={hireList} orders={orders} onSeeBot={name => { setHireOpen(false); pickAgent(name) }} /> : null}
+        {roster.data ? <HireDialog open={hireOpen} onClose={closeHire} profiles={hireList} orders={orders} onSeeBot={name => { setHireOpen(false); goPanel('agent', name) }} /> : null}
         {roster.data && writes.includes('campaign') ? <CampaignDialog open={campaignOpen} onClose={closeCampaign} desks={desks} boards={liveOffice.boards} sceneBy={sceneByName} orders={orders} writes={writes} replay={replayOn} /> : null}
         {usageOpen ? <UsageDialog open={usageOpen} onClose={closeUsage} ctx={ctx} usageServed={reads.includes('usage')} replayServed={replayServed} /> : null}
-        {showBadge && vitrineOpen ? <Vitrine open={vitrineOpen} onClose={closeVitrine} game={game} office={liveOffice} readMs={live.dataUpdatedAt || nowMs} nowMs={nowMs} onPostcard={narrow && panelOpen ? null : postcard} t={t} /> : null}
+        {showBadge && vitrineOpen ? <Vitrine open={vitrineOpen} onClose={closeVitrine} game={game} office={liveOffice} readMs={live.dataUpdatedAt || nowMs} nowMs={nowMs} onPostcard={postcard} t={t} /> : null}
         {llmOn ? <DecorDialog open={decorOpen} onClose={closeDecor} /> : null}
         {llmOn ? <SeatingDialog open={seatOpen} onClose={closeSeat} weights={weights} choice={seatChoice} onChoice={setSeatChoice} /> : null}
       </div>

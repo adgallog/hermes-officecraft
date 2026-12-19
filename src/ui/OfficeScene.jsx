@@ -212,7 +212,7 @@ function ListDot({ slug }) {
 const ROOM_BUDGET_MS = 16
 const roomClock = () => performance.now()
 
-export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = 'auto', readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null, officeSize = 'compact' }) {
+export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = 'auto', readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, officeSize = 'compact' }) {
   const t = useT()
   const thoughtId = useId()   // the hidden text of an agent's thought, reached by aria-describedby
   const boxRef = useRef(null)
@@ -314,11 +314,6 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // the room as it stands now: labels, hit boxes and zones are placed on it, not on the places of origin. It changes with the room's key only
   // (somebody leaves, arrives, changes what it does), never from one image to the next: nobody walking costs nothing.
   const roomNow = roaming && roamRef.current.res ? withMotion(layout, roamRef.current.res) : layout
-  // what the page needs to know to give the scene room (src/core/page.js foldStep): the art, the free height, the mode really shown
-  useEffect(() => {
-    if (onFit && size.h > 0) onFit({ W: layout.W, H: layout.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode, listBelow })   // with the width it was read at
-  }, [onFit, layout.W, layout.H, size.w, size.h, dpr, people, view.mode, listBelow])
-
   // the ground around the room, under the room canvas, reaching the edges of the frame. A separate layer: drawScene (the room, the
   // postcard) does not know it. Built after the room is painted, once per structure / light / size step (a resize is debounced).
   // the building, not the canvas, is centred in the frame (the canvas keeps its headroom above the walls): the room is lifted by that much
@@ -861,12 +856,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   } else if (view.mode === 'list') {
     body = (
       <div className="oc-list" data-view="list">
-        {listNote ? (
-          <p className="oc-note" role="status" data-list-beside>
-            {t('ux.stage.listBeside')}{' '}
-            <button type="button" className="oc-notebtn" data-list-beside-close onClick={listNote.onClose}>{t('ux.stage.showDrawing')}</button>
-          </p>
-        ) : <p>{t('narrowNote')}</p>}
+        <p>{t('narrowNote')}</p>
         {listZones(layout).map(z => (
           <section key={z.key} className="oc-lzone" data-dim={filter && (z.board ? z.board.slug !== filter : true) ? '' : undefined} aria-label={z.board ? z.board.slug : hallName}>
             <h2>

@@ -4,7 +4,6 @@
  *  - the selected agent lives in a module-level memory: it outlives the React tree (leaving #/officecraft unmounts the page)
  *    but not the tab (a reload starts clean: a selection is a moment, not a preference). It is forgotten as soon as the
  *    agent no longer exists.
- *  - the side panel open / folded is a layout preference, kept by ctx.storage (src/data/prefs.js); `panelOpenOf` reads it.
  */
 let remembered = null
 
@@ -23,5 +22,3 @@ export function recallSelection(names) {
   return remembered
 }
 
-/** Stored panel value -> open?  Only an explicit `false` folds it: the default (and any junk) is open. */
-export const panelOpenOf = stored => stored !== false

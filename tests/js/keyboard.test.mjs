@@ -279,8 +279,7 @@ test('icon buttons carry an aria-label from useT(); their title is a different, 
   assert.match(gear, /title=\{t\('settings\.gearTip'\)\} aria-label=\{t\('settings\.gear'\)\}/)
   const head = src('PageHeader.jsx')
   assert.match(head, /data-campaign-open title=\{t\('campaign\.openTip'\)\} aria-label=\{t\('campaign\.open'\)\}/)
-  assert.match(head, /data-panel-toggle[^>]*title=\{panel\.open \? t\('panel\.hideTip'\) : t\('panel\.showTip'\)\} aria-label=\{panel\.open \? t\('panel\.hide'\) : t\('panel\.show'\)\}/)
-  for (const m of [en, fr, es]) { assert.ok(m.settings.gearTip && m.panel.showTip && m.panel.hideTip); assert.notEqual(m.settings.gearTip, m.settings.gear); assert.notEqual(m.panel.showTip, m.panel.show) }
+  for (const m of [en, fr, es]) { assert.ok(m.settings.gearTip); assert.notEqual(m.settings.gearTip, m.settings.gear) }
   // every icon-only button of src/ui is named (nothing is left to a title)
   const bare = []
   for (const f of UI.filter(f => f.endsWith('.jsx'))) {

@@ -138,15 +138,6 @@ test('a narrow pane: the decisions panel has no second frame, the sort shares th
   assert.match(tab, /aria-label=\{t\('ux\.dec\.byProject'\)\}/, 'the short word never replaces the accessible name')
 })
 
-test('the count of agents at work sits on the « Office » entry of the bottom bar, like the decisions on theirs', () => {
-  const bar = src('ui/TabBar.jsx')
-  assert.match(bar, /k === 'office' && working > 0/)
-  assert.match(bar, /data-working-count/)
-  assert.match(bar, /t\('ux\.pill\.workingLabel', working\)/, 'a screen reader hears « n at work », not a bare number')
-  assert.match(src('ui/OfficePage.jsx'), /<TabBar [^>]*working=\{counts\.working\}/)
-  assert.match(strip(PAGE_CSS), /\.ux-bar \.ux-n\.work\{background:/)
-})
-
 test('the recruitment footer at 380 px: the risk note, then the buttons, then the requests link (the link never comes before the buttons)', () => {
   const css = strip(DIALOG_CSS)
   const small = css.slice(css.indexOf('@media (max-width:560px){'))

@@ -16,13 +16,12 @@ import { useT } from './useT.js'
 const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers', designs: 'spark' }
 
 /**
- * The Details panel: four tabs next to the office — Decisions (first), Agent, Projects, Journal — and a fifth, Factory, while a software factory is configured. In a wide pane the tab list
- * is on top (WAI-ARIA tabs: arrows, Home, End); in a narrow pane (<= 700 px) the page's bottom bar picks the view and this panel shows
- * that one view only. Only the body scrolls. The decisions are grouped by project and drawn as cards
- * (src/ui/DecisionsTab.jsx).
+ * The panel page's body: four tabs — Decisions (first), Agent, Projects, Journal — and a fifth and a sixth, Factory and Designs, while a software factory
+ * is configured. The tab list is on top (WAI-ARIA tabs: arrows, Home, End; it scrolls sideways when the labels do not fit). Only the body scrolls. The
+ * decisions are grouped by project and drawn as cards (src/ui/DecisionsTab.jsx).
  */
 export function SidePanel({
-  office, history, profiles, selected, nowMs, onOpen, canOpen, frozen = false, game = null, readMs = null, tab: tabAsked, onTab, narrow, headRef,
+  office, history, profiles, selected, nowMs, onOpen, canOpen, game = null, readMs = null, tab: tabAsked, onTab, headRef,
   orders = null, writes = [], openCard = null, journal = { served: false }, approvals = [], answer = null, night = null,
   project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null
 }) {
@@ -86,17 +85,17 @@ export function SidePanel({
   if (tab === 'agent') {
     body = (
       <AgentTab
-        office={office} agent={agent} sceneAgent={sceneAgent} sceneBy={sceneBy} history={history} nowMs={nowMs} onOpen={onOpen} canOpen={canOpen} frozen={frozen}
-        grade={grade} project={project} onPick={onPick} onDecide={frozen ? null : slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null}
+        office={office} agent={agent} sceneAgent={sceneAgent} sceneBy={sceneBy} history={history} nowMs={nowMs} onOpen={onOpen} canOpen={canOpen}
+        grade={grade} project={project} onPick={onPick} onDecide={slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null}
         bots={bots} orders={answer} t={t}
       />
     )
   } else if (tab === 'projects') {
-    body = <ProjectsTab office={office} project={project} onProject={onProject} onDecide={frozen ? null : slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null} t={t} />
+    body = <ProjectsTab office={office} project={project} onProject={onProject} onDecide={slug => { onProject(slug); onTab('decisions') }} openKanban={openCard?.kanban ?? null} t={t} />
   } else if (tab === 'factory') {
-    body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={frozen ? null : onPick} t={t} />
+    body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={onPick} t={t} />
   } else if (tab === 'designs') {
-    body = <DesignsTab designs={designs} orders={frozen ? null : orders} writes={frozen ? [] : writes} t={t} />
+    body = <DesignsTab designs={designs} orders={orders} writes={writes} t={t} />
   } else if (tab === 'journal') {
     body = <JournalTab history={history} office={office} game={game} journal={journal} night={night} project={project} filter={jfilter} onFilter={onJfilter} nowMs={nowMs} readMs={readMs} t={t} />
   } else {
@@ -119,7 +118,7 @@ export function SidePanel({
           </button>
         ))}
       </div>
-      <div className="ux-pbody" id="oc-tabpanel" role="tabpanel" aria-labelledby={`oc-tab-${tab}`} tabIndex={0} data-narrow={narrow ? '' : undefined}>
+      <div className="ux-pbody" id="oc-tabpanel" role="tabpanel" aria-labelledby={`oc-tab-${tab}`} tabIndex={0}>
         {body}
       </div>
     </aside>
