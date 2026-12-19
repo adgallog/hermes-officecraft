@@ -17,6 +17,7 @@ import { PAL, lookOf } from './palette.js'
 import { Px, box, shadeFor } from './raster.js'
 import { setStyle } from './style.js'
 import { hash } from './util.js'
+import { drawPlanScene } from './plan/draw.js'
 
 /* The project filter washes what is NOT in that project towards the room's own neutral
    (light by day, dark by night). Only what a project owns is washed, in painter's order (an object drawn later, in front, stays vivid). */
@@ -174,6 +175,7 @@ function frameBuffer(w, h) {
  * the same one every time, whatever layout it is (a 756 KB buffer per frame at 12 bots is ~10 GB an hour for the collector). Such a caller must copy `d` to keep it.
  */
 export function drawScene(layout, base, model, frame = 0, opts = null) {
+  if (layout.plan) return drawPlanScene(layout, base, model, frame, opts, frameBuffer)   // the top-down office (src/scene/plan/draw.js)
   const { pods, lounge, X, Y } = layout
   const night = !!model.night
   const art = !model.classic   // the second art pass (base.js); false = the first art direction, kept pixel for pixel

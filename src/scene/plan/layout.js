@@ -15,7 +15,7 @@ import { seatOrder } from '../seating.js'
 import { ANNEX_IDS, ZONE_IDS, placesFor, restOf, slotsByZone } from '../zones.js'
 import { PLAN_BLOCKS, planBlockKind, planSpotsOf } from './blocks.js'
 import {
-  CLUSTER_GAP, CLUSTER_MAX_COLS, DEFAULT_ASPECT, DESK_D, DESK_W, DOOR_STRIP, DOOR_W, MARGIN_PX, OPEN_MARGIN, OUTER_T, ROW_PITCH, SEAT_GAP, T, WALL_H, WALL_PAD, WALL_T, WB_W
+  CLUSTER_GAP, CLUSTER_MAX_COLS, DEFAULT_ASPECT, DESK_D, DESK_H, DESK_W, DOOR_STRIP, DOOR_W, MARGIN_PX, OPEN_MARGIN, OUTER_T, ROW_PITCH, SEAT_GAP, T, WALL_H, WALL_PAD, WALL_T, WB_W
 } from './constants.js'
 
 const q4 = v => Math.round(v * 4) / 4   // everything snaps to a quarter of a tile
@@ -26,6 +26,7 @@ const localeName = (p, q) => p.name.localeCompare(q.name, 'en')
 const GAP = 0.6       // between two blocks of a room
 const PADX = 0.7      // from the walls of a room to its blocks
 const PADY = 0.35
+const PADB = 0.95     // the wall in the south of a room hides the last 0.75 tile of it (its top is lifted: src/scene/plan/art.js paintWall)
 const FIND_FROM = 14
 const FIND_TO = 220
 const TOL = 0.03      // a candidate whose height is this (log) over the target is still fine
@@ -91,7 +92,7 @@ function needOf(id, kinds, bc, st) {
   const rows = Math.ceil(n / c)
   const sw = (st.includes('W') ? DOOR_STRIP : 0) + (st.includes('E') ? DOOR_STRIP : 0)
   const sd = (st.includes('N') ? DOOR_STRIP : 0) + (st.includes('S') ? DOOR_STRIP : 0)
-  return { w: up4(Math.max(R.minW, c * cw + (c - 1) * GAP + 2 * PADX + sw)), d: up2(Math.max(R.minD, rows * cd + (rows - 1) * GAP + 2 * PADY + sd + R.fixed)) }
+  return { w: up4(Math.max(R.minW, c * cw + (c - 1) * GAP + 2 * PADX + sw)), d: up2(Math.max(R.minD, rows * cd + (rows - 1) * GAP + PADY + (st.includes('S') ? 0 : PADB) + sd + R.fixed)) }
 }
 
 /** A band of rooms side by side in a width `Wi`: { widths, depth } or null when they do not fit. Columns of blocks are added to the deepest room as long as the width allows. */
@@ -153,9 +154,10 @@ function packClusters(pods, width) {
   let y = 0
   const out = []
   rows.forEach((row, r) => {
-    const rw = row.reduce((s, p) => s + p.w, 0) + CLUSTER_GAP * (row.length - 1)
-    let cx = q4((width - rw) / 2)
-    for (const p of row) { out.push({ p, x: cx, y, row: r }); cx += p.w + CLUSTER_GAP }
+    const rw = row.reduce((s, p) => s + p.w, 0)
+    const gap = Math.min(7, Math.max(CLUSTER_GAP, (width - rw) / (row.length + 1)))   // the clusters of a row are spread over it (space around), not heaped in the middle
+    let cx = q4(Math.max(0, (width - rw - gap * (row.length - 1)) / 2))
+    for (const p of row) { out.push({ p, x: cx, y, row: r }); cx += p.w + gap }
     y += Math.max(...row.map(p => p.d)) + (r < rows.length - 1 ? CLUSTER_GAP : 0)
   })
   return { rows: out, height: y }
@@ -375,7 +377,7 @@ export function layoutPlan(model, opt = {}) {
   for (const p of pods) {
     add(open, `${p.b.slug}.rug`, 'rug', p.x0 - 0.3, p.y0 - 0.1, p.w + 0.6, p.d + 0.2, 0, 'flat', { data: { hue: p.hue, pod: p.b.slug } })
     add(open, `${p.b.slug}.board`, 'standBoard', p.wb.x, p.wb.y, p.wb.w, 0.2, 34, 'over', { data: { pod: p.b.slug } })
-    p.seats.forEach((s, i) => add(open, `${p.b.slug}.desk-${i}`, 'desk', s.x - DESK_W / 2, s.y + SEAT_GAP, DESK_W, DESK_D, 10, 'over', { data: { pod: p.b.slug, seat: i, side: i % 2 ? 1 : -1, hue: p.hue } }))
+    p.seats.forEach((s, i) => add(open, `${p.b.slug}.desk-${i}`, 'desk', s.x - DESK_W / 2, s.y + SEAT_GAP, DESK_W, DESK_D, DESK_H, 'over', { data: { pod: p.b.slug, seat: i, side: i % 2 ? 1 : -1, hue: p.hue } }))
   }
 
   // the places of the zones, block by block (stable ids: the zone, the kind, how many of that kind came before)
@@ -392,13 +394,15 @@ export function layoutPlan(model, opt = {}) {
     const ax1 = r.x1 - PADX - (st.includes('E') ? DOOR_STRIP : 0)
     const ay0 = r.y0 + PADY + (st.includes('N') ? DOOR_STRIP : 0) + R.fixed
     const c = Math.max(1, Math.min(n, Math.floor((ax1 - ax0 + GAP) / (cw + GAP) + 1e-9)))
-    const rowW = c * cw + (c - 1) * GAP
+    // the blocks of a row are spread over the room (space around, at most 3.5 tiles between two), not heaped in its middle
+    const gapX = c > 1 ? Math.min(3.5, Math.max(GAP, (ax1 - ax0 - c * cw) / (c + 1))) : GAP
+    const rowW = c * cw + (c - 1) * gapX
     const seen = {}
     kinds.forEach((kind, k) => {
       const def = PLAN_BLOCKS[kind]
       seen[kind] = (seen[kind] || 0) + 1
       const id = `${zone}.${kind}-${seen[kind]}`
-      const bx = q4(ax0 + (ax1 - ax0 - rowW) / 2 + (k % c) * (cw + GAP) + (cw - def.w) / 2)
+      const bx = q4(ax0 + (ax1 - ax0 - rowW) / 2 + (k % c) * (cw + gapX) + (cw - def.w) / 2)
       const by = q4(ay0 + Math.floor(k / c) * (cd + GAP))
       const ids = def.spots.map((s, j) => {
         spots.push({ id: `${id}.${j}`, kind: s.kind, x: bx + s.dx, y: by + s.dy, z: s.z, facing: 'front', seat: s.seat, block: id, zone })
@@ -425,9 +429,9 @@ export function layoutPlan(model, opt = {}) {
   }
   for (const r of rooms) {
     if (r.id === 'open') continue
-    for (const [cx, cy] of [[r.x0 + 0.5, r.y0 + 0.4], [r.x1 - 1.1, r.y0 + 0.4], [r.x0 + 0.5, r.y1 - 1.0], [r.x1 - 1.1, r.y1 - 1.0]]) plant(r, q4(cx), q4(cy))
+    for (const [cx, cy] of [[r.x0 + 0.5, r.y0 + 0.4], [r.x1 - 1.1, r.y0 + 0.4], [r.x0 + 0.5, r.y1 - 1.6], [r.x1 - 1.1, r.y1 - 1.6]]) plant(r, q4(cx), q4(cy))   // the wall in the south hides the last 0.75 tile of a room
   }
-  for (let x = open.x0 + 1.0; x < open.x1 - 1.6; x += 5) { plant(open, q4(x), q4(open.y0 + 0.5)); plant(open, q4(x + 2.5), q4(open.y1 - 1.1)) }
+  for (let x = open.x0 + 1.0; x < open.x1 - 1.6; x += 11) { plant(open, q4(x), q4(open.y0 + 0.5)); plant(open, q4(x + 5.5), q4(open.y1 - 1.6)) }
 
   // the common room's seats: who sits where
   const slots = slotsByZone(agents.map(a => a.name), spots)
@@ -462,7 +466,7 @@ function fixedProps(room, add) {
   add(boss, 'boss.shelf', 'bookshelf', boss.x0 + 0.6, boss.y0 + 0.25, 3.2, 0.55, 30)
   add(boss, 'boss.cabinet', 'bookshelf', boss.x1 - 3.8, boss.y0 + 0.25, 3.2, 0.55, 30)
   add(boss, 'boss.chair', 'chair', cx - 0.4, boss.y0 + 1.0, 0.8, 0.7, 8, 'over', { depth: boss.y0 + 1.75 })
-  add(boss, 'boss.desk', 'desk', cx - 1.2, boss.y0 + 1.8, 2.4, DESK_D, 10, 'over', { data: { you: true, hue: 215 } })
+  add(boss, 'boss.desk', 'desk', cx - 1.2, boss.y0 + 1.8, 2.4, DESK_D, DESK_H, 'over', { data: { you: true, hue: 215 } })
   add(boss, 'boss.arm0', 'armchairBackView', cx - 2.8, boss.y0 + 3.3, 0.8, 0.8, 14)
   add(boss, 'boss.arm1', 'armchairBackView', cx + 2.0, boss.y0 + 3.3, 0.8, 0.8, 14)
   const meet = room('meet')
@@ -472,12 +476,12 @@ function fixedProps(room, add) {
   add(cafe, 'cafe.counter', 'counter', cafe.x0 + 0.6, cafe.y0 + 0.3, 2.6, 0.7, 14, 'over', { data: { sink: true } })
   const entry = room('entry')
   const ex = q4((entry.x0 + entry.x1) / 2)
-  add(entry, 'entry.mat', 'mat', ex - 1.0, entry.y1 - 1.3, 2.0, 0.9, 0, 'flat')
+  add(entry, 'entry.mat', 'mat', ex - 1.0, entry.y1 - 1.6, 2.0, 0.9, 0, 'flat')
   add(entry, 'entry.mail', 'mail', entry.x0 + 0.6, entry.y0 + 0.35, 1.6, 0.4, 26)
   add(entry, 'entry.counter', 'reception', entry.x0 + 0.6, entry.y0 + 2.0, ex - 2.0 - (entry.x0 + 0.6), 0.9, 14)
   add(entry, 'entry.sofa', 'sofaBackView', ex + 1.9, entry.y0 + 2.0, 2.2, 0.8, 14, 'over', { data: { hue: 'teal' } })
   const svc = room('service')
-  const y1 = svc.y1 - 0.45
+  const y1 = svc.y1 - 0.95
   let x = svc.x0 + 0.5
   add(svc, 'svc.lockers', 'lockers', x, y1 - 0.7, 2.4, 0.7, 34); x += 2.4 + 0.4
   add(svc, 'svc.copier', 'copier', x, y1 - 0.8, 1.2, 0.8, 20); x += 1.2 + 0.4

@@ -3,6 +3,7 @@
 import { hslc, hx, mixc, mulc } from './color.js'
 import { CAP, SLAB, STRIP_PITCH, TD, TH2, TW2, WH } from './constants.js'
 import { floorProps } from './floorprops.js'
+import { buildPlanBase } from './plan/base.js'
 import { loungeFurniture } from './layout.js'
 import { PAL } from './palette.js'
 import { Px, shadow } from './raster.js'
@@ -116,6 +117,7 @@ const SUN = { reach: 4.2, shear: 0.45, day: [255, 236, 176], dayA: [0.6, 0.42, 0
 const shadeOf = (c, k) => (k === 1 ? c : mulc(c, k))
 
 export function buildBase(layout, model) {
+  if (layout.plan) return buildPlanBase(layout, model)   // the top-down office has its own base (src/scene/plan/base.js)
   const { X, Y, W, H, pods, lounge } = layout
   const { ox, oy } = layout.origin
   const night = !!model.night
