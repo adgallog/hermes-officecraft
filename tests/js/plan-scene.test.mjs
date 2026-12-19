@@ -263,3 +263,21 @@ test('the game layer and the infrastructure draw: the mascot and the season piec
   const lum = o => { let s = 0; for (let i = 0; i < o.d.length; i += 4) s += o.d[i] + o.d[i + 1] + o.d[i + 2]; return s / (o.d.length / 4) }
   assert.ok(lum(frame(down)) < 0.6 * lum(frame(up)), 'a power cut darkens the whole room')
 })
+
+test('the planner of a big plan office stays cheap: 40 bots over ten minutes, no step costs a second (searches that find no way used to flood the room again and again)', () => {
+  for (const aspect of [1.9, 2.3]) {
+    const { m, layout } = planOf(40, 4, aspect)
+    let prev = null
+    let worst = 0
+    let walked = 0
+    for (let s = 0; s <= 600; s++) {
+      const t = performance.now()
+      const r = wanderStep(m.agents, layout, T0 + s * 1000, prev, { night: false })
+      worst = Math.max(worst, performance.now() - t)
+      prev = r.prev
+      walked += r.walkers.length
+    }
+    assert.ok(walked > 100, `${aspect}: the bots walk (${walked} walker-seconds)`)
+    assert.ok(worst < 1000, `${aspect}: the slowest step took ${worst.toFixed(0)} ms`)
+  }
+})

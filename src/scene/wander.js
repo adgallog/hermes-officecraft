@@ -156,7 +156,7 @@ export function gridOf(layout, season = null) {
     }
     if (size > biggest) { biggest = size; main = s }
   }
-  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout.large || layout.plan), seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout.large || layout.plan), plan: Boolean(layout.plan), seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
   GRIDS.set(layout, g)
   return g
 }
@@ -195,66 +195,120 @@ function accessNear(g, x, y, hard) {
   return best
 }
 
-/* a binary heap of [priority, cell] */
-function push(h, pr, c) {
-  h.push([pr, c])
-  let i = h.length - 1
+/* The open list of the search: a binary heap on two parallel arrays (the priority, the cell), kept with the grid's scratch so that a search allocates nothing.
+   The order of equal priorities is the one of the first version (a parent is kept over its child on a tie, the left child over the right one): the same ways come out. */
+function heapOf(sc) {
+  if (!sc.hk) { sc.hk = new Float64Array(4096); sc.hv = new Int32Array(4096) }
+  return sc
+}
+function heapPush(sc, n, pr, c) {
+  if (n === sc.hk.length) {
+    const k = new Float64Array(n * 2)
+    const v = new Int32Array(n * 2)
+    k.set(sc.hk)
+    v.set(sc.hv)
+    sc.hk = k
+    sc.hv = v
+  }
+  const hk = sc.hk
+  const hv = sc.hv
+  let i = n
+  hk[i] = pr
+  hv[i] = c
   while (i > 0) {
     const p = (i - 1) >> 1
-    if (h[p][0] <= h[i][0]) break
-    ;[h[p], h[i]] = [h[i], h[p]]
+    if (hk[p] <= hk[i]) break
+    const tk = hk[p]; hk[p] = hk[i]; hk[i] = tk
+    const tv = hv[p]; hv[p] = hv[i]; hv[i] = tv
     i = p
   }
 }
-function pop(h) {
-  const top = h[0]
-  const last = h.pop()
-  if (h.length) {
-    h[0] = last
+/** Takes the top of a heap of `n` entries (n >= 1); its cell is in sc.top, the heap has n - 1 entries after it. */
+function heapPop(sc, n) {
+  const hk = sc.hk
+  const hv = sc.hv
+  sc.top = hv[0]
+  n--
+  if (n > 0) {
+    hk[0] = hk[n]
+    hv[0] = hv[n]
     let i = 0
     for (;;) {
       const l = 2 * i + 1
       const r = l + 1
       let m = i
-      if (l < h.length && h[l][0] < h[m][0]) m = l
-      if (r < h.length && h[r][0] < h[m][0]) m = r
+      if (l < n && hk[l] < hk[m]) m = l
+      if (r < n && hk[r] < hk[m]) m = r
       if (m === i) break
-      ;[h[m], h[i]] = [h[i], h[m]]
+      const tk = hk[m]; hk[m] = hk[i]; hk[i] = tk
+      const tv = hv[m]; hv[m] = hv[i]; hv[i] = tv
       i = m
     }
   }
-  return top
+  return n
 }
+
+/** The cells a search may not use, as a byte per cell (made once for each set the planner builds, then read by every search that uses it); null: none. */
+const MASKS = new WeakMap()
+function maskOf(g, hard) {
+  if (!hard) return null
+  let m = MASKS.get(hard)
+  if (!m || m.length !== g.nx * g.ny) { m = new Uint8Array(g.nx * g.ny); for (const c of hard) m[c] = 1; MASKS.set(hard, m) }
+  return m
+}
+/** What each cell costs more, as a number per cell: the same for a Set (2 more) and a Map (the cost of the cell); null: nothing. */
+const COSTS = new WeakMap()
+function costsOf(g, soft) {
+  if (!soft) return null
+  let m = COSTS.get(soft)
+  if (!m || m.length !== g.nx * g.ny) {
+    m = new Float64Array(g.nx * g.ny)
+    if (soft.get) for (const [c, w] of soft) m[c] = w || 0
+    else for (const c of soft) m[c] = 2
+    COSTS.set(soft, m)
+  }
+  return m
+}
+
+/** The plan office only: the cells the searches of one step of the planner may expand in all (its grid is up to 20 000 cells and a visit that finds no way round the others floods it once for each try): past it, the visits that are not a duty wait for the next step (they try again in 3 s). */
+const WORK_MAX = 150_000
 
 /**
  * The shortest way from a cell to another over free cells, 8 directions, never cutting a corner: a list of cells, or null.
  * `dyn`: { hard: Set(cell) } cells nobody may use now (another bot's place, another walker's way), `soft`: cells that cost more (beside a bot): a Set (2 more) or a Map cell -> what it costs more.
+ * (A set or a map given here is read once, when it is first used: the planner never changes one after handing it to a search.)
  */
 export function findPath(g, from, to, dyn = null) {
   if (from < 0 || to < 0 || g.blocked[from] || g.blocked[to]) return null
   const hard = dyn?.hard
-  const soft = dyn?.soft
   if (hard && (hard.has(to) || hard.has(from))) return null
-  const N = g.nx * g.ny
+  const hm = maskOf(g, hard)
+  const sm = costsOf(g, dyn?.soft)
+  const nx = g.nx
+  const ny = g.ny
+  const N = nx * ny
+  const blocked = g.blocked
   // the work arrays are the grid's, used again by every search (a stamp tells which cells this search has reached): a search allocates nothing
-  const sc = g.scratch || (g.scratch = { cost: new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 })
+  const sc = heapOf(g.scratch || (g.scratch = { cost: g.plan ? new Float64Array(N) : new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 }))
   const { cost, back, seen } = sc
   const stamp = ++sc.stamp
-  const at = c => (seen[c] === stamp ? cost[c] : Infinity)
-  const tx = to % g.nx
-  const ty = Math.floor(to / g.nx)
-  const hf = c => { const dx = Math.abs((c % g.nx) - tx); const dy = Math.abs(Math.floor(c / g.nx) - ty); return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) }
-  const open = []
+  if (sc.work === undefined) sc.work = 0
+  const tx = to % nx
+  const ty = Math.floor(to / nx)
+  const hf = c => { const dx = Math.abs((c % nx) - tx); const dy = Math.abs(Math.floor(c / nx) - ty); return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) }
+  let n = 0
   seen[from] = stamp
   cost[from] = 0
   back[from] = -1
-  push(open, hf(from), from)
-  const free = (i, j) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && !g.blocked[j * g.nx + i] && !(hard && hard.has(j * g.nx + i))
-  while (open.length) {
-    const [, c] = pop(open)
+  heapPush(sc, n++, hf(from), from)
+  const free = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !blocked[j * nx + i] && !(hm && hm[j * nx + i])
+  while (n) {
+    n = heapPop(sc, n)
+    const c = sc.top
+    sc.work++
     if (c === to) break
-    const ci = c % g.nx
-    const cj = Math.floor(c / g.nx)
+    const ci = c % nx
+    const cj = Math.floor(c / nx)
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue
@@ -262,9 +316,9 @@ export function findPath(g, from, to, dyn = null) {
         const j = cj + dj
         if (!free(i, j)) continue
         if (di && dj && !(free(ci + di, cj) && free(ci, cj + dj))) continue
-        const n = j * g.nx + i
-        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft ? (soft.get ? soft.get(n) || 0 : soft.has(n) ? 2 : 0) : 0)
-        if (k < at(n) - 1e-9) { seen[n] = stamp; cost[n] = k; back[n] = c; push(open, k + hf(n), n) }
+        const m = j * nx + i
+        const k = cost[c] + (di && dj ? 1.4142 : 1) + (sm ? sm[m] : 0)
+        if (k < (seen[m] === stamp ? cost[m] : Infinity) - 1e-9) { seen[m] = stamp; cost[m] = k; back[m] = c; heapPush(sc, n++, k + hf(m), m) }
       }
     }
   }
@@ -475,6 +529,7 @@ function advance(ctx, before, nowMs, night) {
   const ep = Math.floor(nowMs / EPOCH_MS)
   if (quiet(ctx, before, nowMs, night, j, ep)) return before
   const next = new Map()
+  if (g.scratch) g.scratch.work = 0   // the budget of this step's searches (see WORK_MAX)
 
   // the places taken (a bot on it, or on its way to it), the homes of those who are away (nobody takes them) and the cells that are not free now
   const occ = new Map()   // spotId -> name
@@ -599,6 +654,7 @@ function advance(ctx, before, nowMs, night) {
   // `kind`: out (a visit), home (back from a visit), seat (from its desk to a place of the room), desk. `sure`: a walk that must happen (a bot is never carried to
   // its goal): when no way keeps clear of the others, the shortest one is taken.
   const startWalk = (a, b, from, toSpot, kind, sure = false, modes = ['wide', 'narrow', 'walkers']) => {
+    if (!sure && g.plan && g.scratch && g.scratch.work > WORK_MAX) return null   // the searches of this step have cost their share: a visit that is not a duty waits for the next try (3 s)
     const dest = toSpot === 'desk' ? (() => { const d = deskOf.get(a.name); return d ? [d.x, d.y] : null })() : (() => { const sp = spotBy.get(toSpot); return sp ? [sp.x, sp.y] : null })()
     if (!dest) return null
     let route = null

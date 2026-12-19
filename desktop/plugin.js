@@ -12995,41 +12995,41 @@ function usePopover() {
   }, [open]);
   return { open, setOpen, anchor, card, pos };
 }
-function PopCard({ pop: pop2, id, label, children, className = "", role = "group", ...rest3 }) {
-  if (!pop2.open) return null;
+function PopCard({ pop, id, label, children, className = "", role = "group", ...rest3 }) {
+  if (!pop.open) return null;
   return /* @__PURE__ */ jsx2(
     "div",
     {
-      ref: pop2.card,
+      ref: pop.card,
       id,
       role,
       "aria-label": label,
       ...rest3,
       className: `ux-pop ${className}`,
-      style: pop2.pos ? { left: pop2.pos.left, top: pop2.pos.top, maxHeight: pop2.pos.maxH } : { left: 0, top: 0, visibility: "hidden" },
+      style: pop.pos ? { left: pop.pos.left, top: pop.pos.top, maxHeight: pop.pos.maxH } : { left: 0, top: 0, visibility: "hidden" },
       children
     }
   );
 }
 function Help({ label, children, title = "", className = "" }) {
-  const pop2 = usePopover();
+  const pop = usePopover();
   const id = useId();
   return /* @__PURE__ */ jsxs2("span", { className: "ux-helpwrap", children: [
     /* @__PURE__ */ jsx2(
       "button",
       {
-        ref: pop2.anchor,
+        ref: pop.anchor,
         type: "button",
         className: `ux-help ${className}`,
-        "aria-expanded": pop2.open,
-        "aria-controls": pop2.open ? id : void 0,
+        "aria-expanded": pop.open,
+        "aria-controls": pop.open ? id : void 0,
         "aria-label": label,
         "data-help": true,
-        onClick: () => pop2.setOpen((v) => !v),
+        onClick: () => pop.setOpen((v) => !v),
         children: "?"
       }
     ),
-    /* @__PURE__ */ jsxs2(PopCard, { pop: pop2, id, label, children: [
+    /* @__PURE__ */ jsxs2(PopCard, { pop, id, label, children: [
       title ? /* @__PURE__ */ jsx2("h5", { children: title }) : null,
       children
     ] })
@@ -13061,15 +13061,15 @@ function alertTexts(a, t, { failingNames = [] } = {}) {
   }
 }
 function Chip({ alert, label, aria, children, t, texts, wkey }) {
-  const pop2 = usePopover();
+  const pop = usePopover();
   const id = useId2();
   return /* @__PURE__ */ jsxs3("span", { className: "ux-alw", "data-alw": wkey, children: [
-    /* @__PURE__ */ jsxs3("button", { ref: pop2.anchor, type: "button", className: `ux-al ${alert.tone}`, "data-alert": alert.id, "aria-expanded": pop2.open, "aria-controls": pop2.open ? id : void 0, "aria-label": aria, onClick: () => pop2.setOpen((v) => !v), children: [
+    /* @__PURE__ */ jsxs3("button", { ref: pop.anchor, type: "button", className: `ux-al ${alert.tone}`, "data-alert": alert.id, "aria-expanded": pop.open, "aria-controls": pop.open ? id : void 0, "aria-label": aria, onClick: () => pop.setOpen((v) => !v), children: [
       /* @__PURE__ */ jsx3(Icon, { name: ICON[alert.tone], size: 14 }),
       /* @__PURE__ */ jsx3("span", { children: label }),
       /* @__PURE__ */ jsx3(Icon, { name: "chev", size: 14, className: "chev" })
     ] }),
-    /* @__PURE__ */ jsx3(PopCard, { pop: pop2, id, label: t("ux.alert.label"), children: children ?? texts.detail.map((line, i) => /* @__PURE__ */ jsx3("p", { children: line }, i)) })
+    /* @__PURE__ */ jsx3(PopCard, { pop, id, label: t("ux.alert.label"), children: children ?? texts.detail.map((line, i) => /* @__PURE__ */ jsx3("p", { children: line }, i)) })
   ] });
 }
 function AlertRail({ alerts, narrow, t, failingNames }) {
@@ -16505,7 +16505,7 @@ function gridOf(layout2, season = null) {
       main = s;
     }
   }
-  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout2.large || layout2.plan), seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout2.large || layout2.plan), plan: Boolean(layout2.plan), seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
   GRIDS.set(layout2, g);
   return g;
 }
@@ -16545,63 +16545,124 @@ function accessNear(g, x, y, hard) {
   }
   return best;
 }
-function push(h, pr, c) {
-  h.push([pr, c]);
-  let i = h.length - 1;
+function heapOf(sc) {
+  if (!sc.hk) {
+    sc.hk = new Float64Array(4096);
+    sc.hv = new Int32Array(4096);
+  }
+  return sc;
+}
+function heapPush(sc, n, pr, c) {
+  if (n === sc.hk.length) {
+    const k = new Float64Array(n * 2);
+    const v = new Int32Array(n * 2);
+    k.set(sc.hk);
+    v.set(sc.hv);
+    sc.hk = k;
+    sc.hv = v;
+  }
+  const hk = sc.hk;
+  const hv = sc.hv;
+  let i = n;
+  hk[i] = pr;
+  hv[i] = c;
   while (i > 0) {
     const p = i - 1 >> 1;
-    if (h[p][0] <= h[i][0]) break;
-    [h[p], h[i]] = [h[i], h[p]];
+    if (hk[p] <= hk[i]) break;
+    const tk = hk[p];
+    hk[p] = hk[i];
+    hk[i] = tk;
+    const tv = hv[p];
+    hv[p] = hv[i];
+    hv[i] = tv;
     i = p;
   }
 }
-function pop(h) {
-  const top = h[0];
-  const last = h.pop();
-  if (h.length) {
-    h[0] = last;
+function heapPop(sc, n) {
+  const hk = sc.hk;
+  const hv = sc.hv;
+  sc.top = hv[0];
+  n--;
+  if (n > 0) {
+    hk[0] = hk[n];
+    hv[0] = hv[n];
     let i = 0;
     for (; ; ) {
       const l = 2 * i + 1;
       const r = l + 1;
       let m = i;
-      if (l < h.length && h[l][0] < h[m][0]) m = l;
-      if (r < h.length && h[r][0] < h[m][0]) m = r;
+      if (l < n && hk[l] < hk[m]) m = l;
+      if (r < n && hk[r] < hk[m]) m = r;
       if (m === i) break;
-      [h[m], h[i]] = [h[i], h[m]];
+      const tk = hk[m];
+      hk[m] = hk[i];
+      hk[i] = tk;
+      const tv = hv[m];
+      hv[m] = hv[i];
+      hv[i] = tv;
       i = m;
     }
   }
-  return top;
+  return n;
 }
+var MASKS = /* @__PURE__ */ new WeakMap();
+function maskOf(g, hard) {
+  if (!hard) return null;
+  let m = MASKS.get(hard);
+  if (!m || m.length !== g.nx * g.ny) {
+    m = new Uint8Array(g.nx * g.ny);
+    for (const c of hard) m[c] = 1;
+    MASKS.set(hard, m);
+  }
+  return m;
+}
+var COSTS = /* @__PURE__ */ new WeakMap();
+function costsOf(g, soft) {
+  if (!soft) return null;
+  let m = COSTS.get(soft);
+  if (!m || m.length !== g.nx * g.ny) {
+    m = new Float64Array(g.nx * g.ny);
+    if (soft.get) for (const [c, w] of soft) m[c] = w || 0;
+    else for (const c of soft) m[c] = 2;
+    COSTS.set(soft, m);
+  }
+  return m;
+}
+var WORK_MAX = 15e4;
 function findPath(g, from, to, dyn = null) {
   if (from < 0 || to < 0 || g.blocked[from] || g.blocked[to]) return null;
   const hard = dyn?.hard;
-  const soft = dyn?.soft;
   if (hard && (hard.has(to) || hard.has(from))) return null;
-  const N = g.nx * g.ny;
-  const sc = g.scratch || (g.scratch = { cost: new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 });
+  const hm = maskOf(g, hard);
+  const sm = costsOf(g, dyn?.soft);
+  const nx = g.nx;
+  const ny = g.ny;
+  const N = nx * ny;
+  const blocked = g.blocked;
+  const sc = heapOf(g.scratch || (g.scratch = { cost: g.plan ? new Float64Array(N) : new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 }));
   const { cost, back, seen } = sc;
   const stamp = ++sc.stamp;
-  const at2 = (c) => seen[c] === stamp ? cost[c] : Infinity;
-  const tx = to % g.nx;
-  const ty = Math.floor(to / g.nx);
+  if (sc.work === void 0) sc.work = 0;
+  const tx = to % nx;
+  const ty = Math.floor(to / nx);
   const hf = (c) => {
-    const dx = Math.abs(c % g.nx - tx);
-    const dy = Math.abs(Math.floor(c / g.nx) - ty);
+    const dx = Math.abs(c % nx - tx);
+    const dy = Math.abs(Math.floor(c / nx) - ty);
     return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
   };
-  const open = [];
+  let n = 0;
   seen[from] = stamp;
   cost[from] = 0;
   back[from] = -1;
-  push(open, hf(from), from);
-  const free = (i, j) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && !g.blocked[j * g.nx + i] && !(hard && hard.has(j * g.nx + i));
-  while (open.length) {
-    const [, c] = pop(open);
+  heapPush(sc, n++, hf(from), from);
+  const free = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !blocked[j * nx + i] && !(hm && hm[j * nx + i]);
+  while (n) {
+    n = heapPop(sc, n);
+    const c = sc.top;
+    sc.work++;
     if (c === to) break;
-    const ci = c % g.nx;
-    const cj = Math.floor(c / g.nx);
+    const ci = c % nx;
+    const cj = Math.floor(c / nx);
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
@@ -16609,13 +16670,13 @@ function findPath(g, from, to, dyn = null) {
         const j = cj + dj;
         if (!free(i, j)) continue;
         if (di && dj && !(free(ci + di, cj) && free(ci, cj + dj))) continue;
-        const n = j * g.nx + i;
-        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft ? soft.get ? soft.get(n) || 0 : soft.has(n) ? 2 : 0 : 0);
-        if (k < at2(n) - 1e-9) {
-          seen[n] = stamp;
-          cost[n] = k;
-          back[n] = c;
-          push(open, k + hf(n), n);
+        const m = j * nx + i;
+        const k = cost[c] + (di && dj ? 1.4142 : 1) + (sm ? sm[m] : 0);
+        if (k < (seen[m] === stamp ? cost[m] : Infinity) - 1e-9) {
+          seen[m] = stamp;
+          cost[m] = k;
+          back[m] = c;
+          heapPush(sc, n++, k + hf(m), m);
         }
       }
     }
@@ -16798,6 +16859,7 @@ function advance(ctx, before, nowMs, night) {
   const ep = Math.floor(nowMs / EPOCH_MS);
   if (quiet2(ctx, before, nowMs, night, j, ep)) return before;
   const next = /* @__PURE__ */ new Map();
+  if (g.scratch) g.scratch.work = 0;
   const occ = /* @__PURE__ */ new Map();
   const held2 = /* @__PURE__ */ new Set();
   const hardBy = /* @__PURE__ */ new Map();
@@ -16921,6 +16983,7 @@ function advance(ctx, before, nowMs, night) {
     return false;
   };
   const startWalk = (a, b, from, toSpot, kind, sure = false, modes = ["wide", "narrow", "walkers"]) => {
+    if (!sure && g.plan && g.scratch && g.scratch.work > WORK_MAX) return null;
     const dest = toSpot === "desk" ? (() => {
       const d = deskOf.get(a.name);
       return d ? [d.x, d.y] : null;
@@ -17636,9 +17699,9 @@ function foosTable(px, X0, Y0, frame) {
   px.line(px.P(x0 + 0.85, y0 + 0.04, top), px.P(x0 + 0.85, y0 + 0.76, top), L2);
   px.line(px.P(x0 + 0.06, y0 + 0.04, top), px.P(x0 + 1.64, y0 + 0.04, top), L2);
   px.line(px.P(x0 + 0.06, y0 + 0.76, top), px.P(x0 + 1.64, y0 + 0.76, top), L2);
-  const push2 = [0, 0.05, 0, -0.05][frame % 4];
+  const push = [0, 0.05, 0, -0.05][frame % 4];
   [0.3, 0.85, 1.4].forEach((rx, i) => {
-    const sh = i === 1 ? push2 : -push2;
+    const sh = i === 1 ? push : -push;
     px.line(px.P(x0 + rx, y0 - 0.1 + sh, top + 2), px.P(x0 + rx, y0 + 0.9 + sh, top + 2), E(hx("#cfd6df")));
     box(px, x0 + rx - 0.04, y0 - 0.14 + sh, top + 1, 0.08, 0.06, 3, shadeFor(hx("#23262f")));
     box(px, x0 + rx - 0.04, y0 + 0.88 + sh, top + 1, 0.08, 0.06, 3, shadeFor(hx("#23262f")));
@@ -18065,7 +18128,7 @@ var rectAt = (px, x, y, z, w = 1.2, up = 40, down = 10) => {
 };
 function decorItems(layout2, model, frame, px) {
   const items = [];
-  const push2 = (depth, order2, rect2, run) => items.push({ depth, order: order2, rect: rect2, run });
+  const push = (depth, order2, rect2, run) => items.push({ depth, order: order2, rect: rect2, run });
   const decor = model.decor || {};
   const sober = Boolean(decor.sober);
   for (const pod of layout2.pods) {
@@ -18076,10 +18139,10 @@ function decorItems(layout2, model, frame, px) {
       const cx = s.x;
       const side = i % 2 ? 1 : -1;
       if (a) {
-        if (a.state === "working" && hash("mug" + pod.b.slug + i) % 3 < 2) push2(depth, 3, rectAt(px, cx, dy, DESK_H + 5, 0.5, 14, 4), () => steam(px, cx - side * 0.65, dy + 0.65, DESK_H + 5, frame + hash(a.name)));
+        if (a.state === "working" && hash("mug" + pod.b.slug + i) % 3 < 2) push(depth, 3, rectAt(px, cx, dy, DESK_H + 5, 0.5, 14, 4), () => steam(px, cx - side * 0.65, dy + 0.65, DESK_H + 5, frame + hash(a.name)));
         const n = pileOf(a);
         if (n) {
-          push2(depth, 3, rectAt(px, cx, dy, DESK_H, 0.6, 14, 4), () => {
+          push(depth, 3, rectAt(px, cx, dy, DESK_H, 0.6, 14, 4), () => {
             const x = cx - side * 0.4 - 0.16;
             for (let k = 0; k < n; k++) {
               pbox(px, x, dy + 0.14, DESK_H + k * 2, 0.33, 0.2, 1, SHEET2);
@@ -18089,7 +18152,7 @@ function decorItems(layout2, model, frame, px) {
         }
       }
       if (!sober && s.owner && (decor.recruits || []).includes(s.owner.name)) {
-        push2(s.y + 0.4, 1, rectAt(px, s.x + 0.7, s.y + 0.4, 0, 0.5, 14, 3), () => {
+        push(s.y + 0.4, 1, rectAt(px, s.x + 0.7, s.y + 0.4, 0, 0.5, 14, 3), () => {
           pbox(px, s.x + 0.55, s.y + 0.1, 0, 0.34, 0.3, 7, CARTON);
         });
       }
@@ -18099,7 +18162,7 @@ function decorItems(layout2, model, frame, px) {
   if (boss) {
     const n = Math.min(10, pendingDecisions(model));
     if (n) {
-      push2(boss.y + boss.d + EPS, 3, rectAt(px, boss.x + boss.w / 2, boss.y + boss.d, DESK_H, 1.3, 26, 4), () => {
+      push(boss.y + boss.d + EPS, 3, rectAt(px, boss.x + boss.w / 2, boss.y + boss.d, DESK_H, 1.3, 26, 4), () => {
         for (let i = 0; i < n; i++) pbox(px, boss.x + 0.25 + i % 2 * 0.04, boss.y + 0.5, DESK_H + i * 2, 0.5, 0.36, 2, SHEET2);
         sprite(px, boss.x + 0.3, boss.y + 0.7, DESK_H + n * 2 + 1, (l) => l.rect(0, -6, 0, 0, hx("#3a3f48")).rect(1, -6, 3, -4, hx("#ff5a4a")));
       });
@@ -18110,7 +18173,7 @@ function decorItems(layout2, model, frame, px) {
     const ops = model.ops;
     const down = gatewayDown(ops);
     const c = !gatewayKnown(ops) || gatewayStateOf(ops) === "starting" ? hx("#8a8f99") : down ? frame % 4 < 2 ? hx("#ff4b3e") : hx("#8a1d17") : gatewayDegraded(ops) ? hx("#f2a516") : hx("#36d27c");
-    push2(br.y + br.d + EPS, 3, rectAt(px, br.x + br.w / 2, br.y + br.d, 22, 0.6, 8, 4), () => {
+    push(br.y + br.d + EPS, 3, rectAt(px, br.x + br.w / 2, br.y + br.d, 22, 0.6, 8, 4), () => {
       const [lx, ly] = px.P(br.x + br.w - 0.15, br.y + br.d, br.h - 4);
       px.fill(Math.round(lx) - 1, Math.round(ly) - 1, Math.round(lx) + 2, Math.round(ly) + 1, E(c), true);
     });
@@ -18119,7 +18182,7 @@ function decorItems(layout2, model, frame, px) {
     if (p.kind !== "tree" && p.kind !== "pumpkin" && p.kind !== "mascot") continue;
     const x = p.x + p.w / 2;
     const y = p.y + p.d - 0.1;
-    push2(p.y + p.d, 2, rectAt(px, x, y, 0, 1, 44, 6), () => {
+    push(p.y + p.d, 2, rectAt(px, x, y, 0, 1, 44, 6), () => {
       if (p.kind === "pumpkin") pumpkin(px, x, y);
       else if (p.kind === "mascot") mascot(px, x, y, p.data.mood, frame);
       else {
@@ -18208,7 +18271,7 @@ function drawPlanScene(layout2, base, model, frame = 0, opts = null, frameBuffer
   const selected = model.selected;
   const agentBy = new Map((model.agents || []).map((a) => [a.name, a]));
   const items = [];
-  const push2 = (depth, order2, rect2, run) => items.push({ depth, order: order2, rect: rect2, run });
+  const push = (depth, order2, rect2, run) => items.push({ depth, order: order2, rect: rect2, run });
   const dim = model.dim || null;
   const wash = night ? PLAN_WASH.night : PLAN_WASH.day;
   const washHall = (a) => Boolean(dim?.hall) && (dim.project == null || a.home !== dim.project);
@@ -18244,15 +18307,15 @@ function drawPlanScene(layout2, base, model, frame = 0, opts = null, frameBuffer
     for (const s of p.seats) {
       const cy = s.agent ? s.y : s.y - CHAIR_PULL3;
       const cbase = paint(mulc(PLAN.slate, 1));
-      push2(cy - 0.3, 0, chairRect(s.x, cy), () => {
+      push(cy - 0.3, 0, chairRect(s.x, cy), () => {
         pbox(px, s.x - 0.36, cy - 0.5, 0, 0.72, 0.22, 17, { ...paint(PLAN.slateD), hi: PLAN.slate });
       });
-      push2(cy - 0.01, 1, chairRect(s.x, cy), () => {
+      push(cy - 0.01, 1, chairRect(s.x, cy), () => {
         pbox(px, s.x - 0.34, cy - 0.28, 0, 0.68, 0.56, 7, { ...cbase, hi: void 0 });
       });
       if (s.agent) {
         const a = s.agent;
-        push2(s.y, 2, spriteRect(s.x, s.y, SEAT_Z), () => {
+        push(s.y, 2, spriteRect(s.x, s.y, SEAT_Z), () => {
           halo2(px, s.x, s.y, a.state, frame);
           if (a.name === selected) ring(px, s.x, s.y, a.state);
           if (!(a.state === "new")) sprite2(a, s.x, s.y, SEAT_Z, "front");
@@ -18267,7 +18330,7 @@ function drawPlanScene(layout2, base, model, frame = 0, opts = null, frameBuffer
     const sp = spotBy.get(s.spot) || s;
     const a = s.agent;
     const pose = s.pose !== void 0 ? s.pose : restPose(a, s, night);
-    push2(sp.y, 2, spriteRect(sp.x, sp.y, sp.z), () => {
+    push(sp.y, 2, spriteRect(sp.x, sp.y, sp.z), () => {
       halo2(px, sp.x, sp.y, a.state, frame);
       if (a.name === selected) ring(px, sp.x, sp.y, a.state);
       washed2(washHall(a), () => sprite2(a, sp.x, sp.y, sp.z, "front", sp.kind === "sofa" ? "sofa" : void 0, pose, 0, sp.kind === "sofa" ? void 0 : sp.kind));
@@ -18276,7 +18339,7 @@ function drawPlanScene(layout2, base, model, frame = 0, opts = null, frameBuffer
   for (const w of layout2.walkers || []) {
     const a = agentBy.get(w.name);
     if (!a) continue;
-    push2(w.y, 2, spriteRect(w.x, w.y, SEAT_Z), () => {
+    push(w.y, 2, spriteRect(w.x, w.y, SEAT_Z), () => {
       halo2(px, w.x, w.y, a.state, frame);
       if (a.name === selected) ring(px, w.x, w.y, a.state);
       washed2(washHall(a), () => sprite2(a, w.x, w.y, SEAT_Z, w.facing, void 0, "walk", w.step));
@@ -27406,13 +27469,13 @@ function GameBadge({ game, onOpen, t }) {
   ] });
 }
 function MoreMenu({ items, label }) {
-  const pop2 = usePopover();
+  const pop = usePopover();
   const id = useId18();
-  const placed = Boolean(pop2.pos);
-  const entries = () => [...pop2.card.current?.querySelectorAll('[role^="menuitem"]') ?? []];
+  const placed = Boolean(pop.pos);
+  const entries = () => [...pop.card.current?.querySelectorAll('[role^="menuitem"]') ?? []];
   useEffect20(() => {
-    if (pop2.open && placed) entries()[0]?.focus();
-  }, [pop2.open, placed]);
+    if (pop.open && placed) entries()[0]?.focus();
+  }, [pop.open, placed]);
   const onKeyDown = (e) => {
     const list = entries();
     const at2 = list.indexOf(document.activeElement);
@@ -27421,13 +27484,13 @@ function MoreMenu({ items, label }) {
       e.preventDefault();
       list[to]?.focus();
     } else if (e.key === "Tab") {
-      pop2.setOpen(false);
-      pop2.anchor.current?.focus();
+      pop.setOpen(false);
+      pop.anchor.current?.focus();
     }
   };
   return /* @__PURE__ */ jsxs32("span", { className: "ux-menu only-n-wrap", children: [
-    /* @__PURE__ */ jsx36("button", { ref: pop2.anchor, type: "button", className: "ux-b ico keep only-n", "data-more-toggle": true, "aria-haspopup": "menu", "aria-expanded": pop2.open, "aria-controls": pop2.open ? id : void 0, "aria-label": label, onClick: () => pop2.setOpen((v) => !v), children: /* @__PURE__ */ jsx36(Icon, { name: "more" }) }),
-    /* @__PURE__ */ jsx36(PopCard, { pop: pop2, id, label, className: "menu", role: "menu", onKeyDown, children: items.map((it) => /* @__PURE__ */ jsxs32(
+    /* @__PURE__ */ jsx36("button", { ref: pop.anchor, type: "button", className: "ux-b ico keep only-n", "data-more-toggle": true, "aria-haspopup": "menu", "aria-expanded": pop.open, "aria-controls": pop.open ? id : void 0, "aria-label": label, onClick: () => pop.setOpen((v) => !v), children: /* @__PURE__ */ jsx36(Icon, { name: "more" }) }),
+    /* @__PURE__ */ jsx36(PopCard, { pop, id, label, className: "menu", role: "menu", onKeyDown, children: items.map((it) => /* @__PURE__ */ jsxs32(
       "button",
       {
         type: "button",
@@ -27437,7 +27500,7 @@ function MoreMenu({ items, label }) {
         "data-more": it.key,
         "aria-disabled": it.disabled ? true : void 0,
         onClick: () => {
-          pop2.setOpen(false);
+          pop.setOpen(false);
           if (!it.disabled) it.onClick();
         },
         children: [
