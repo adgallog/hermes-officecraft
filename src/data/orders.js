@@ -47,7 +47,10 @@ export function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
  */
 export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) {
   // an order the user lost by leaving the page is said once on the way back (module memory of the tab, cleared by the effect below)
-  const [state, dispatch] = useReducer(orderReducer, leftOutcome(peekLeft()), initialOrderState)
+  // read at the first render only: the page just left has not run its cleanup yet, so this is what an EARLIER visit left
+  const initialLeft = useRef(undefined)
+  if (initialLeft.current === undefined) initialLeft.current = peekLeft()
+  const [state, dispatch] = useReducer(orderReducer, leftOutcome(initialLeft.current), initialOrderState)
   const queryClient = useQueryClient()
   const sent = useRef(new Set())
   const latest = useRef({})   // what the re-read needs without restarting it when the host re-renders
@@ -59,7 +62,10 @@ export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) 
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
+    // what the page just left stored after the first render (its cleanup runs before this effect): said now, once
+    const now = peekLeft()
     clearLeft()
+    if (now && now !== initialLeft.current) dispatch({ type: 'restoreLeft', outcome: leftOutcome(now) })
     // an order still counting is lost; one that already left (sending, verifying) is said « sent, outcome not read »
     return () => { mounted.current = false; rememberLeft(leftBehind(latest.current.state) || leftSent(latest.current.state)) }
   }, [])

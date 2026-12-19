@@ -1002,6 +1002,7 @@ export const fr = {
   },
   // rejeu. Des faits seulement (ce que Hermes a enregistré), jamais le contenu d’une carte, d’un commentaire ou d’un message.
   replay: {
+    facts: 'Faits',
     open: 'Replay',
     openTip: 'Revoir ce qui s’est passé : le bureau tel qu’il était à un instant donné. Lecture seule.',
     openBusy: 'Une action est en cours : terminez-la ou annulez-la avant d’ouvrir le replay.',

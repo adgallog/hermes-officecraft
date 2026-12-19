@@ -1000,6 +1000,7 @@ export const en = {
   },
   // replay. Facts only (what Hermes recorded), never the content of a card, a comment or a message.
   replay: {
+    facts: 'Facts',
     open: 'Replay',
     openTip: 'See the office as it was at a past moment. Read-only.',
     openBusy: 'An action is in progress. Finish or cancel it before opening Replay.',

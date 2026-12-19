@@ -6,7 +6,7 @@ import { PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, host as h
 // src/constants.js
 var PLUGIN_ID = "hermes-officecraft";
 var ROUTE = "/officecraft";
-var PANEL_ROUTE = "/officecraft-panel";
+var PANEL_ROUTE = "/panel-officecraft";
 
 // src/core/locale.js
 var SUPPORTED_LOCALES = Object.freeze(["en", "fr", "es"]);
@@ -493,6 +493,8 @@ function orderReducer(state2, action) {
         }
       };
     }
+    case "restoreLeft":
+      return state2.phase === "idle" && action.outcome ? { ...state2, outcome: action.outcome } : state2;
     case "dismiss":
       return state2.phase === "done" || state2.phase === "idle" ? { ...IDLE } : refuse("busy");
     default:
@@ -4213,10 +4215,10 @@ function waitIndex(boards) {
       const P = byId.get(p);
       const C = byId.get(c);
       if (!P || !C || P === C || DONE.has(P.status) || DONE.has(C.status)) continue;
-      const pc = card(P);
+      const pc2 = card(P);
       const cc = card(C);
-      add(parents, cc.key, pc);
-      add(children, pc.key, cc);
+      add(parents, cc.key, pc2);
+      add(children, pc2.key, cc);
     }
   }
   const byKey = (a, b) => byText(a.key, b.key);
@@ -6112,6 +6114,7 @@ var en = {
   },
   // replay. Facts only (what Hermes recorded), never the content of a card, a comment or a message.
   replay: {
+    facts: "Facts",
     open: "Replay",
     openTip: "See the office as it was at a past moment. Read-only.",
     openBusy: "An action is in progress. Finish or cancel it before opening Replay.",
@@ -8004,6 +8007,7 @@ var es = {
   },
   // repetición. Solo hechos (lo que Hermes registró), nunca el contenido de una tarjeta, un comentario o un mensaje.
   replay: {
+    facts: "Hechos",
     open: "Replay",
     openTip: "Volver a ver lo que pasó: la oficina tal como estaba en un momento pasado. Solo lectura.",
     openBusy: "Hay una acción en curso: termínala o cancélala antes de abrir el replay.",
@@ -9897,6 +9901,7 @@ var fr = {
   },
   // rejeu. Des faits seulement (ce que Hermes a enregistré), jamais le contenu d’une carte, d’un commentaire ou d’un message.
   replay: {
+    facts: "Faits",
     open: "Replay",
     openTip: "Revoir ce qui s’est passé : le bureau tel qu’il était à un instant donné. Lecture seule.",
     openBusy: "Une action est en cours : terminez-la ou annulez-la avant d’ouvrir le replay.",
@@ -12717,509 +12722,6 @@ function useBackendHealth(ctx) {
   });
 }
 
-// src/data/sprites.js
-import { useQuery as useQuery7 } from "@hermes/plugin-sdk";
-
-// src/scene/poses.js
-var STANDING = Object.freeze(/* @__PURE__ */ new Set(["walk", "foosball", "coffee"]));
-var SLEEP_POSES = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
-var PAD = hx("#2c3040");
-var MUG = hx("#f4f1ea");
-var COFFEE = hx("#5a3a24");
-var PAGE = hx("#f3eedd");
-function headOf(pose, frame) {
-  switch (pose) {
-    case "nap":
-      return { dx: 2, dy: 2, eyes: "closed" };
-    case "doze":
-      return { dx: 1, dy: 3, eyes: "closed" };
-    case "read":
-      return { dx: 0, dy: 1, eyes: "down" };
-    case "board":
-      return { dx: 0, dy: 1 + (frame % 12 === 5 ? 1 : 0), eyes: "down" };
-    case "foosball":
-      return { dx: 0, dy: 1, eyes: null };
-    case "console":
-      return { dx: 0, dy: frame % 6 === 3 ? 1 : 0, eyes: null };
-    case "coffee":
-      return { dx: 0, dy: frame % 12 >= 9 ? -1 : 0, eyes: null };
-    default:
-      return { dx: 0, dy: 0, eyes: null };
-  }
-}
-var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
-function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name3 = "" }) {
-  const arms = new Lay();
-  const hands = new Lay();
-  const held2 = new Lay();
-  const front = facing === "front";
-  const A = (x0, y0, x1, y1) => arms.rect(x0, y0, x1, y1, sl[1]);
-  switch (pose) {
-    case "walk": {
-      const sw = [0, -1, 0, 1][step & 3];
-      A(-8, -14, -7, -9 + sw);
-      A(6, -14, 7, -9 - sw);
-      hands.rect(-8, -8 + sw, -7, -7 + sw, sk[0]).rect(6, -8 - sw, 7, -7 - sw, sk[0]);
-      break;
-    }
-    case "console": {
-      const j = frame % 3 === 0 ? -1 : 0;
-      const k = frame % 4 === 1 ? -1 : 0;
-      if (front) {
-        A(-8, -14, -7, -10);
-        A(6, -14, 7, -10);
-        A(-7, -10, -3, -9);
-        A(2, -10, 6, -9);
-        hands.rect(-4, -9 + j, -2, -8 + j, sk[0]).rect(1, -9 + k, 3, -8 + k, sk[0]);
-        held2.rect(-3, -8, 2, -6, PAD).set(-2, -7, hx("#e0525a")).set(1, -7, hx("#4d8cff"));
-      } else {
-        A(-6, -14, -5, -11 + j);
-        A(4, -14, 5, -11 + k);
-      }
-      break;
-    }
-    case "eat": {
-      const up = frame % 12 < 6;
-      A(-8, -14, -7, -9);
-      hands.rect(-8, -8, -6, -7, sk[0]);
-      if (front) {
-        if (up) {
-          A(6, -18, 7, -14);
-          hands.rect(4, -20, 6, -18, sk[0]);
-          held2.rect(6, -22, 8, -19, MUG).set(7, -22, COFFEE);
-        } else {
-          A(6, -14, 7, -10);
-          hands.rect(5, -9, 7, -8, sk[0]);
-          held2.rect(6, -12, 8, -9, MUG).set(7, -12, COFFEE);
-        }
-      } else if (up) {
-        A(6, -19, 7, -14);
-        hands.rect(6, -22, 8, -20, sk[0]);
-        held2.rect(8, -24, 10, -21, MUG).set(9, -24, COFFEE);
-      } else {
-        A(6, -14, 7, -10);
-        hands.rect(6, -9, 8, -8, sk[0]);
-        held2.rect(8, -12, 10, -9, MUG).set(9, -12, COFFEE);
-      }
-      break;
-    }
-    case "read": {
-      const cover = coverOf(name3);
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-8, -14, -7, -10);
-      A(6, -14, 7, -10);
-      hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
-      held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
-      if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
-      for (let y = -13; y <= -11; y += 2) held2.rect(-4, y, -2, y, hx("#9aa0aa")).rect(2, y, 3, y, hx("#9aa0aa"));
-      break;
-    }
-    case "board": {
-      const m = frame % 12 < 6 ? 0 : 1;
-      A(-8, -14, -7, -10);
-      A(6, -17, 7, -14);
-      hands.rect(-8, -9, -6, -8, sk[0]).rect(5 + m, -19, 8 + m, -17, sk[0]);
-      held2.rect(7 + m, -20, 8 + m, -19, hx("#d9644c"));
-      break;
-    }
-    case "foosball": {
-      const a = frame % 4 < 2 ? -1 : 0;
-      const b = frame % 4 < 2 ? 0 : -1;
-      A(-9, -14, -8, -10);
-      A(7, -14, 8, -10);
-      hands.rect(-10, -9 + a, -8, -8 + a, sk[0]).rect(7, -9 + b, 9, -8 + b, sk[0]);
-      held2.rect(-12, -9 + a, -11, -9 + a, hx("#cfd6df")).rect(10, -9 + b, 11, -9 + b, hx("#cfd6df"));
-      break;
-    }
-    case "coffee": {
-      const sip = frame % 12 >= 9;
-      A(-8, -14, -7, -9);
-      hands.rect(-8, -8, -7, -7, sk[0]);
-      if (front) {
-        A(6, sip ? -18 : -14, 7, sip ? -14 : -10);
-        hands.rect(4, sip ? -20 : -10, 6, sip ? -18 : -8, sk[0]);
-        held2.rect(5, sip ? -23 : -13, 7, sip ? -20 : -10, MUG).set(6, sip ? -23 : -13, COFFEE);
-      } else {
-        A(6, sip ? -19 : -14, 7, sip ? -14 : -10);
-        hands.rect(6, sip ? -22 : -10, 8, sip ? -20 : -8, sk[0]);
-        held2.rect(8, sip ? -25 : -13, 10, sip ? -22 : -10, MUG).set(9, sip ? -25 : -13, COFFEE);
-      }
-      break;
-    }
-    case "nap": {
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-7, -13, -6, -9);
-      A(5, -13, 6, -9);
-      hands.rect(-3, -9, 2, -8, sk[0]);
-      break;
-    }
-    case "doze": {
-      if (!front) {
-        A(-6, -14, -5, -11);
-        A(4, -14, 5, -11);
-        break;
-      }
-      A(-7, -13, -6, -9);
-      A(5, -13, 6, -9);
-      A(-6, -10, 5, -9);
-      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
-      break;
-    }
-    default:
-      break;
-  }
-  return { arms, hands, held: held2 };
-}
-var coverOf = (name3) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name3) % 5];
-function lapBook(name3) {
-  const c = coverOf(name3);
-  const l = new Lay().rect(-4, -8, 3, -6, c);
-  l.rect(-1, -8, 0, -6, mulc(c, 0.7));
-  l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
-  return l;
-}
-function blanket(name3, facing = "front") {
-  if (facing === "back") return null;
-  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name3}|b`) % 4];
-  const l = new Lay().rect(-6, -8, 5, -3, c);
-  l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
-  return l;
-}
-
-// src/scene/spritePacks.js
-var ACTIONS = Object.freeze([
-  "working",
-  "waiting",
-  "active",
-  "stale",
-  "unknown",
-  "idle",
-  "sleep",
-  "new",
-  "queued",
-  "walk",
-  "foosball",
-  "coffee",
-  "sofa",
-  "sit",
-  "nap",
-  "doze",
-  "eat",
-  "read",
-  "board",
-  "console",
-  "portrait"
-]);
-var ACTION_SET = new Set(ACTIONS);
-var DIRECTIONS = Object.freeze(["front", "back"]);
-var STANDING_ACTIONS = /* @__PURE__ */ new Set(["walk", "queued", "foosball", "coffee"]);
-var SLEEP_ACTIONS = /* @__PURE__ */ new Set(["nap", "doze", "sleep"]);
-var MAX_FRAME = 128;
-var MAX_FRAMES = 64;
-function poseOf(a, opt) {
-  return opt && opt.art && a.state !== "new" && opt.pose && (opt.pose === "walk" || a.state === "idle" || a.state === "queued") ? opt.pose : null;
-}
-function spriteAction(a, facing, seatKind, opt = {}) {
-  const pose = poseOf(a, opt);
-  if (pose && ACTION_SET.has(pose)) return pose;
-  const seat = seatKind || opt.seat;
-  switch (a.state) {
-    case "new":
-      return "new";
-    case "working":
-    case "waiting":
-    case "active":
-    case "stale":
-    case "unknown":
-      return a.state;
-    case "queued":
-      return seat === "sofa" ? "sofa" : "queued";
-    case "idle":
-      return seat === "sofa" ? "sofa" : seat ? "sit" : a.sleepy ? "sleep" : "idle";
-    default:
-      return "unknown";
-  }
-}
-function fallbackChain(action) {
-  if (action === "new") return ["new"];
-  if (action === "portrait") return ["portrait", "active", "idle"];
-  if (SLEEP_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "sleep", "idle"])];
-  if (STANDING_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "queued", "idle"])];
-  return action === "idle" ? ["idle"] : [action, "idle"];
-}
-function resolveAnim(pack, action, facing) {
-  const other = facing === "back" ? "front" : "back";
-  for (const act of fallbackChain(action)) {
-    const anim = pack.anims.get(`${act}.${facing}`) || pack.anims.get(`${act}.${other}`);
-    if (anim) return { anim, action: act };
-  }
-  return null;
-}
-function frameIndex(anim, frame, action, step = 0) {
-  const n = anim.frames;
-  const i = action === "walk" ? step : Math.floor(frame / anim.ticks);
-  return (i % n + n) % n;
-}
-var ALPHA_MIN = 128;
-function rgbaToSpr(data, imgW, fx, fw, fh, ax, ay, emissive = false, colors = /* @__PURE__ */ new Map()) {
-  const s = new Spr();
-  for (let y = 0; y < fh; y++) {
-    const dy = y - ay;
-    if (dy < -128 || dy > 127) continue;
-    for (let x = 0; x < fw; x++) {
-      const i = (y * imgW + fx + x) * 4;
-      if (data[i + 3] < ALPHA_MIN) continue;
-      const dx = x - ax;
-      if (dx < -256 || dx > 255) continue;
-      const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
-      let c = colors.get(rgb);
-      if (!c) {
-        c = [data[i], data[i + 1], data[i + 2]];
-        if (emissive) c = E(c);
-        colors.set(rgb, c);
-      }
-      s.m.set(dy + 128 << 9 | dx + 256, c);
-    }
-  }
-  return s;
-}
-var DRAWN = /* @__PURE__ */ new WeakMap();
-function drawn(img) {
-  let v = DRAWN.get(img);
-  if (v === void 0) {
-    v = false;
-    for (let i = 3; i < img.data.length; i += 4) if (img.data[i] >= ALPHA_MIN) {
-      v = true;
-      break;
-    }
-    DRAWN.set(img, v);
-  }
-  return v;
-}
-var FILE_RE = /^([a-z]+)(?:_(front|back))?\.png$/;
-var clampInt = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
-var pointOf = (v, d) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) ? [v[0], v[1]] : d;
-function buildPack({ rev = "", manifest, images }) {
-  const errors = [];
-  const fw = clampInt(manifest?.frame?.w, 1, MAX_FRAME, 32);
-  const fh = clampInt(manifest?.frame?.h, 1, MAX_FRAME, 48);
-  const anchor = pointOf(manifest?.anchor, [fw >> 1, fh - 1]);
-  const emissive = manifest?.emissive === true;
-  const files = /* @__PURE__ */ new Map();
-  const names = images instanceof Map ? [...images.keys()] : Object.keys(images || {});
-  const get = (n) => images instanceof Map ? images.get(n) : images[n];
-  for (const pass of [false, true]) {
-    for (const n of names) {
-      const m = FILE_RE.exec(n);
-      if (!m || !ACTION_SET.has(m[1]) || Boolean(m[2]) !== pass) continue;
-      for (const d of m[2] ? [m[2]] : DIRECTIONS) files.set(`${m[1]}.${d}`, { file: n });
-    }
-  }
-  for (const [key, spec] of Object.entries(manifest?.animations || {})) {
-    const [act, dir] = key.split(".");
-    if (!ACTION_SET.has(act) || !spec || typeof spec !== "object") continue;
-    for (const d of dir ? [dir] : DIRECTIONS) {
-      const k = `${act}.${d}`;
-      const file = spec.file || files.get(k)?.file;
-      if (!file) continue;
-      files.set(k, { ...files.get(k), ...spec, file });
-    }
-  }
-  const anims = /* @__PURE__ */ new Map();
-  const colors = /* @__PURE__ */ new Map();
-  let animated = false;
-  for (const [key, e] of files) {
-    const img = get(e.file);
-    if (!img || !img.data) {
-      errors.push(`${e.file}: not loaded`);
-      continue;
-    }
-    if (img.h !== fh || img.w < fw || img.w % fw) {
-      errors.push(`${e.file}: ${img.w}x${img.h} is not a strip of ${fw}x${fh} frames`);
-      continue;
-    }
-    const whole = img.w / fw;
-    if (whole > MAX_FRAMES) {
-      errors.push(`${e.file}: more than ${MAX_FRAMES} frames`);
-      continue;
-    }
-    if (!drawn(img)) {
-      errors.push(`${e.file}: nothing drawn (every pixel under alpha ${ALPHA_MIN})`);
-      continue;
-    }
-    const frames = Math.min(whole, clampInt(e.frames, 1, MAX_FRAMES, whole));
-    const [ax, ay] = pointOf(e.anchor, anchor);
-    if (frames > 1) animated = true;
-    anims.set(key, { file: e.file, frames, ticks: clampInt(e.ticks, 1, 100, 1), anchor: [ax, ay], img, fw, fh, sprs: new Array(frames).fill(null), colors });
-  }
-  const by4 = manifest?.bubble_y;
-  return { rev, frame: { w: fw, h: fh }, anchor, emissive, bubbleY: Number.isInteger(by4) ? by4 : null, anims, animated, errors };
-}
-function frameSpr(pack, anim, i) {
-  let s = anim.sprs[i];
-  if (!s) {
-    s = rgbaToSpr(anim.img.data, anim.img.w, i * anim.fw, anim.fw, anim.fh, anim.anchor[0], anim.anchor[1], pack.emissive, anim.colors);
-    anim.sprs[i] = s;
-  }
-  return s;
-}
-var PACKS = /* @__PURE__ */ new Map();
-var LISTENERS = /* @__PURE__ */ new Set();
-var STATE = { version: 0 };
-var bump = () => {
-  STATE.version += 1;
-  for (const f of [...LISTENERS]) {
-    try {
-      f();
-    } catch {
-    }
-  }
-};
-function setPack(name3, pack) {
-  PACKS.set(name3, pack);
-  bump();
-}
-function removePack(name3) {
-  if (PACKS.delete(name3)) bump();
-}
-var getPack = (name3) => PACKS.size ? PACKS.get(name3) || null : null;
-var packRev = (name3) => PACKS.size ? PACKS.get(name3)?.rev || "" : "";
-function packAnimatesFor(a) {
-  const pack = PACKS.size ? PACKS.get(a.name) : null;
-  if (!pack || !pack.animated) return false;
-  return fallbackChain(spriteAction(a, "front", void 0, {})).some((act) => DIRECTIONS.some((d) => (pack.anims.get(`${act}.${d}`)?.frames || 0) > 1));
-}
-var packNames = () => [...PACKS.keys()];
-var packsVersion = () => STATE.version;
-var subscribePacks = (f) => {
-  LISTENERS.add(f);
-  return () => {
-    LISTENERS.delete(f);
-  };
-};
-function pickCustom(a, facing, frame, seatKind, opt = {}) {
-  const pack = getPack(a.name);
-  if (!pack) return null;
-  const action = spriteAction(a, facing, seatKind, opt);
-  const hit = resolveAnim(pack, action, facing);
-  if (!hit) return null;
-  return { pack, action: hit.action, anim: hit.anim, idx: frameIndex(hit.anim, frame, hit.action, opt.step || 0), standing: STANDING_ACTIONS.has(hit.action) };
-}
-var sleepsAt = (a, opt) => SLEEP_POSES.has(poseOf(a, opt));
-
-// src/data/spriteLoad.js
-var bytesOf = (b64) => {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-};
-function pixelsOf(src, w, h) {
-  const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
-  const g = cv.getContext("2d", { willReadFrequently: true });
-  g.drawImage(src, 0, 0);
-  return { w, h, data: g.getImageData(0, 0, w, h).data };
-}
-async function decodePng(b64) {
-  const bytes = bytesOf(b64);
-  try {
-    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    try {
-      return pixelsOf(bmp, bmp.width, bmp.height);
-    } finally {
-      bmp.close?.();
-    }
-  } catch {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          resolve(pixelsOf(img, img.naturalWidth, img.naturalHeight));
-        } catch (e) {
-          reject(e);
-        }
-      };
-      img.onerror = () => reject(new Error("image not readable"));
-      img.src = `data:image/png;base64,${b64}`;
-    });
-  }
-}
-var loaded = /* @__PURE__ */ new Map();
-var warned = /* @__PURE__ */ new Set();
-var warn = (profile, rev, errors) => {
-  const key = `${profile}@${rev}`;
-  if (!errors.length || warned.has(key)) return;
-  warned.add(key);
-  console.warn(`hermes-officecraft: sprite pack "${profile}":`, errors.join("; "));
-};
-async function packFromBody(body, decode = decodePng) {
-  const names = Object.keys(body?.files || {});
-  const images = /* @__PURE__ */ new Map();
-  const errors = [...body?.errors || []];
-  const done2 = await Promise.allSettled(names.map((n) => decode(body.files[n])));
-  done2.forEach((r, i) => {
-    if (r.status === "fulfilled" && r.value?.data) images.set(names[i], r.value);
-    else errors.push(`${names[i]}: could not be decoded`);
-  });
-  const pack = buildPack({ rev: String(body?.rev || ""), manifest: body?.manifest, images });
-  pack.errors.unshift(...errors);
-  return pack;
-}
-async function syncPacks(rest3, list, decode = decodePng) {
-  const packs = list?.packs && typeof list.packs === "object" ? list.packs : {};
-  for (const name3 of packNames()) if (!(name3 in packs)) {
-    removePack(name3);
-    loaded.delete(name3);
-  }
-  for (const [name3, info] of Object.entries(packs)) {
-    const rev = String(info?.rev || "");
-    if (loaded.get(name3) === rev) continue;
-    loaded.set(name3, rev);
-    try {
-      if (!info?.files?.length) {
-        removePack(name3);
-        warn(name3, rev, info?.errors || []);
-        continue;
-      }
-      const body = await rest3(`/sprites/${encodeURIComponent(name3)}`, { timeoutMs: 2e4 });
-      const pack = await packFromBody(body, decode);
-      if (body?.manifest && pack.anims.size) setPack(name3, pack);
-      else removePack(name3);
-      warn(name3, rev, pack.errors);
-    } catch (e) {
-      loaded.delete(name3);
-      console.warn(`hermes-officecraft: sprite pack "${name3}" could not be read:`, e?.message || e);
-    }
-  }
-}
-
-// src/data/sprites.js
-var SPRITES_POLL_MS = 3e4;
-function useSprites(ctx, enabled) {
-  return useQuery7({
-    queryKey: [PLUGIN_ID, "sprites"],
-    queryFn: async () => {
-      const list = await ctx.rest("/sprites", { timeoutMs: 8e3 });
-      await syncPacks((path, opts) => ctx.rest(path, opts), list);
-      return { packs: packNames().length };
-    },
-    enabled: Boolean(enabled) && typeof ctx?.rest === "function",
-    refetchInterval: SPRITES_POLL_MS,
-    refetchIntervalInBackground: false,
-    refetchOnReconnect: false,
-    staleTime: SPRITES_POLL_MS,
-    retry: false
-  });
-}
-
 // src/ui/AlertRail.jsx
 import { useId as useId2, useLayoutEffect as useLayoutEffect2, useRef as useRef3, useState as useState3 } from "react";
 
@@ -13643,7 +13145,7 @@ import { useEffect as useEffect4, useId as useId4, useRef as useRef5, useState a
 var ROOM = 3.4;
 function floorProps(layout2) {
   const { lounge, X, Y } = layout2;
-  if (layout2.large) return [];
+  if (layout2.large || layout2.plan) return [];
   const top = lounge.front;
   const out = [];
   const free = Y - top;
@@ -13690,7 +13192,8 @@ var BLOCKS = Object.freeze({
   meetF: { spots: [sit("meet", 1.25, 0.55, "front"), sit("meet", 2.15, 0.55, "front"), sit("meet", 0.5, 1.5, "front")], foot: [{ x: 0.75, y: 1, w: 1.8, d: 1, h: 14 }, { x: 3, y: 0.9, w: 0.3, d: 1.2, h: 30 }] },
   libF: { spots: [0.7, 1.7, 2.7].map((dx) => sit("lib", dx, 1.5, "front")), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1, w: 0.7, d: 0.8, h: 16 }))] }
 });
-var restingFacing = (layout2, facing) => layout2 && layout2.large ? "front" : facing;
+var frontOnly = (layout2) => Boolean(layout2 && (layout2.large || layout2.plan));
+var restingFacing = (layout2, facing) => frontOnly(layout2) ? "front" : facing;
 var CYCLE = Object.freeze(["console", "table", "bean", "arm", "foosball", "coffee"]);
 var CYCLE_FRONT = Object.freeze(["consoleF", "tableF", "bean", "armF", "foosballF", "coffeeF"]);
 function loungeKinds(n, cycle = CYCLE) {
@@ -13736,7 +13239,7 @@ function loungeShape(n, cols, front, cycle = CYCLE) {
   return { w: 2 * BLOCK_W, left: left2, d, blocks, spots, cols: c };
 }
 function footprints(blocks) {
-  return blocks.flatMap((b) => BLOCKS[b.kind].foot.map((f) => ({ kind: b.kind, x: b.x + f.x, y: b.y + f.y, w: f.w, d: f.d, h: f.h })));
+  return blocks.flatMap((b) => (b.foot || BLOCKS[b.kind].foot).map((f) => ({ kind: b.kind, x: b.x + f.x, y: b.y + f.y, w: f.w, d: f.d, h: f.h })));
 }
 function slotsOf(names) {
   const list = [...new Set(names)].map((n) => ({ n, h: hash(String(n)) }));
@@ -13928,11 +13431,601 @@ function botColors(names) {
 }
 var nextProjectColor = (boards) => projectColor(PROJECT_HUES[(boards?.length || 0) % PROJECT_HUES.length]);
 
-// src/scene/layout.js
+// src/scene/plan/blocks.js
+var sit2 = (kind, dx, dy, z = 7) => ({ kind, dx, dy, z, seat: "sit", facing: "front" });
+var stand2 = (kind, dx, dy) => ({ kind, dx, dy, z: 9, seat: "stand", facing: "front" });
+var pc = (kind, x, y, w, d, h, layer = "over", extra = {}) => ({ kind, x, y, w, d, h, layer, ...extra });
+var sofaPieces = (x, y, hue) => [
+  pc("sofaBack", x, y, 3.4, 0.5, 20, "under", { data: { hue } }),
+  pc("sofaSeat", x + 0.3, y + 0.5, 2.8, 0.9, 7, "under", { depth: y + 1, data: { hue } }),
+  pc("sofaArm", x, y + 0.5, 0.3, 0.9, 12, "over", { data: { hue } }),
+  pc("sofaArm", x + 3.1, y + 0.5, 0.3, 0.9, 12, "over", { data: { hue } })
+];
+var SOFA_SPOTS = (dy, kind = "sofa") => [1.07, 2, 2.93].map((dx) => sit2(kind, dx, dy, 6));
+var PLAN_BLOCKS = Object.freeze({
+  // the common room: two sofas facing each other over a table (the one in the south is seen from behind), then bean bags and a shelf
+  sofaP: { w: 4, d: 4.2, zone: "rest", spots: SOFA_SPOTS(1.2), pieces: [
+    pc("rug", 0.2, 0.1, 3.6, 3.9, 0, "flat", { data: { tone: "teal" } }),
+    ...sofaPieces(0.3, 0.15, "teal"),
+    pc("coffeeTable", 1.1, 2.2, 1.8, 0.8, 8),
+    pc("sofaBackView", 0.5, 3.3, 3, 0.8, 14, "over", { data: { hue: "mustard" } })
+  ] },
+  beanP: { w: 4, d: 3, zone: "rest", spots: [0.9, 2, 3.1].map((dx) => sit2("bean", dx, 1.55, 5)), pieces: [
+    pc("rug", 0.2, 0.1, 3.6, 2.8, 0, "flat", { data: { tone: "sage" } }),
+    pc("shelf", 0.4, 0.2, 3.2, 0.5, 26, "over"),
+    ...[0.9, 2, 3.1].map((dx, i) => pc("beanBag", dx - 0.38, 1.1, 0.76, 0.7, 5, "under", { depth: 1.5, data: { i } }))
+  ] },
+  coffeeP: { w: 4, d: 3, zone: "cafe", spots: [1.4, 2.6].map((dx) => stand2("coffee", dx, 1.75)), pieces: [
+    pc("counter", 0.4, 0.2, 3.2, 0.7, 14, "over", { data: { machine: true } })
+  ] },
+  roundTableP: { w: 4, d: 3.5, zone: "cafe", spots: [sit2("table", 2, 0.9), sit2("table", 0.6, 1.75), sit2("table", 3.4, 1.75)], pieces: [
+    pc("chair", 1.6, 0.45, 0.8, 0.8, 8, "under", { depth: 0.85 }),
+    pc("chair", 0.2, 1.3, 0.75, 0.8, 8, "under", { depth: 1.7 }),
+    pc("chair", 3.05, 1.3, 0.75, 0.8, 8, "under", { depth: 1.7 }),
+    pc("roundTable", 1, 1.4, 2, 1.4, 9),
+    pc("chairBackView", 1.6, 2.95, 0.8, 0.5, 15)
+  ] },
+  meetP: { w: 5, d: 3.5, zone: "meet", spots: [sit2("meet", 1.55, 0.85), sit2("meet", 2.5, 0.85), sit2("meet", 3.45, 0.85), sit2("meet", 0.45, 1.95), sit2("meet", 4.55, 1.95)], pieces: [
+    pc("rug", 0.1, 0.1, 4.8, 3.3, 0, "flat", { data: { tone: "slate" } }),
+    ...[1.55, 2.5, 3.45].map((dx) => pc("chair", dx - 0.38, 0.3, 0.76, 0.8, 8, "under", { depth: 0.8 })),
+    pc("chair", 0.1, 1.5, 0.7, 0.8, 8, "under", { depth: 1.9 }),
+    pc("chair", 4.2, 1.5, 0.7, 0.8, 8, "under", { depth: 1.9 }),
+    pc("longTable", 0.9, 1.3, 3.2, 1.3, 9),
+    ...[1.5, 2.5, 3.5].map((dx) => pc("chairBackView", dx - 0.4, 2.8, 0.8, 0.5, 15))
+  ] },
+  libP: { w: 4.5, d: 3, zone: "lib", spots: [1, 2.25, 3.5].map((dx) => sit2("lib", dx, 1.75)), pieces: [
+    pc("rug", 0.2, 0.1, 4.1, 2.8, 0, "flat", { data: { tone: "plum" } }),
+    pc("bookshelf", 0.3, 0.2, 3.9, 0.55, 30, "over"),
+    ...[1, 2.25, 3.5].map((dx) => pc("armchair", dx - 0.45, 1.2, 0.9, 0.8, 11, "under", { depth: 1.7 }))
+  ] },
+  tvP: { w: 4, d: 3.5, zone: "games", pocket: [0.4, 2, 3.2, 0.8], spots: SOFA_SPOTS(1.2, "console"), pieces: [
+    pc("rug", 0.2, 0.1, 3.6, 3.2, 0, "flat", { data: { tone: "indigo" } }),
+    ...sofaPieces(0.3, 0.15, "indigo"),
+    pc("tvBack", 0.9, 2.9, 2.2, 0.45, 22, "over")
+  ] },
+  foosP: { w: 4, d: 3, zone: "games", spots: [1.5, 2.5].map((dx) => stand2("foosball", dx, 0.75)), pieces: [
+    pc("foosTable", 0.7, 1.05, 2.6, 1.2, 11, "over")
+  ] }
+});
+var PLAN_ZONE_CYCLE = Object.freeze({
+  rest: Object.freeze(["sofaP", "beanP"]),
+  cafe: Object.freeze(["coffeeP", "roundTableP", "roundTableP"]),
+  meet: Object.freeze(["meetP"]),
+  lib: Object.freeze(["libP"]),
+  games: Object.freeze(["tvP", "foosP"])
+});
+var planBlockKind = (zone, k) => PLAN_ZONE_CYCLE[zone][k % PLAN_ZONE_CYCLE[zone].length];
+var planSpotsOf = (kinds) => kinds.reduce((s, k) => s + PLAN_BLOCKS[k].spots.length, 0);
+
+// src/scene/plan/constants.js
+var T2 = 24;
+var WALL_T = 0.5;
+var OUTER_T = 0.75;
+var WALL_H = 18;
+var DOOR_W = 2.5;
+var WALL_PAD = 0.45;
+var DESK_W = 2;
+var DESK_D = 1.1;
+var SEAT_GAP = 0.3;
+var ROW_PITCH = 3.75;
+var CLUSTER_MAX_COLS = 4;
+var CLUSTER_GAP = 2;
+var OPEN_MARGIN = 2;
+var DOOR_STRIP = 1.5;
+var WB_W = 1.5;
+var MARGIN_PX = 6;
+var ASPECTS = Object.freeze([0.75, 0.9, 1.1, 1.33, 1.6, 1.9, 2.3, 2.8]);
+var DEFAULT_ASPECT = 1.78;
+
+// src/scene/plan/layout.js
+var q4 = (v) => Math.round(v * 4) / 4;
+var up4 = (v) => Math.ceil(v * 4 - 1e-9) / 4;
+var up2 = (v) => Math.ceil(v * 2 - 1e-9) / 2;
 var localeName = (p, q) => p.name.localeCompare(q.name, "en");
+var GAP = 0.6;
+var PADX = 0.7;
+var PADY = 0.35;
+var FIND_FROM = 14;
+var FIND_TO = 220;
+var TOL = 0.03;
+var OPEN_MIN_D = 8;
+var CHAIR_PULL2 = 0.34;
+var chairBox = (s, pad) => [s.x - 0.28 - pad, s.y - CHAIR_PULL2 - 0.34, s.x + 0.28 + pad, s.y - CHAIR_PULL2 + 0.28];
+var restKinds = (n) => {
+  const kinds = [];
+  while (!kinds.length || planSpotsOf(kinds) < restOf(n)) kinds.push(planBlockKind("rest", kinds.length));
+  return kinds;
+};
+function demandOf(n) {
+  const count2 = Object.fromEntries(ANNEX_IDS.map((z) => [z, 1]));
+  const kindsOf = (z) => Array.from({ length: count2[z] }, (_, k) => planBlockKind(z, k));
+  const total = () => ANNEX_IDS.reduce((s, z) => s + planSpotsOf(kindsOf(z)), 0);
+  let need = 0;
+  for (let m = 0; m <= n; m++) need = Math.max(need, placesFor(m) - planSpotsOf(restKinds(m)));
+  for (let i = 0; total() < need && i < 1e4; i++) count2[ANNEX_IDS[i % ANNEX_IDS.length]]++;
+  return { rest: restKinds(n), ...Object.fromEntries(ANNEX_IDS.map((z) => [z, kindsOf(z)])) };
+}
+var ROOMS = {
+  boss: { fixed: 1.2, at: "N", minW: 8, minD: 5.6, floor: "walnut" },
+  meet: { fixed: 1.5, at: "N", minW: 6.2, minD: 0, floor: "carpet", zone: "meet" },
+  cafe: { fixed: 1.5, at: "N", minW: 5.6, minD: 0, floor: "checker", zone: "cafe" },
+  lib: { fixed: 0, minW: 5.6, minD: 0, floor: "carpet", zone: "lib" },
+  games: { fixed: 0, minW: 5.6, minD: 0, floor: "carpetTeal", zone: "games" },
+  rest: { fixed: 0, minW: 5.6, minD: 0, floor: "carpetTeal", zone: "rest" },
+  entry: { fixed: 0, minW: 11.5, minD: 5.6, floor: "stone" },
+  service: { fixed: 1.5, at: "S", minW: 11, minD: 5, floor: "tile" }
+};
+var TEMPLATES2 = {
+  A: {
+    top: ["boss", "meet", "cafe"],
+    col: ["lib", "games"],
+    bottom: ["rest", "entry", "service"],
+    // the sides that have a door (a block-free strip along it): the rooms that lie over or under the column go through the room beside them
+    strips: { boss: "S", meet: "SE", cafe: "W", lib: "W", games: "W", rest: "N", entry: "NSE", service: "W" }
+  },
+  B: {
+    top: ["boss", "meet", "cafe", "lib"],
+    col: [],
+    bottom: ["rest", "games", "entry", "service"],
+    strips: { boss: "S", meet: "S", cafe: "S", lib: "S", games: "N", rest: "N", entry: "NS", service: "N" }
+  }
+};
+function needOf(id, kinds, bc, st) {
+  const R = ROOMS[id];
+  const n = kinds.length;
+  if (!n) return { w: R.minW, d: R.minD };
+  const cw = Math.max(...kinds.map((k) => PLAN_BLOCKS[k].w));
+  const cd = Math.max(...kinds.map((k) => PLAN_BLOCKS[k].d));
+  const c = Math.max(1, Math.min(bc, n));
+  const rows = Math.ceil(n / c);
+  const sw = (st.includes("W") ? DOOR_STRIP : 0) + (st.includes("E") ? DOOR_STRIP : 0);
+  const sd = (st.includes("N") ? DOOR_STRIP : 0) + (st.includes("S") ? DOOR_STRIP : 0);
+  return { w: up4(Math.max(R.minW, c * cw + (c - 1) * GAP + 2 * PADX + sw)), d: up2(Math.max(R.minD, rows * cd + (rows - 1) * GAP + 2 * PADY + sd + R.fixed)) };
+}
+function solveBand(ids, kindsOf, Wi, st) {
+  const n = ids.length;
+  const avail = Wi - WALL_T * (n - 1);
+  const bcs = ids.map(() => 1);
+  const needs = ids.map((id, i) => needOf(id, kindsOf(id), bcs[i], st(id)));
+  let sum = needs.reduce((s, r) => s + r.w, 0);
+  if (sum > avail + 1e-9) return null;
+  for (; ; ) {
+    let pick = -1;
+    for (let i = 0; i < n; i++) {
+      if (bcs[i] >= kindsOf(ids[i]).length) continue;
+      const nx = needOf(ids[i], kindsOf(ids[i]), bcs[i] + 1, st(ids[i]));
+      if (nx.d >= needs[i].d - 1e-9 || sum - needs[i].w + nx.w > avail + 1e-9) continue;
+      if (pick < 0 || needs[i].d > needs[pick].d) pick = i;
+    }
+    if (pick < 0) break;
+    bcs[pick]++;
+    sum -= needs[pick].w;
+    needs[pick] = needOf(ids[pick], kindsOf(ids[pick]), bcs[pick], st(ids[pick]));
+    sum += needs[pick].w;
+  }
+  const area = needs.map((r) => r.w * r.d);
+  const tot = area.reduce((s, a) => s + a, 0) || 1;
+  const widths = needs.map((r, i) => r.w + Math.floor((avail - sum) * area[i] / tot * 4) / 4);
+  let rest3 = Math.round((avail - widths.reduce((s, w) => s + w, 0)) * 4) / 4;
+  for (let i = n - 1; rest3 > 1e-9; i = (i + n - 1) % n) {
+    widths[i] += 0.25;
+    rest3 -= 0.25;
+  }
+  return { widths, depth: up2(Math.max(...needs.map((r) => r.d))), needs };
+}
+function clustersOf(agents, boards, model) {
+  const ranks = projectRanks(boards);
+  return boards.map((b) => {
+    const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName), model.seating);
+    const n = Math.max(2, members.length);
+    const strips = Math.ceil(n / CLUSTER_MAX_COLS);
+    const cols = Math.ceil(n / strips);
+    return { b, hue: hueOfSlug(b.slug, ranks), members, n, strips, cols, w: cols * DESK_W + WB_W, d: strips * ROW_PITCH };
+  });
+}
+function packClusters(pods, width) {
+  const rows = [[]];
+  let x = 0;
+  for (const p of pods) {
+    if (p.w > width + 1e-9) return null;
+    if (x > 0 && x + p.w > width + 1e-9) {
+      rows.push([]);
+      x = 0;
+    }
+    rows[rows.length - 1].push(p);
+    x += p.w + CLUSTER_GAP;
+  }
+  if (!pods.length) return { rows: [], height: 0 };
+  let y = 0;
+  const out = [];
+  rows.forEach((row, r) => {
+    const rw = row.reduce((s, p) => s + p.w, 0) + CLUSTER_GAP * (row.length - 1);
+    let cx = q4((width - rw) / 2);
+    for (const p of row) {
+      out.push({ p, x: cx, y, row: r });
+      cx += p.w + CLUSTER_GAP;
+    }
+    y += Math.max(...row.map((p) => p.d)) + (r < rows.length - 1 ? CLUSTER_GAP : 0);
+  });
+  return { rows: out, height: y };
+}
+function candidate(template, Wi, kindsOf, clusters, bcCol) {
+  const tpl = TEMPLATES2[template];
+  const st = (id) => tpl.strips[id];
+  const top = solveBand(tpl.top, kindsOf, Wi, st);
+  const bottom = solveBand(tpl.bottom, kindsOf, Wi, st);
+  if (!top || !bottom) return null;
+  let col = null;
+  let Wo = Wi;
+  if (tpl.col.length) {
+    const needs = tpl.col.map((id) => needOf(id, kindsOf(id), bcCol, st(id)));
+    col = { needs, w: up4(Math.max(...needs.map((r) => r.w))), d: needs[0].d + WALL_T + needs[1].d };
+    Wo = Wi - WALL_T - col.w;
+  }
+  const pack = packClusters(clusters, Wo - 2 * OPEN_MARGIN);
+  if (!pack) return null;
+  const dm = Math.max(OPEN_MIN_D, up2(pack.height + 2 * OPEN_MARGIN), col ? col.d : 0);
+  return { template, Wi, top, bottom, col, pack, dm, Hi: top.depth + WALL_T + dm + WALL_T + bottom.depth };
+}
+var pxW = (Wi) => Math.ceil((Wi + 2 * OUTER_T) * T2) + 2 * MARGIN_PX;
+var pxH = (Hi) => Math.ceil((Hi + 2 * OUTER_T) * T2) + WALL_H + 2 * MARGIN_PX;
+function solve(template, aspect, kindsOf, clusters) {
+  let best = null;
+  let near = null;
+  for (let Wi = FIND_FROM; Wi <= FIND_TO; Wi += 0.5) {
+    for (const bcCol of template === "A" ? [1, 2] : [0]) {
+      const c = candidate(template, Wi, kindsOf, clusters, bcCol);
+      if (!c) continue;
+      const W = pxW(Wi);
+      const Hmin = pxH(c.Hi);
+      const target2 = W / aspect;
+      const err = Math.abs(Math.log(W / Hmin / aspect));
+      if (!near || err < near.err) near = { c, err };
+      if (Math.log(Hmin / target2) <= TOL) {
+        const extra = Hmin >= target2 ? 0 : Math.round((target2 - Hmin) / T2 / 0.5) * 0.5;
+        const area = W * (Hmin + extra * T2);
+        if (!best || area < best.area - 1e-6) best = { c, extra, area };
+      }
+    }
+    if (best && Wi > best.c.Wi + 12) break;
+  }
+  return best ? { ...best.c, extra: best.extra } : { ...near.c, extra: 0 };
+}
+var rect = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
+var overlaps = (a, b, pad = 0) => a.x0 < b.x1 + pad && b.x0 < a.x1 + pad && a.y0 < b.y1 + pad && b.y0 < a.y1 + pad;
+var boxOf = (p) => rect(p.x, p.y, p.x + p.w, p.y + p.d);
+function layoutPlan(model, opt = {}) {
+  const aspect = Number.isFinite(opt.aspect) && opt.aspect > 0 ? opt.aspect : DEFAULT_ASPECT;
+  const agents = model.agents || [];
+  const boards = model.boards || [];
+  const known2 = new Set(boards.map((b) => b.slug));
+  const demand = demandOf(agents.length);
+  const clusters = clustersOf(agents, boards, model);
+  const kindsOf = (id) => ROOMS[id].zone ? demand[ROOMS[id].zone] : [];
+  const template = aspect >= 1.45 ? "A" : "B";
+  const tpl = TEMPLATES2[template];
+  const sol = solve(template, aspect, kindsOf, clusters);
+  const O = OUTER_T;
+  const I = WALL_T;
+  const dm = sol.dm + sol.extra;
+  const Wt = sol.Wi + 2 * O;
+  const Ht = sol.top.depth + I + dm + I + sol.bottom.depth + 2 * O;
+  const yTop0 = O;
+  const yTop1 = yTop0 + sol.top.depth;
+  const yMid0 = yTop1 + I;
+  const yMid1 = yMid0 + dm;
+  const yBot0 = yMid1 + I;
+  const yBot1 = yBot0 + sol.bottom.depth;
+  const rooms = [];
+  const walls = [];
+  const doors = [];
+  const props = [];
+  const doorsAt = [];
+  const addRoom = (id, x0, y0, x1, y1, floor) => {
+    const r = { id, x0, y0, x1, y1, floor };
+    rooms.push(r);
+    return r;
+  };
+  const vWalls = [];
+  const bandWalls = { top: [], bottom: [] };
+  const bandRooms = (ids, band2, y0, y1, key) => {
+    let x = O;
+    ids.forEach((id, i) => {
+      const w = band2.widths[i];
+      addRoom(id, x, y0, x + w, y1, ROOMS[id].floor);
+      x += w;
+      if (i < ids.length - 1) {
+        vWalls.push({ x, y0, y1 });
+        bandWalls[key].push(x);
+        x += I;
+      }
+    });
+  };
+  bandRooms(tpl.top, sol.top, yTop0, yTop1, "top");
+  bandRooms(tpl.bottom, sol.bottom, yBot0, yBot1, "bottom");
+  let openX1 = Wt - O;
+  const hCol = [];
+  if (sol.col) {
+    const colX0 = Wt - O - sol.col.w;
+    openX1 = colX0 - I;
+    const lib = addRoom("lib", colX0, yMid0, Wt - O, yMid0 + sol.col.needs[0].d, ROOMS.lib.floor);
+    addRoom("games", colX0, lib.y1 + I, Wt - O, yMid1, ROOMS.games.floor);
+    vWalls.push({ x: openX1, y0: yMid0, y1: yMid1 });
+    hCol.push({ y: lib.y1, x0: colX0, x1: Wt - O });
+  }
+  const open = addRoom("open", O, yMid0, openX1, yMid1, "wood");
+  const room = (id) => rooms.find((r) => r.id === id);
+  const hDoor = (id, y0, y1) => {
+    const r = room(id);
+    const a = Math.max(r.x0, open.x0);
+    const b = Math.min(r.x1, open.x1);
+    const cx = q4((a + b) / 2);
+    const d = { axis: "h", x0: cx - DOOR_W / 2, y0, x1: cx + DOOR_W / 2, y1 };
+    doorsAt.push(d);
+    doors.push({ ...d, rooms: [id, "open"] });
+  };
+  const vDoor = (x, y0, y1, a, b) => {
+    const cy = q4((y0 + y1) / 2);
+    const d = { axis: "v", x0: x, y0: cy - DOOR_W / 2, x1: x + I, y1: cy + DOOR_W / 2 };
+    doorsAt.push(d);
+    doors.push({ ...d, rooms: [a, b] });
+  };
+  tpl.top.forEach((id, i) => {
+    if (tpl.strips[id].includes("W") && i > 0) vDoor(bandWalls.top[i - 1], yTop0, yTop1, tpl.top[i - 1], id);
+    else hDoor(id, yTop1, yTop1 + I);
+  });
+  tpl.bottom.forEach((id, i) => {
+    if (tpl.strips[id].includes("W") && i > 0) vDoor(bandWalls.bottom[i - 1], yBot0, yBot1, tpl.bottom[i - 1], id);
+    else hDoor(id, yMid1, yMid1 + I);
+  });
+  for (const id of tpl.col) {
+    const r = room(id);
+    vDoor(openX1, r.y0, r.y1, id, "open");
+  }
+  const entry = room("entry");
+  const entryCx = q4((entry.x0 + entry.x1) / 2);
+  const outerDoor = { axis: "h", x0: entryCx - DOOR_W / 2, y0: Ht - O, x1: entryCx + DOOR_W / 2, y1: Ht };
+  doorsAt.push(outerDoor);
+  doors.push({ ...outerDoor, rooms: ["entry", "outside"] });
+  const pieces = [];
+  const wall = (x0, y0, x1, y1, outer) => {
+    if (x1 - x0 < 1e-9 || y1 - y0 < 1e-9) return;
+    const axis = x1 - x0 >= y1 - y0 ? "h" : "v";
+    const len = axis === "h" ? x1 - x0 : y1 - y0;
+    const n = Math.max(1, Math.ceil(len - 1e-9));
+    for (let i = 0; i < n; i++) {
+      const a = len * i / n;
+      const b = len * (i + 1) / n;
+      pieces.push(axis === "h" ? { x0: x0 + a, y0, x1: x0 + b, y1, outer, axis } : { x0, y0: y0 + a, x1, y1: y0 + b, outer, axis });
+    }
+  };
+  const cut4 = (x0, y0, x1, y1, outer) => {
+    const hz = x1 - x0 >= y1 - y0;
+    const ds = doorsAt.filter((d) => d.axis === (hz ? "h" : "v") && d.x0 < x1 - 1e-9 && d.x1 > x0 + 1e-9 && d.y0 < y1 - 1e-9 && d.y1 > y0 + 1e-9).map((d) => hz ? [d.x0, d.x1] : [d.y0, d.y1]).sort((a, b) => a[0] - b[0]);
+    let at2 = hz ? x0 : y0;
+    const end = hz ? x1 : y1;
+    for (const [a, b] of [...ds, [end, end]]) {
+      if (a > at2 + 1e-9) {
+        if (hz) wall(at2, y0, a, y1, outer);
+        else wall(x0, at2, x1, a, outer);
+      }
+      at2 = Math.max(at2, b);
+    }
+  };
+  cut4(0, 0, Wt, O, true);
+  cut4(0, Ht - O, Wt, Ht, true);
+  cut4(0, O, O, Ht - O, true);
+  cut4(Wt - O, O, Wt, Ht - O, true);
+  cut4(O, yTop1, Wt - O, yTop1 + I, false);
+  cut4(O, yMid1, Wt - O, yMid1 + I, false);
+  for (const v of vWalls) cut4(v.x, v.y0, v.x + I, v.y1, false);
+  for (const h of hCol) cut4(h.x0, h.y, h.x1, h.y + I, false);
+  const windows = [];
+  const junction = {
+    N: vWalls.filter((v) => v.y0 === yTop0).map((v) => [v.x, v.x + I]),
+    S: [...vWalls.filter((v) => v.y0 === yBot0).map((v) => [v.x, v.x + I]), [outerDoor.x0, outerDoor.x1]],
+    W: [[yTop1, yTop1 + I], [yMid1, yMid1 + I]],
+    E: [[yTop1, yTop1 + I], [yMid1, yMid1 + I], ...hCol.map((h) => [h.y, h.y + I])]
+  };
+  const strip = (side, len, from) => {
+    for (let a = from; a + 2 <= len - from + 1e-9; a += 3) {
+      if (junction[side].some(([j0, j1]) => a < j1 + 0.5 && a + 2 > j0 - 0.5)) continue;
+      const b = a + 2;
+      windows.push(side === "N" ? { x0: a, y0: 0, x1: b, y1: O, side } : side === "S" ? { x0: a, y0: Ht - O, x1: b, y1: Ht, side } : side === "W" ? { x0: 0, y0: a, x1: O, y1: b, side } : { x0: Wt - O, y0: a, x1: Wt, y1: b, side });
+    }
+  };
+  strip("N", Wt, 2);
+  strip("S", Wt, 2);
+  strip("W", Ht, 2.5);
+  strip("E", Ht, 2.5);
+  const pods = [];
+  const ox0 = open.x0 + OPEN_MARGIN;
+  const oy0 = open.y0 + OPEN_MARGIN + q4((open.y1 - open.y0 - 2 * OPEN_MARGIN - sol.pack.height) / 2);
+  const placed = new Map(sol.pack.rows.map((r) => [r.p.b.slug, r]));
+  for (const c of clusters) {
+    const r = placed.get(c.b.slug);
+    const x0 = ox0 + r.x;
+    const y0 = oy0 + r.y;
+    const seats2 = [];
+    for (let i = 0; i < c.n; i++) {
+      const strip2 = Math.floor(i / c.cols);
+      const col = i - strip2 * c.cols;
+      const owner = c.members[i] || null;
+      const away = Boolean(owner) && presenceOf(owner, known2) === "lounge";
+      seats2.push({ row: 0, strip: strip2, x: x0 + WB_W + col * DESK_W + DESK_W / 2, y: y0 + strip2 * ROW_PITCH + 1.5 + 0.3, agent: away ? null : owner, owner, away });
+    }
+    pods.push({ b: c.b, hue: c.hue, x0, y0, w: c.w, d: c.d, n: c.n, cols: c.cols, strips: c.strips, members: c.members, seats: seats2, wb: { x: x0 + 0.1, y: y0 + 0.55, w: WB_W - 0.2 }, row: r.row });
+  }
+  const add = (r, id, kind, x, y, w, d, h, layer = "over", extra = {}) => {
+    const p = { id, kind, x, y, w, d, h, zone: r.zone ?? r.id, room: r.id, layer, ...extra };
+    props.push(p);
+    return p;
+  };
+  for (const p of pods) {
+    add(open, `${p.b.slug}.rug`, "rug", p.x0 - 0.3, p.y0 - 0.1, p.w + 0.6, p.d + 0.2, 0, "flat", { data: { hue: p.hue, pod: p.b.slug } });
+    add(open, `${p.b.slug}.board`, "standBoard", p.wb.x, p.wb.y, p.wb.w, 0.2, 34, "over", { data: { pod: p.b.slug } });
+    p.seats.forEach((s, i) => add(open, `${p.b.slug}.desk-${i}`, "desk", s.x - DESK_W / 2, s.y + SEAT_GAP, DESK_W, DESK_D, 10, "over", { data: { pod: p.b.slug, seat: i, side: i % 2 ? 1 : -1, hue: p.hue } }));
+  }
+  const spots = [];
+  const blocks = [];
+  const roomOfZone = (z) => rooms.find((r) => ROOMS[r.id] && ROOMS[r.id].zone === z);
+  const blockAt = (r, kinds, zone) => {
+    const R = ROOMS[r.id];
+    const st = tpl.strips[r.id];
+    const n = kinds.length;
+    const cw = Math.max(...kinds.map((k) => PLAN_BLOCKS[k].w));
+    const cd = Math.max(...kinds.map((k) => PLAN_BLOCKS[k].d));
+    const ax0 = r.x0 + PADX + (st.includes("W") ? DOOR_STRIP : 0);
+    const ax1 = r.x1 - PADX - (st.includes("E") ? DOOR_STRIP : 0);
+    const ay0 = r.y0 + PADY + (st.includes("N") ? DOOR_STRIP : 0) + R.fixed;
+    const c = Math.max(1, Math.min(n, Math.floor((ax1 - ax0 + GAP) / (cw + GAP) + 1e-9)));
+    const rowW = c * cw + (c - 1) * GAP;
+    const seen = {};
+    kinds.forEach((kind, k) => {
+      const def = PLAN_BLOCKS[kind];
+      seen[kind] = (seen[kind] || 0) + 1;
+      const id = `${zone}.${kind}-${seen[kind]}`;
+      const bx = q4(ax0 + (ax1 - ax0 - rowW) / 2 + k % c * (cw + GAP) + (cw - def.w) / 2);
+      const by4 = q4(ay0 + Math.floor(k / c) * (cd + GAP));
+      const ids = def.spots.map((s, j) => {
+        spots.push({ id: `${id}.${j}`, kind: s.kind, x: bx + s.dx, y: by4 + s.dy, z: s.z, facing: "front", seat: s.seat, block: id, zone });
+        return `${id}.${j}`;
+      });
+      blocks.push({ id, kind, x: bx, y: by4, w: def.w, d: def.d, spots: ids, zone, foot: def.pieces.filter((p) => p.layer !== "flat").map((p) => ({ x: p.x, y: p.y, w: p.w, d: p.d, h: p.h })), ...def.pocket ? { pocket: [bx + def.pocket[0], by4 + def.pocket[1], def.pocket[2], def.pocket[3]] } : {} });
+      def.pieces.forEach((p, i) => add(r, `${id}.p${i}`, p.kind, bx + p.x, by4 + p.y, p.w, p.d, p.h, p.layer, { zone, ...p.depth != null ? { depth: by4 + p.depth } : {}, ...p.data ? { data: p.data } : {} }));
+    });
+  };
+  for (const z of ZONE_IDS) blockAt(roomOfZone(z), demand[z], z);
+  fixedProps(room, add);
+  const clear = doorsAt.map((d) => d.axis === "h" ? rect(d.x0, d.y0 - 1.5, d.x1, d.y1 + 1.5) : rect(d.x0 - 1.5, d.y0, d.x1 + 1.5, d.y1));
+  const pockets = blocks.filter((b) => b.pocket).map((b) => rect(b.pocket[0], b.pocket[1], b.pocket[0] + b.pocket[2], b.pocket[1] + b.pocket[3]));
+  const podBoxes = pods.map((p) => rect(p.x0 - 0.5, p.y0 - 1, p.x0 + p.w + 0.5, p.y0 + p.d + 0.5));
+  let nPlant = 0;
+  const plant2 = (r, x, y) => {
+    const b = rect(x, y, x + 0.6, y + 0.6);
+    if (b.x0 < r.x0 + 0.4 || b.x1 > r.x1 - 0.4 || b.y0 < r.y0 + 0.3 || b.y1 > r.y1 - 0.3) return;
+    if (clear.some((c) => overlaps(b, c)) || pockets.some((c) => overlaps(b, c)) || podBoxes.some((c) => overlaps(b, c))) return;
+    if (props.some((p) => p.layer !== "flat" && p.room === r.id && overlaps(b, boxOf(p), p.kind === "plant" ? 0.4 : 0.1))) return;
+    add(r, `plant-${nPlant++}`, "plant", x, y, 0.6, 0.6, 20);
+  };
+  for (const r of rooms) {
+    if (r.id === "open") continue;
+    for (const [cx, cy] of [[r.x0 + 0.5, r.y0 + 0.4], [r.x1 - 1.1, r.y0 + 0.4], [r.x0 + 0.5, r.y1 - 1], [r.x1 - 1.1, r.y1 - 1]]) plant2(r, q4(cx), q4(cy));
+  }
+  for (let x = open.x0 + 1; x < open.x1 - 1.6; x += 5) {
+    plant2(open, q4(x), q4(open.y0 + 0.5));
+    plant2(open, q4(x + 2.5), q4(open.y1 - 1.1));
+  }
+  const slots = slotsByZone(agents.map((a) => a.name), spots);
+  const seats = [];
+  for (const a of agents) {
+    if (presenceOf(a, known2) !== "lounge") continue;
+    const sp = spots[slots.get(a.name)];
+    seats.push({ index: slots.get(a.name), spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: "front", seat: sp.seat, hall: !a.home || !known2.has(a.home) });
+  }
+  seats.sort((p, q) => p.index - q.index);
+  for (const s of seats) delete s.index;
+  const label = (r) => ({ x: q4((r.x0 + r.x1) / 2), y: r.y0 + 0.5, span: Math.max(1.6, (r.x1 - r.x0) / 2 - 1.2) });
+  const rest3 = room("rest");
+  const boss = room("boss");
+  const you = { x: q4((boss.x0 + boss.x1) / 2), y: boss.y0 + 1.8 + DESK_D / 2 };
+  const lounge = { x0: rest3.x0, w: rest3.x1 - rest3.x0, left: rest3.x0, d: rest3.y1 - rest3.y0, front: rest3.y1, cols: 0, label: label(rest3), blocks, spots, seats, you };
+  const zones = ZONE_IDS.map((z) => {
+    const r = roomOfZone(z);
+    return { id: z, x0: r.x0, y0: r.y0, w: r.x1 - r.x0, d: r.y1 - r.y0, label: label(r) };
+  });
+  const layout2 = {
+    plan: true,
+    aspect,
+    template,
+    planKey: `${template}|${aspect}|${Wt}x${Ht}`,
+    proj: { kind: "plan", T: T2, ox: MARGIN_PX, oy: MARGIN_PX + WALL_H },
+    origin: { ox: MARGIN_PX, oy: MARGIN_PX + WALL_H },
+    W: Math.ceil(Wt * T2) + 2 * MARGIN_PX,
+    H: Math.ceil(Ht * T2) + WALL_H + 2 * MARGIN_PX,
+    X: Wt,
+    Y: Ht,
+    rooms,
+    walls: pieces,
+    doors,
+    windows,
+    props,
+    pods,
+    lounge,
+    zones,
+    you,
+    rows: 1,
+    furniture: [],
+    cabinetY: 4,
+    entryPoint: { x: entryCx, y: Ht - O - 0.9 },
+    obstacles: []
+  };
+  layout2.obstacles = obstaclesOf(layout2);
+  return layout2;
+}
+function fixedProps(room, add) {
+  const boss = room("boss");
+  const cx = q4((boss.x0 + boss.x1) / 2);
+  add(boss, "boss.rug", "rug", cx - 3, boss.y0 + 1.2, 6, 3.4, 0, "flat", { data: { tone: "wine" } });
+  add(boss, "boss.shelf", "bookshelf", boss.x0 + 0.6, boss.y0 + 0.25, 3.2, 0.55, 30);
+  add(boss, "boss.cabinet", "bookshelf", boss.x1 - 3.8, boss.y0 + 0.25, 3.2, 0.55, 30);
+  add(boss, "boss.chair", "chair", cx - 0.4, boss.y0 + 1, 0.8, 0.7, 8, "over", { depth: boss.y0 + 1.75 });
+  add(boss, "boss.desk", "desk", cx - 1.2, boss.y0 + 1.8, 2.4, DESK_D, 10, "over", { data: { you: true, hue: 215 } });
+  add(boss, "boss.arm0", "armchairBackView", cx - 2.8, boss.y0 + 3.3, 0.8, 0.8, 14);
+  add(boss, "boss.arm1", "armchairBackView", cx + 2, boss.y0 + 3.3, 0.8, 0.8, 14);
+  const meet = room("meet");
+  add(meet, "meet.board", "standBoard", q4((meet.x0 + meet.x1) / 2) - 1.4, meet.y0 + 0.4, 2.8, 0.2, 34, "over", { data: { pod: null } });
+  const cafe = room("cafe");
+  add(cafe, "cafe.fridge", "fridge", cafe.x1 - 1.6, cafe.y0 + 0.3, 0.9, 0.7, 44);
+  add(cafe, "cafe.counter", "counter", cafe.x0 + 0.6, cafe.y0 + 0.3, 2.6, 0.7, 14, "over", { data: { sink: true } });
+  const entry = room("entry");
+  const ex = q4((entry.x0 + entry.x1) / 2);
+  add(entry, "entry.mat", "mat", ex - 1, entry.y1 - 1.3, 2, 0.9, 0, "flat");
+  add(entry, "entry.mail", "mail", entry.x0 + 0.6, entry.y0 + 0.35, 1.6, 0.4, 26);
+  add(entry, "entry.counter", "reception", entry.x0 + 0.6, entry.y0 + 2, ex - 2 - (entry.x0 + 0.6), 0.9, 14);
+  add(entry, "entry.sofa", "sofaBackView", ex + 1.9, entry.y0 + 2, 2.2, 0.8, 14, "over", { data: { hue: "teal" } });
+  const svc = room("service");
+  const y1 = svc.y1 - 0.45;
+  let x = svc.x0 + 0.5;
+  add(svc, "svc.lockers", "lockers", x, y1 - 0.7, 2.4, 0.7, 34);
+  x += 2.4 + 0.4;
+  add(svc, "svc.copier", "copier", x, y1 - 0.8, 1.2, 0.8, 20);
+  x += 1.2 + 0.4;
+  add(svc, "svc.cooler", "cooler", x, y1 - 0.7, 0.7, 0.7, 26);
+  x += 0.7 + 0.5;
+  add(svc, "svc.wc0", "wc", x, y1 - 2, 1.7, 2, 26);
+  x += 1.7 + 0.2;
+  add(svc, "svc.wc1", "wc", x, y1 - 2, 1.7, 2, 26);
+}
+function obstaclesOf(layout2) {
+  const B = [];
+  for (const w of layout2.walls) B.push([w.x0 - WALL_PAD, w.y0 - WALL_PAD, w.x1 + WALL_PAD, w.y1 + WALL_PAD]);
+  for (const p of layout2.pods) {
+    for (let k = 0; k < p.strips; k++) {
+      const seats = p.seats.filter((s) => s.strip === k);
+      if (!seats.length) continue;
+      const x0 = Math.min(...seats.map((s) => s.x)) - DESK_W / 2;
+      const x1 = Math.max(...seats.map((s) => s.x)) + DESK_W / 2;
+      B.push([x0 - 0.2, seats[0].y - 0.3, x1 + 0.2, seats[0].y + SEAT_GAP + DESK_D + 0.15]);
+    }
+    for (const s of p.seats) if (s.owner) B.push(chairBox(s, 0.1));
+  }
+  for (const p of layout2.props) if (p.layer !== "flat") B.push([p.x - 0.1, p.y - 0.1, p.x + p.w + 0.1, p.y + p.d + 0.1]);
+  for (const b of layout2.lounge.blocks) if (b.pocket) B.push([b.pocket[0], b.pocket[1], b.pocket[0] + b.pocket[2], b.pocket[1] + b.pocket[3]]);
+  return B;
+}
+
+// src/scene/proj.js
+var isoProj = (ox, oy) => ({ kind: "iso", project: (x, y, z = 0) => projectAt(ox, oy, x, y, z), depth: (x, y) => x + y });
+var planProj = (ox, oy, T4) => ({ kind: "plan", T: T4, ox, oy, project: (x, y, z = 0) => [ox + x * T4, oy + y * T4 - z], depth: (x, y) => y });
+var projOf = (layout2) => layout2.plan ? planProj(layout2.origin.ox, layout2.origin.oy, layout2.proj.T) : isoProj(layout2.origin.ox, layout2.origin.oy);
+
+// src/scene/layout.js
+var localeName2 = (p, q) => p.name.localeCompare(q.name, "en");
 var SIZE_WEIGHT = 1.5;
 var STRIP_COLS = 8;
-function layoutScene(model) {
+function layoutScene(model, opt = {}) {
+  if (model.officeSize === "plan" && !model.classic) return layoutPlan(model, opt);
   const agents = model.agents || [];
   const large = !model.classic && model.officeSize === "large";
   const classic = Boolean(model.classic);
@@ -13941,18 +14034,18 @@ function layoutScene(model) {
   const pods = [];
   const ranks = projectRanks(boards);
   for (const b of boards) {
-    const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName), model.seating);
+    const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName2), model.seating);
     const n = Math.max(2, members.length);
     const strips = large ? Math.ceil(n / STRIP_COLS) : 1;
     const cols = large ? Math.ceil(n / strips) : Math.ceil(n / 2);
     const w = Math.max(2.6, cols * SW);
     pods.push({ b, w, n, cols, strips, d: TD + (strips - 1) * STRIP_PITCH, members, hue: hueOfSlug(b.slug, ranks) });
   }
-  const GAP = 1.7;
+  const GAP2 = 1.7;
   const PITCH = TD + 3.6;
   const LOUNGE_W = 4.4 + 2.4 + 0.4;
   const pack = (r) => {
-    const target2 = pods.reduce((s, p) => s + p.w + GAP, 0) / r;
+    const target2 = pods.reduce((s, p) => s + p.w + GAP2, 0) / r;
     const rows2 = [[]];
     let acc = 0;
     for (const p of pods) {
@@ -13961,7 +14054,7 @@ function layoutScene(model) {
         acc = 0;
       }
       rows2[rows2.length - 1].push(p);
-      acc += p.w + GAP;
+      acc += p.w + GAP2;
     }
     return rows2;
   };
@@ -13976,7 +14069,7 @@ function layoutScene(model) {
   let bestScore = Infinity;
   for (let r = 1; r <= Math.max(1, Math.min(4, pods.length)); r++) {
     const rs = pack(r);
-    const podsW = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
+    const podsW = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP2, GAP2)));
     const podsD = depthOf2(rs);
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W));
     let hall = null;
@@ -13994,7 +14087,7 @@ function layoutScene(model) {
   }
   const tops = topsOf(rows);
   rows.forEach((row, ri) => {
-    let x = GAP;
+    let x = GAP2;
     const y0 = tops[ri];
     for (const p of row) {
       p.x0 = x;
@@ -14010,11 +14103,11 @@ function layoutScene(model) {
         const away = Boolean(owner) && !classic && presenceOf(owner, known2) === "lounge";
         p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 + strip * STRIP_PITCH - 0.5, ...large ? { strip } : {}, agent: away ? null : owner, owner, away });
       }
-      x += p.w + GAP;
+      x += p.w + GAP2;
     }
   });
   const ordered = rows.flat();
-  const podsEnd = Math.max(GAP, ...rows.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
+  const podsEnd = Math.max(GAP2, ...rows.map((row) => row.reduce((s, p) => s + p.w + GAP2, GAP2)));
   const wallFrom = 1.3;
   const wallTo = podsEnd - 0.6;
   const slot = (wallTo - wallFrom) / Math.max(1, ordered.length);
@@ -14096,7 +14189,7 @@ function loungeOf(agents, known2, shape, L0, large = false) {
   return { x0: L0, w: shape.w, left: L0 + shape.left, d: shape.d, cols: shape.cols, front: Math.max(5.9, shape.d + 0.9), label: { x: lx, y: shape.d - 0.1, span: Math.max(1.6, (shape.w - shape.left) / 2 - 1.2) }, blocks, spots, seats };
 }
 function project(layout2, x, y, z = 0) {
-  return projectAt(layout2.origin.ox, layout2.origin.oy, x, y, z);
+  return projOf(layout2).project(x, y, z);
 }
 function anchors(layout2) {
   const out = [];
@@ -14209,6 +14302,401 @@ function folderPile(px, x, y, w, d, n, z0 = DESK_Z) {
   folders(px);
 }
 
+// src/scene/poses.js
+var STANDING = Object.freeze(/* @__PURE__ */ new Set(["walk", "foosball", "coffee"]));
+var SLEEP_POSES = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
+var PAD = hx("#2c3040");
+var MUG = hx("#f4f1ea");
+var COFFEE = hx("#5a3a24");
+var PAGE = hx("#f3eedd");
+function headOf(pose, frame) {
+  switch (pose) {
+    case "nap":
+      return { dx: 2, dy: 2, eyes: "closed" };
+    case "doze":
+      return { dx: 1, dy: 3, eyes: "closed" };
+    case "read":
+      return { dx: 0, dy: 1, eyes: "down" };
+    case "board":
+      return { dx: 0, dy: 1 + (frame % 12 === 5 ? 1 : 0), eyes: "down" };
+    case "foosball":
+      return { dx: 0, dy: 1, eyes: null };
+    case "console":
+      return { dx: 0, dy: frame % 6 === 3 ? 1 : 0, eyes: null };
+    case "coffee":
+      return { dx: 0, dy: frame % 12 >= 9 ? -1 : 0, eyes: null };
+    default:
+      return { dx: 0, dy: 0, eyes: null };
+  }
+}
+var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
+function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name3 = "" }) {
+  const arms = new Lay();
+  const hands = new Lay();
+  const held2 = new Lay();
+  const front = facing === "front";
+  const A = (x0, y0, x1, y1) => arms.rect(x0, y0, x1, y1, sl[1]);
+  switch (pose) {
+    case "walk": {
+      const sw = [0, -1, 0, 1][step & 3];
+      A(-8, -14, -7, -9 + sw);
+      A(6, -14, 7, -9 - sw);
+      hands.rect(-8, -8 + sw, -7, -7 + sw, sk[0]).rect(6, -8 - sw, 7, -7 - sw, sk[0]);
+      break;
+    }
+    case "console": {
+      const j = frame % 3 === 0 ? -1 : 0;
+      const k = frame % 4 === 1 ? -1 : 0;
+      if (front) {
+        A(-8, -14, -7, -10);
+        A(6, -14, 7, -10);
+        A(-7, -10, -3, -9);
+        A(2, -10, 6, -9);
+        hands.rect(-4, -9 + j, -2, -8 + j, sk[0]).rect(1, -9 + k, 3, -8 + k, sk[0]);
+        held2.rect(-3, -8, 2, -6, PAD).set(-2, -7, hx("#e0525a")).set(1, -7, hx("#4d8cff"));
+      } else {
+        A(-6, -14, -5, -11 + j);
+        A(4, -14, 5, -11 + k);
+      }
+      break;
+    }
+    case "eat": {
+      const up = frame % 12 < 6;
+      A(-8, -14, -7, -9);
+      hands.rect(-8, -8, -6, -7, sk[0]);
+      if (front) {
+        if (up) {
+          A(6, -18, 7, -14);
+          hands.rect(4, -20, 6, -18, sk[0]);
+          held2.rect(6, -22, 8, -19, MUG).set(7, -22, COFFEE);
+        } else {
+          A(6, -14, 7, -10);
+          hands.rect(5, -9, 7, -8, sk[0]);
+          held2.rect(6, -12, 8, -9, MUG).set(7, -12, COFFEE);
+        }
+      } else if (up) {
+        A(6, -19, 7, -14);
+        hands.rect(6, -22, 8, -20, sk[0]);
+        held2.rect(8, -24, 10, -21, MUG).set(9, -24, COFFEE);
+      } else {
+        A(6, -14, 7, -10);
+        hands.rect(6, -9, 8, -8, sk[0]);
+        held2.rect(8, -12, 10, -9, MUG).set(9, -12, COFFEE);
+      }
+      break;
+    }
+    case "read": {
+      const cover = coverOf(name3);
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-8, -14, -7, -10);
+      A(6, -14, 7, -10);
+      hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
+      held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
+      if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
+      for (let y = -13; y <= -11; y += 2) held2.rect(-4, y, -2, y, hx("#9aa0aa")).rect(2, y, 3, y, hx("#9aa0aa"));
+      break;
+    }
+    case "board": {
+      const m = frame % 12 < 6 ? 0 : 1;
+      A(-8, -14, -7, -10);
+      A(6, -17, 7, -14);
+      hands.rect(-8, -9, -6, -8, sk[0]).rect(5 + m, -19, 8 + m, -17, sk[0]);
+      held2.rect(7 + m, -20, 8 + m, -19, hx("#d9644c"));
+      break;
+    }
+    case "foosball": {
+      const a = frame % 4 < 2 ? -1 : 0;
+      const b = frame % 4 < 2 ? 0 : -1;
+      A(-9, -14, -8, -10);
+      A(7, -14, 8, -10);
+      hands.rect(-10, -9 + a, -8, -8 + a, sk[0]).rect(7, -9 + b, 9, -8 + b, sk[0]);
+      held2.rect(-12, -9 + a, -11, -9 + a, hx("#cfd6df")).rect(10, -9 + b, 11, -9 + b, hx("#cfd6df"));
+      break;
+    }
+    case "coffee": {
+      const sip = frame % 12 >= 9;
+      A(-8, -14, -7, -9);
+      hands.rect(-8, -8, -7, -7, sk[0]);
+      if (front) {
+        A(6, sip ? -18 : -14, 7, sip ? -14 : -10);
+        hands.rect(4, sip ? -20 : -10, 6, sip ? -18 : -8, sk[0]);
+        held2.rect(5, sip ? -23 : -13, 7, sip ? -20 : -10, MUG).set(6, sip ? -23 : -13, COFFEE);
+      } else {
+        A(6, sip ? -19 : -14, 7, sip ? -14 : -10);
+        hands.rect(6, sip ? -22 : -10, 8, sip ? -20 : -8, sk[0]);
+        held2.rect(8, sip ? -25 : -13, 10, sip ? -22 : -10, MUG).set(9, sip ? -25 : -13, COFFEE);
+      }
+      break;
+    }
+    case "nap": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-7, -13, -6, -9);
+      A(5, -13, 6, -9);
+      hands.rect(-3, -9, 2, -8, sk[0]);
+      break;
+    }
+    case "doze": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
+      A(-7, -13, -6, -9);
+      A(5, -13, 6, -9);
+      A(-6, -10, 5, -9);
+      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
+      break;
+    }
+    default:
+      break;
+  }
+  return { arms, hands, held: held2 };
+}
+var coverOf = (name3) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name3) % 5];
+function lapBook(name3) {
+  const c = coverOf(name3);
+  const l = new Lay().rect(-4, -8, 3, -6, c);
+  l.rect(-1, -8, 0, -6, mulc(c, 0.7));
+  l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
+  return l;
+}
+function blanket(name3, facing = "front") {
+  if (facing === "back") return null;
+  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name3}|b`) % 4];
+  const l = new Lay().rect(-6, -8, 5, -3, c);
+  l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
+  return l;
+}
+
+// src/scene/spritePacks.js
+var ACTIONS = Object.freeze([
+  "working",
+  "waiting",
+  "active",
+  "stale",
+  "unknown",
+  "idle",
+  "sleep",
+  "new",
+  "queued",
+  "walk",
+  "foosball",
+  "coffee",
+  "sofa",
+  "sit",
+  "nap",
+  "doze",
+  "eat",
+  "read",
+  "board",
+  "console",
+  "portrait"
+]);
+var ACTION_SET = new Set(ACTIONS);
+var DIRECTIONS = Object.freeze(["front", "back"]);
+var STANDING_ACTIONS = /* @__PURE__ */ new Set(["walk", "queued", "foosball", "coffee"]);
+var SLEEP_ACTIONS = /* @__PURE__ */ new Set(["nap", "doze", "sleep"]);
+var MAX_FRAME = 128;
+var MAX_FRAMES = 64;
+function poseOf(a, opt) {
+  return opt && opt.art && a.state !== "new" && opt.pose && (opt.pose === "walk" || a.state === "idle" || a.state === "queued") ? opt.pose : null;
+}
+function spriteAction(a, facing, seatKind, opt = {}) {
+  const pose = poseOf(a, opt);
+  if (pose && ACTION_SET.has(pose)) return pose;
+  const seat = seatKind || opt.seat;
+  switch (a.state) {
+    case "new":
+      return "new";
+    case "working":
+    case "waiting":
+    case "active":
+    case "stale":
+    case "unknown":
+      return a.state;
+    case "queued":
+      return seat === "sofa" ? "sofa" : "queued";
+    case "idle":
+      return seat === "sofa" ? "sofa" : seat ? "sit" : a.sleepy ? "sleep" : "idle";
+    default:
+      return "unknown";
+  }
+}
+function fallbackChain(action) {
+  if (action === "new") return ["new"];
+  if (action === "portrait") return ["portrait", "active", "idle"];
+  if (SLEEP_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "sleep", "idle"])];
+  if (STANDING_ACTIONS.has(action)) return [.../* @__PURE__ */ new Set([action, "queued", "idle"])];
+  return action === "idle" ? ["idle"] : [action, "idle"];
+}
+function resolveAnim(pack, action, facing) {
+  const other = facing === "back" ? "front" : "back";
+  for (const act of fallbackChain(action)) {
+    const anim = pack.anims.get(`${act}.${facing}`) || pack.anims.get(`${act}.${other}`);
+    if (anim) return { anim, action: act };
+  }
+  return null;
+}
+function frameIndex(anim, frame, action, step = 0) {
+  const n = anim.frames;
+  const i = action === "walk" ? step : Math.floor(frame / anim.ticks);
+  return (i % n + n) % n;
+}
+var ALPHA_MIN = 128;
+function rgbaToSpr(data, imgW, fx, fw, fh, ax, ay, emissive = false, colors = /* @__PURE__ */ new Map()) {
+  const s = new Spr();
+  for (let y = 0; y < fh; y++) {
+    const dy = y - ay;
+    if (dy < -128 || dy > 127) continue;
+    for (let x = 0; x < fw; x++) {
+      const i = (y * imgW + fx + x) * 4;
+      if (data[i + 3] < ALPHA_MIN) continue;
+      const dx = x - ax;
+      if (dx < -256 || dx > 255) continue;
+      const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+      let c = colors.get(rgb);
+      if (!c) {
+        c = [data[i], data[i + 1], data[i + 2]];
+        if (emissive) c = E(c);
+        colors.set(rgb, c);
+      }
+      s.m.set(dy + 128 << 9 | dx + 256, c);
+    }
+  }
+  return s;
+}
+var DRAWN = /* @__PURE__ */ new WeakMap();
+function drawn(img) {
+  let v = DRAWN.get(img);
+  if (v === void 0) {
+    v = false;
+    for (let i = 3; i < img.data.length; i += 4) if (img.data[i] >= ALPHA_MIN) {
+      v = true;
+      break;
+    }
+    DRAWN.set(img, v);
+  }
+  return v;
+}
+var FILE_RE = /^([a-z]+)(?:_(front|back))?\.png$/;
+var clampInt = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
+var pointOf = (v, d) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) ? [v[0], v[1]] : d;
+function buildPack({ rev = "", manifest, images }) {
+  const errors = [];
+  const fw = clampInt(manifest?.frame?.w, 1, MAX_FRAME, 32);
+  const fh = clampInt(manifest?.frame?.h, 1, MAX_FRAME, 48);
+  const anchor = pointOf(manifest?.anchor, [fw >> 1, fh - 1]);
+  const emissive = manifest?.emissive === true;
+  const files = /* @__PURE__ */ new Map();
+  const names = images instanceof Map ? [...images.keys()] : Object.keys(images || {});
+  const get = (n) => images instanceof Map ? images.get(n) : images[n];
+  for (const pass of [false, true]) {
+    for (const n of names) {
+      const m = FILE_RE.exec(n);
+      if (!m || !ACTION_SET.has(m[1]) || Boolean(m[2]) !== pass) continue;
+      for (const d of m[2] ? [m[2]] : DIRECTIONS) files.set(`${m[1]}.${d}`, { file: n });
+    }
+  }
+  for (const [key, spec] of Object.entries(manifest?.animations || {})) {
+    const [act, dir] = key.split(".");
+    if (!ACTION_SET.has(act) || !spec || typeof spec !== "object") continue;
+    for (const d of dir ? [dir] : DIRECTIONS) {
+      const k = `${act}.${d}`;
+      const file = spec.file || files.get(k)?.file;
+      if (!file) continue;
+      files.set(k, { ...files.get(k), ...spec, file });
+    }
+  }
+  const anims = /* @__PURE__ */ new Map();
+  const colors = /* @__PURE__ */ new Map();
+  let animated = false;
+  for (const [key, e] of files) {
+    const img = get(e.file);
+    if (!img || !img.data) {
+      errors.push(`${e.file}: not loaded`);
+      continue;
+    }
+    if (img.h !== fh || img.w < fw || img.w % fw) {
+      errors.push(`${e.file}: ${img.w}x${img.h} is not a strip of ${fw}x${fh} frames`);
+      continue;
+    }
+    const whole = img.w / fw;
+    if (whole > MAX_FRAMES) {
+      errors.push(`${e.file}: more than ${MAX_FRAMES} frames`);
+      continue;
+    }
+    if (!drawn(img)) {
+      errors.push(`${e.file}: nothing drawn (every pixel under alpha ${ALPHA_MIN})`);
+      continue;
+    }
+    const frames = Math.min(whole, clampInt(e.frames, 1, MAX_FRAMES, whole));
+    const [ax, ay] = pointOf(e.anchor, anchor);
+    if (frames > 1) animated = true;
+    anims.set(key, { file: e.file, frames, ticks: clampInt(e.ticks, 1, 100, 1), anchor: [ax, ay], img, fw, fh, sprs: new Array(frames).fill(null), colors });
+  }
+  const by4 = manifest?.bubble_y;
+  return { rev, frame: { w: fw, h: fh }, anchor, emissive, bubbleY: Number.isInteger(by4) ? by4 : null, anims, animated, errors };
+}
+function frameSpr(pack, anim, i) {
+  let s = anim.sprs[i];
+  if (!s) {
+    s = rgbaToSpr(anim.img.data, anim.img.w, i * anim.fw, anim.fw, anim.fh, anim.anchor[0], anim.anchor[1], pack.emissive, anim.colors);
+    anim.sprs[i] = s;
+  }
+  return s;
+}
+var PACKS = /* @__PURE__ */ new Map();
+var LISTENERS = /* @__PURE__ */ new Set();
+var STATE = { version: 0 };
+var bump = () => {
+  STATE.version += 1;
+  for (const f of [...LISTENERS]) {
+    try {
+      f();
+    } catch {
+    }
+  }
+};
+function setPack(name3, pack) {
+  PACKS.set(name3, pack);
+  bump();
+}
+function removePack(name3) {
+  if (PACKS.delete(name3)) bump();
+}
+var getPack = (name3) => PACKS.size ? PACKS.get(name3) || null : null;
+var packRev = (name3) => PACKS.size ? PACKS.get(name3)?.rev || "" : "";
+function packAnimatesFor(a) {
+  const pack = PACKS.size ? PACKS.get(a.name) : null;
+  if (!pack || !pack.animated) return false;
+  return fallbackChain(spriteAction(a, "front", void 0, {})).some((act) => DIRECTIONS.some((d) => (pack.anims.get(`${act}.${d}`)?.frames || 0) > 1));
+}
+var packNames = () => [...PACKS.keys()];
+var packsVersion = () => STATE.version;
+var subscribePacks = (f) => {
+  LISTENERS.add(f);
+  return () => {
+    LISTENERS.delete(f);
+  };
+};
+function pickCustom(a, facing, frame, seatKind, opt = {}) {
+  const pack = getPack(a.name);
+  if (!pack) return null;
+  const action = spriteAction(a, facing, seatKind, opt);
+  const hit = resolveAnim(pack, action, facing);
+  if (!hit) return null;
+  return { pack, action: hit.action, anim: hit.anim, idx: frameIndex(hit.anim, frame, hit.action, opt.step || 0), standing: STANDING_ACTIONS.has(hit.action) };
+}
+var sleepsAt = (a, opt) => SLEEP_POSES.has(poseOf(a, opt));
+
 // src/scene/model.js
 var DECOR_OFF = Object.freeze({
   sober: true,
@@ -14281,7 +14769,7 @@ function toSceneModel(office, extras = {}) {
     // light. Nothing in the app sets it; tests/js/scene.test.mjs does, to keep comparing the engine's geometry with its reference.
     classic: Boolean(extras.classic),
     // 'large': the common room is one zone of a larger office (src/scene/zones.js); absent = the compact office, pixel for pixel what it always was
-    ...extras.officeSize === "large" ? { officeSize: "large" } : {},
+    ...extras.officeSize === "large" || extras.officeSize === "plan" ? { officeSize: extras.officeSize } : {},
     selected: extras.selected ?? null,
     accent: Array.isArray(extras.accent) ? extras.accent : [61, 123, 253],
     decor: { ...DECOR_OFF, ...extras.decor || {}, style: normalizeStyle(extras.decor?.style), posters: normalizePosters(extras.decor?.posters) },
@@ -14910,8 +15398,9 @@ function pulledChairBox(s, pad = 0) {
   const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
   return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
 }
-var WALL_PAD = 0.3;
+var WALL_PAD2 = 0.3;
 function obstacles(layout2, season = null) {
+  if (layout2.plan) return layout2.obstacles;
   const { X, Y, pods, you, lounge } = layout2;
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]];
   for (const p of pods) {
@@ -14928,7 +15417,7 @@ function obstacles(layout2, season = null) {
   if (you) B.push([you.x - 0.8, you.y - 0.6, you.x + 0.8, you.y + 1]);
   B.push([lounge.x0 + 2.65, 3.2, lounge.x0 + 3.45, 4]);
   if (season) B.push([lounge.x0 + 3.4, 0.8, lounge.x0 + 4.4, 1.8]);
-  for (const w of layout2.partitions || []) B.push([w.x - WALL_PAD, w.y - WALL_PAD, w.x + w.w + WALL_PAD, w.y + w.d + WALL_PAD]);
+  for (const w of layout2.partitions || []) B.push([w.x - WALL_PAD2, w.y - WALL_PAD2, w.x + w.w + WALL_PAD2, w.y + w.d + WALL_PAD2]);
   return B;
 }
 function gridOf(layout2, season = null) {
@@ -14974,7 +15463,7 @@ function gridOf(layout2, season = null) {
       main = s;
     }
   }
-  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout2.large), seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout2.large || layout2.plan), seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
   GRIDS.set(layout2, g);
   return g;
 }
@@ -15207,7 +15696,8 @@ function contextOf(agents, layout2, season) {
     homeOf: new Map(layout2.lounge.seats.map((s) => [s.agent.name, s.spot])),
     // the place of each bot that is in the room by the rule of presence
     deskOf,
-    large: Boolean(layout2.large),
+    large: Boolean(layout2.large || layout2.plan),
+    plan: Boolean(layout2.plan),
     list: [...agents].sort(byName2)
   };
 }
@@ -15570,7 +16060,7 @@ function present2(ctx, state2, nowMs, night) {
       const d = Math.min(w.len, Math.max(0, nowMs - w.start) / 1e3 * w.speed);
       const q = alongRoute(w, d);
       const moving = Math.hypot(q.dx, q.dy) > 1e-6;
-      const facing = moving && Math.abs(q.dx + q.dy) > 1e-6 ? q.dx + q.dy > 0 ? "front" : "back" : b.face || "front";
+      const facing = ctx.plan ? moving ? q.dy < -1e-6 && -q.dy >= 0.6 * Math.abs(q.dx) ? "back" : "front" : b.face || "front" : moving && Math.abs(q.dx + q.dy) > 1e-6 ? q.dx + q.dy > 0 ? "front" : "back" : b.face || "front";
       p = { name: a.name, at: b.at, spot: null, x: q.x, y: q.y, z: SEAT_Z, facing, seat: "stand", pose: "walk", sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing };
     } else if (b.walk) p = b.walk.to === "desk" ? sitting(a) : seated(a, { act: void 0 }, b.walk.to);
     else if (b.at === "desk") p = sitting(a);
@@ -15831,11 +16321,11 @@ function decorMap(layout2, d) {
       }
     }
   }
-  return (rect) => {
+  return (rect2) => {
     let n = 0;
     let hit = 0;
-    for (let y = Math.floor(rect.y0); y < rect.y1; y += 2) {
-      for (let x = Math.floor(rect.x0); x < rect.x1; x += 2) {
+    for (let y = Math.floor(rect2.y0); y < rect2.y1; y += 2) {
+      for (let x = Math.floor(rect2.x0); x < rect2.x1; x += 2) {
         n++;
         const ax = Math.floor(x);
         const ay = Math.floor(y);
@@ -16688,11 +17178,11 @@ function washClose(px, s) {
     }
   }
 }
-function washApart(px, s, rect, draw) {
-  const x0 = Math.max(s.x0, Math.floor(rect.x0));
-  const y0 = Math.max(s.y0, Math.floor(rect.y0));
-  const x1 = Math.min(s.x1, Math.ceil(rect.x1));
-  const y1 = Math.min(s.y1, Math.ceil(rect.y1));
+function washApart(px, s, rect2, draw) {
+  const x0 = Math.max(s.x0, Math.floor(rect2.x0));
+  const y0 = Math.max(s.y0, Math.floor(rect2.y0));
+  const x1 = Math.min(s.x1, Math.ceil(rect2.x1));
+  const y1 = Math.min(s.y1, Math.ceil(rect2.y1));
   if (x1 <= x0 || y1 <= y0) {
     draw();
     return;
@@ -20036,7 +20526,7 @@ function BotLegend({ list, colors, sceneBy, label, marked = 0 }) {
 }
 
 // src/ui/campaignStyles.js
-var T2 = "var(--ui-text-secondary)";
+var T22 = "var(--ui-text-secondary)";
 var T3 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
 var ORANGE2 = "var(--ui-orange, var(--ui-accent))";
 var GREEN2 = "var(--ui-green, var(--ui-accent))";
@@ -20176,7 +20666,7 @@ var CAMPAIGN_CSS = `
 .oc-cgg-folds{display:flex;flex-wrap:wrap;gap:4px 8px;padding:8px 8px 0}
 .oc-cgg-band{position:absolute;left:8px;right:8px;border-radius:10px;background:color-mix(in oklab, var(--foreground) 3%, transparent)}
 .oc-cgg-band.alt{background:color-mix(in oklab, var(--foreground) 6%, transparent)}
-.oc-cgg-band .lb{position:absolute;left:4px;top:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:10px;font-size:11px;font-weight:700;color:${T2};background:color-mix(in oklab, var(--foreground) 8%, transparent);cursor:default}
+.oc-cgg-band .lb{position:absolute;left:4px;top:8px;display:grid;place-items:center;width:20px;height:20px;border-radius:10px;font-size:11px;font-weight:700;color:${T22};background:color-mix(in oklab, var(--foreground) 8%, transparent);cursor:default}
 .oc-cgg-edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .oc-cgg-edges .ge{fill:none;stroke:${T3};stroke-width:1.4}
 .oc-cgg-edges .ge.g{stroke:${ORANGE2};stroke-dasharray:4 3}
@@ -23204,10 +23694,10 @@ import { useEffect as useEffect15, useMemo as useMemo7, useRef as useRef20, useS
 import { Fragment as Fragment16, useRef as useRef19, useState as useState20 } from "react";
 
 // src/data/designs.js
-import { useQuery as useQuery8 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery7 } from "@hermes/plugin-sdk";
 var DESIGNS_KEY = [PLUGIN_ID, "designs"];
 function useDesigns(ctx, { enabled }) {
-  return useQuery8({
+  return useQuery7({
     queryKey: DESIGNS_KEY,
     queryFn: async () => {
       const body = toDesigns(await ctx.rest("/designs", { timeoutMs: 15e3 }));
@@ -23224,7 +23714,7 @@ function useDesigns(ctx, { enabled }) {
   });
 }
 function useDesignFile(ctx, slug, file, enabled) {
-  return useQuery8({
+  return useQuery7({
     queryKey: [...DESIGNS_KEY, "file", slug, file?.path ?? "", file?.mtimeMs ?? 0],
     queryFn: async () => {
       const body = toDesignFile(await ctx.rest(`/designs/${encodeURIComponent(slug)}/file?path=${encodeURIComponent(file.path)}`, { timeoutMs: 15e3 }));
@@ -25185,7 +25675,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         return ln;
       }));
     }
-    const rect = (e) => {
+    const rect2 = (e) => {
       const r = e.getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width };
     };
@@ -25197,10 +25687,10 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       b.style.removeProperty("--dx");
       b.style.removeProperty("--lift");
     });
-    const placed = [...stations.map(chipOf).filter(Boolean).map(rect), ...zones.map(rect)].filter((r) => r.width);
+    const placed = [...stations.map(chipOf).filter(Boolean).map(rect2), ...zones.map(rect2)].filter((r) => r.width);
     const inside = (r) => r.left >= sb.left && r.right <= sb.right && r.top >= sb.top;
     for (const b of bubbles) {
-      const r = rect(b);
+      const r = rect2(b);
       if (!r.width) continue;
       let spot = null;
       for (const lift2 of [0, 14, 28, 42, 56, 70, 84]) {
@@ -25789,17 +26279,17 @@ function PageHeader({ t, title = t("title"), counts, decisionCount, game, onBadg
       /* @__PURE__ */ jsx36("h1", { children: title })
     ] }),
     counts.total > 0 ? /* @__PURE__ */ jsxs32("div", { className: "ux-live", role: "group", "aria-label": t("ux.pill.label"), children: [
-      /* @__PURE__ */ jsxs32("button", { type: "button", className: "ux-lvp working", "data-go": "agent", "aria-label": t("ux.pill.workingLabel", counts.working), title: t("ux.pill.workingTip"), onClick: () => onGo("agent"), children: [
+      /* @__PURE__ */ jsxs32("button", { type: "button", className: "ux-lvp working", "data-go": "agent", disabled: !onGo, "aria-label": t("ux.pill.workingLabel", counts.working), title: t("ux.pill.workingTip"), onClick: () => onGo("agent"), children: [
         /* @__PURE__ */ jsx36("span", { className: `ux-pulse${counts.working ? "" : " off"}`, "aria-hidden": "true" }),
         /* @__PURE__ */ jsx36("b", { children: counts.working }),
         /* @__PURE__ */ jsx36("span", { className: "w", children: t("ux.pill.working", counts.working) })
       ] }),
-      /* @__PURE__ */ jsxs32("button", { type: "button", className: `ux-lvp dec${decisionCount ? " warn" : ""}`, "data-go": "decisions", title: t("ux.pill.decisionsTip"), onClick: () => onGo("decisions"), children: [
+      /* @__PURE__ */ jsxs32("button", { type: "button", className: `ux-lvp dec${decisionCount ? " warn" : ""}`, "data-go": "decisions", disabled: !onGo, title: t("ux.pill.decisionsTip"), onClick: () => onGo("decisions"), children: [
         /* @__PURE__ */ jsx36(Icon, { name: "warn", size: 14 }),
         /* @__PURE__ */ jsx36("b", { children: decisionCount ?? "—" }),
         /* @__PURE__ */ jsx36("span", { className: "w", children: t("ux.pill.decisions", decisionCount ?? 0) })
       ] }),
-      /* @__PURE__ */ jsxs32("button", { type: "button", className: "ux-lvp agents", "data-go": "agent", onClick: () => onGo("agent"), children: [
+      /* @__PURE__ */ jsxs32("button", { type: "button", className: "ux-lvp agents", "data-go": "agent", disabled: !onGo, onClick: () => onGo("agent"), children: [
         /* @__PURE__ */ jsx36("b", { children: counts.total }),
         t("ux.pill.agents", counts.total)
       ] })
@@ -25831,7 +26321,7 @@ function PageHeader({ t, title = t("title"), counts, decisionCount, game, onBadg
 }
 
 // src/ui/pageStyles.js
-var T22 = "var(--ui-text-secondary)";
+var T23 = "var(--ui-text-secondary)";
 var T32 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
 var ORANGE4 = "var(--ui-orange, var(--ui-accent))";
 var GREEN3 = "var(--ui-green, var(--ui-accent))";
@@ -25848,7 +26338,7 @@ var PAGE_CSS = `
 .ux-b{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--ui-stroke-secondary);background:${CARD};color:var(--foreground);font:inherit;font-size:12.5px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .12s,border-color .12s,transform .12s}
 .ux-b:hover{border-color:var(--ui-accent);background:color-mix(in oklab, var(--ui-accent) 7%, ${CARD})}
 .ux-b:active{transform:translateY(1px)}
-.ux-b:focus-visible,.ux-tab:focus-visible,.ux-pj:focus-visible,.ux-al:focus-visible,.ux-lvp:focus-visible,.ux-game:focus-visible,.ux-help:focus-visible,.ux-seg button:focus-visible,.ux-bar button:focus-visible,.ux-rosterb:focus-visible,.ux-lnk:focus-visible{${RING_FOCUS}}
+.ux-b:focus-visible,.ux-tab:focus-visible,.ux-pj:focus-visible,.ux-al:focus-visible,.ux-lvp:focus-visible,.ux-game:focus-visible,.ux-help:focus-visible,.ux-seg button:focus-visible,.ux-rosterb:focus-visible,.ux-lnk:focus-visible{${RING_FOCUS}}
 .ux-b.pri{background:var(--ui-accent);border-color:var(--ui-accent);color:${ON_ACCENT}}
 .ux-b.pri:hover{background:color-mix(in oklab, var(--ui-accent) 86%, var(--foreground))}
 .ux-b.ghost{border-color:transparent;background:transparent}
@@ -25914,7 +26404,7 @@ var PAGE_CSS = `
 /* the game badge, discreet (the decisions come first; orange is the colour of « waits for you »): a neutral border and no tint. Under 1500 px one compact segment
    (trophy + « lvl 2 · 12/35 »); from 1500 px three segments of the same structure (icon + value over its caption), centred on one axis, 32 px */
 .ux-game{display:inline-flex;align-items:stretch;flex:0 0 auto;box-sizing:border-box;height:32px;padding:0;border:1px solid ${EDGE};border-radius:12px;overflow:hidden;background:${CARD};color:var(--foreground);font:inherit;cursor:pointer;text-align:left}
-.ux-game:hover{border-color:${T22}}
+.ux-game:hover{border-color:${T23}}
 .ux-gs{display:inline-flex;align-items:center;gap:8px;padding:0 12px;white-space:nowrap;min-height:0}
 .ux-gs.wide{display:none}
 .ux-gs.wide + .ux-gs.wide{border-left:1px solid ${EDGE}}
@@ -25925,7 +26415,7 @@ var PAGE_CSS = `
 .ux-g2 small{font-size:11px;line-height:12px;color:${T32}}
 .ux-g2b{display:flex;align-items:center;gap:8px;line-height:12px}
 .ux-mbar{display:block;flex:0 0 auto;width:56px;height:4px;border-radius:2px;background:${SUNKEN};overflow:hidden}
-.ux-mbar i{display:block;height:100%;background:${T22}}
+.ux-mbar i{display:block;height:100%;background:${T23}}
 .ux-acts{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .ux-acts .sep{width:1px;height:24px;background:${EDGE};margin:0 4px}
 .ux-acts .only-n{display:none}
@@ -25937,7 +26427,7 @@ var PAGE_CSS = `
 .ux-alerts:empty{display:none}
 .ux-pn{flex:0 0 auto;display:flex;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;padding:8px 12px;border:1px solid color-mix(in oklab, ${ORANGE4} 55%, ${EDGE});border-radius:8px;background:color-mix(in oklab, ${ORANGE4} 8%, ${CARD});color:var(--foreground);font-size:12.5px;line-height:1.4}
 .ux-pn-txt{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:4px}
-.ux-pn-txt > span{color:${T22}}
+.ux-pn-txt > span{color:${T23}}
 .ux-alw{display:inline-flex;flex:0 0 auto;min-width:0;max-width:100%}
 .ux-al{display:inline-flex;align-items:center;gap:8px;min-width:0;height:28px;padding:0 8px 0 12px;border-radius:14px;border:1px solid ${EDGE};background:${CARD};color:var(--foreground);font:inherit;font-size:12.5px;line-height:1;white-space:nowrap;cursor:pointer}
 .ux-al > span{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -25945,7 +26435,7 @@ var PAGE_CSS = `
 .ux-al.crit .ux-i:first-child{color:${RED3}}
 .ux-al.warn{border-color:color-mix(in oklab, ${ORANGE4} 55%, ${EDGE})}
 .ux-al.warn .ux-i:first-child{color:${ORANGE4}}
-.ux-al.info{border-style:dashed;color:${T22}}
+.ux-al.info{border-style:dashed;color:${T23}}
 .ux-al .chev{color:${T32}}
 /* ---------- main: the stage (scene + dock), or the panel page's tabs; beside the stage only the replay's journal (withpanel) ---------- */
 .ux-main{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;flex:1 1 auto;min-width:0;min-height:0}
@@ -25971,7 +26461,7 @@ var PAGE_CSS = `
 .ux-pj .n{color:${T32}}
 .ux-pj .wb{display:inline-flex;align-items:center;gap:4px;color:${ink4(ORANGE4)};font-weight:700;font-size:12px}
 .ux-pj.all{--pc:var(--ui-accent)}
-.ux-pj.all .ux-i{color:${T22}}
+.ux-pj.all .ux-i{color:${T23}}
 .ux-sel{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;flex:0 0 auto;min-width:0;padding-left:8px;border-left:1px solid ${EDGE}}
 .ux-sel>b{font-size:12.5px;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ux-sel .oc-portrait{width:24px;height:24px;border-radius:6px;border:0}
@@ -25987,7 +26477,7 @@ var PAGE_CSS = `
 .ux-tab:hover{color:var(--foreground);background:color-mix(in oklab, var(--foreground) 5%, transparent)}
 .ux-tab[aria-selected="true"]{color:var(--foreground)}
 .ux-tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ui-accent)}
-.ux-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:${SUNKEN};color:${T22};font-size:11px;font-weight:600}
+.ux-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:${SUNKEN};color:${T23};font-size:11px;font-weight:600}
 .ux-n.warn{background:${ink4(ORANGE4)};color:${CARD}}
 .ux-pbody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;scrollbar-color:var(--ui-stroke-secondary) transparent;padding:12px 4px 12px 12px}
 .ux-pbody:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
@@ -26000,7 +26490,7 @@ var PAGE_CSS = `
 .ux-pbar.flt .ux-prjx{flex:0 1 auto;min-width:0;max-width:100%}
 .ux-pbar.flt .ux-seg{flex:0 0 auto}
 .ux-seg{display:inline-flex;padding:4px;border:0;border-radius:8px;background:color-mix(in oklab, var(--foreground) 4%, ${CARD});box-shadow:inset 0 0 0 1px ${EDGE}}
-.ux-seg button{height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:${T22};font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+.ux-seg button{height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:${T23};font:inherit;font-size:12px;font-weight:500;cursor:pointer}
 .ux-seg .short{display:none}
 .ux-seg button[aria-pressed="true"]{background:${CARD};color:var(--foreground);font-weight:600;box-shadow:0 1px 2px color-mix(in oklab, var(--foreground) 14%, transparent)}
 .ux-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 12px;text-align:center;color:${T32};font-size:12.5px}
@@ -26009,7 +26499,7 @@ var PAGE_CSS = `
 .ux-void{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:12px;width:min(480px,100%);margin:auto;padding:32px 24px;text-align:center;border:1px dashed ${EDGE};border-radius:16px;background:color-mix(in oklab, var(--foreground) 3%, ${CARD})}
 .ux-void-art{display:grid;place-items:center;width:96px;height:96px;border-radius:20px;background:color-mix(in oklab, var(--ui-accent) 10%, ${CARD});border:1px solid ${EDGE}}
 .ux-void h2{margin:0;font-size:18px;line-height:24px;font-weight:700}
-.ux-void .lead{margin:0;color:${T22};font-size:13px;line-height:20px}
+.ux-void .lead{margin:0;color:${T23};font-size:13px;line-height:20px}
 .ux-void-steps{display:flex;flex-direction:column;gap:8px;margin:4px 0;padding:0;list-style:none;text-align:left;width:100%}
 .ux-void-steps li{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid ${EDGE};border-radius:8px;background:${CARD};font-size:12.5px;line-height:16px}
 .ux-void-steps .n{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border-radius:12px;font-weight:700;font-size:12px;background:var(--ui-accent);color:${ON_ACCENT}}
@@ -26032,7 +26522,7 @@ var PAGE_CSS = `
 .ux-dc[data-unverified]{border-style:dashed}
 @keyframes ux-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .ux-dc-top{display:flex;align-items:center;gap:8px;min-width:0;min-height:20px}
-.ux-dc-top .code{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:${T22}}
+.ux-dc-top .code{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:${T23}}
 .ux-kind{flex:0 0 auto;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${ink4(VIOLET)}}
 .ux-age{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;font-size:11.5px;color:${T32};white-space:nowrap}
 .ux-age.old{color:${ink4(ORANGE4)};font-weight:600}
@@ -26045,19 +26535,19 @@ var PAGE_CSS = `
 .ux-dc-t.whole{display:block;-webkit-line-clamp:unset;overflow:visible}
 .ux-dc-more{align-self:flex-start;font-size:12px}
 /* the reason the bot gave when it blocked the card: two lines, in the secondary text colour, set off by a thin rule; plain text, never a link */
-.ux-dc-r{margin:0;padding:0 0 0 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE});font-size:12px;line-height:1.4;color:${T22};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ux-dc-r{margin:0;padding:0 0 0 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE});font-size:12px;line-height:1.4;color:${T23};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .ux-dc-r.whole{display:block;-webkit-line-clamp:unset;overflow:visible}
-.ux-dc-s{margin:0;font-size:12px;line-height:1.4;color:${T22};display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ux-dc-s{margin:0;font-size:12px;line-height:1.4;color:${T23};display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .oc-fdetail{display:flex;flex-direction:column;gap:8px;min-width:0}
 .oc-fh{margin:8px 0 4px;font-weight:600}
-.oc-fbody{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:inherit;font-size:12px;line-height:1.45;color:${T22};max-height:260px;overflow:auto;padding:4px 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE})}
-.oc-fcom{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:12px;color:${T22}}
+.oc-fbody{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:inherit;font-size:12px;line-height:1.45;color:${T23};max-height:260px;overflow:auto;padding:4px 8px;border-left:2px solid color-mix(in oklab, var(--pc) 55%, ${EDGE})}
+.oc-fcom{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:12px;color:${T23}}
 .oc-fcom .oc-fbody{display:inline;padding:0;border:0;max-height:none;overflow:visible;white-space:pre-wrap}
-.ux-dc-c{margin:0;min-width:0;font-size:11.5px;line-height:1.4;color:${T22};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+.ux-dc-c{margin:0;min-width:0;font-size:11.5px;line-height:1.4;color:${T23};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
 .ux-dc-holds{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0;min-width:0;font-size:12px;color:${ink4(COOL)};font-weight:600}
 .ux-dc-holds .oc-sti{color:${ink4(COOL)}}
-.ux-dc-holds .nm{color:${T22};font-weight:400;min-width:0;overflow-wrap:anywhere}
-.ux-dc-who{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:${T22}}
+.ux-dc-holds .nm{color:${T23};font-weight:400;min-width:0;overflow-wrap:anywhere}
+.ux-dc-who{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:${T23}}
 .ux-dc-who .oc-portrait{width:20px;height:20px;border-radius:5px;border:0}
 .ux-dc-who .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ux-dc-who .role{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${T32}}
@@ -26067,7 +26557,7 @@ var PAGE_CSS = `
 .ux-dc-o .ux-b{flex:0 0 auto}
 .ux-dc-o .more{margin-left:auto}
 /* « Cancel the campaign »: the secondary, discreet button, pushed to the right of « Launch »; « Cancel » alone when the card is narrow (the full words stay its name) */
-.ux-dc-o .ux-b.cx{margin-left:auto;color:${T22}}
+.ux-dc-o .ux-b.cx{margin-left:auto;color:${T23}}
 .ux-dc-o .ux-b.cx .short{display:none}
 .ux-dc-o .ux-b.sm:not(.ico){padding:0 8px}
 .ux-ch-extra{display:flex;flex-wrap:wrap;gap:8px}
@@ -26076,7 +26566,7 @@ var PAGE_CSS = `
 .ux-cf p{margin:0;font-size:12.5px;overflow-wrap:anywhere}
 .ux-cf .ctitle{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .ux-cmd{display:flex;flex-direction:column;gap:4px;min-width:0}
-.ux-cmd .lbl{font-size:11.5px;font-weight:600;color:${T22}}
+.ux-cmd .lbl{font-size:11.5px;font-weight:600;color:${T23}}
 .ux-cmd-x{box-sizing:border-box;max-width:100%;max-height:min(168px,30vh);margin:0;padding:8px;overflow-x:hidden;overflow-y:auto;font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;tab-size:4;color:var(--foreground);background:${CARD};border:1px solid ${EDGE};border-radius:6px}
 .ux-cmd-x:focus-visible{${RING_FOCUS}}
 .ux-cf .fine{font-size:12px;color:${T32}}
@@ -26131,7 +26621,7 @@ var PAGE_CSS = `
 .ux-ag-q .k{color:${ink4(COOL)};font-weight:600;white-space:nowrap}
 .ux-ag-q .v{min-width:0;overflow-wrap:anywhere}
 .ux-ag-q .it b{font-weight:600}
-.ux-ag-q .it i{font-style:normal;color:${T22}}
+.ux-ag-q .it i{font-style:normal;color:${T23}}
 .ux-ag-q .rk,.ux-ag-q .mo,.ux-ag-q small{color:${T32};font-size:11.5px}
 .ux-ag-q .rk{white-space:nowrap}
 .ux-ag-q small{grid-column:1 / -1}
@@ -26178,7 +26668,7 @@ var PAGE_CSS = `
 .ux-pjc h4 .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ux-pjc h4 .sq{width:12px;height:12px;flex:0 0 auto;border-radius:3px;background:var(--pc)}
 .ux-pjc h4 .n{flex:0 0 auto;font-size:12px;font-weight:500;color:${T32}}
-.ux-pjc .cn{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:${T22}}
+.ux-pjc .cn{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:${T23}}
 .ux-pjc .cn b{color:var(--foreground)}
 .ux-pjc .cn .w{color:${ink4(ORANGE4)};font-weight:600}
 .ux-pjc .cn .w b{color:inherit}
@@ -26205,13 +26695,13 @@ var PAGE_CSS = `
 .ux-pq .ux-pip.done{background:color-mix(in oklab, var(--pc) 75%, ${CARD})}
 .ux-pq .ux-pip.running,.ux-pq .ux-pip.review{background:var(--ui-accent)}
 .ux-pq .ux-pip.todo,.ux-pq .ux-pip.ready,.ux-pq .ux-pip.triage,.ux-pq .ux-pip.scheduled{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ui-stroke-secondary)}
-.ux-pq .code{color:${T22}}
-.ux-pq .st{color:${T22};font-weight:600}
+.ux-pq .code{color:${T23}}
+.ux-pq .st{color:${T23};font-weight:600}
 .ux-pq .tt{flex:1 1 100%;min-width:0;padding-left:24px;overflow-wrap:anywhere;color:var(--foreground)}
-.ux-why{display:block;flex:1 1 100%;margin:4px 0 0;font-size:11.5px;line-height:1.35;color:${T22}}
+.ux-why{display:block;flex:1 1 100%;margin:4px 0 0;font-size:11.5px;line-height:1.35;color:${T23}}
 /* the cards that set another model than their bot's: one captioned block (« Model set by card »), then a row a card */
 .ux-pjc .pins{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;min-width:0;margin-top:4px;font-size:11px}
-.ux-pjc .pins .lbl{font-weight:600;color:${T22}}
+.ux-pjc .pins .lbl{font-weight:600;color:${T23}}
 .ux-pjc .pin{display:flex;gap:8px;align-items:baseline;min-width:0;font-size:11px}
 .ux-pjc .pins small{font-size:11px;color:${T32}}
 .ux-pjc .ac{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -26225,7 +26715,7 @@ var PAGE_CSS = `
 .ux-ftab{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
 .ux-ftab th,.ux-ftab td{padding:4px 8px;text-align:right;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent)}
 .ux-ftab th[scope="row"],.ux-ftab th[data-col="agent"]{text-align:left;font-weight:600}
-.ux-ftab thead th{font-weight:600;color:${T22};font-size:11.5px;background:${CARD}}
+.ux-ftab thead th{font-weight:600;color:${T23};font-size:11.5px;background:${CARD}}
 .ux-ftab thead th button{display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit}
 .ux-ftab tbody tr:last-child th,.ux-ftab tbody tr:last-child td{border-bottom:0}
 .ux-ftab td:last-child{text-align:left}
@@ -26235,12 +26725,12 @@ var PAGE_CSS = `
 .ux-fl time{font-size:11.5px;color:${T32};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ux-fl .pj{display:flex;min-width:0}
 .ux-fl .tx{min-width:0;overflow-wrap:anywhere;line-height:1.35}
-.ux-fl .who,.ux-fl .ttl{color:${T22}}
+.ux-fl .who,.ux-fl .ttl{color:${T23}}
 /* ---------- the designs tab: the gate panel, the live mockups (scaled iframes in a phone / a window), the assets and the docs ---------- */
 .oc-ds-gate{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:12px;border:1px solid ${EDGE};border-radius:8px;background:color-mix(in oklab, var(--foreground) 3%, ${CARD})}
 .oc-ds-gate.ready{border-color:color-mix(in oklab, ${ORANGE4} 55%, ${EDGE});box-shadow:inset 3px 0 0 ${ORANGE4}}
 .oc-ds-gate .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0;font-size:13px}
-.oc-ds-gate .st{font-size:12.5px;color:${T22}}
+.oc-ds-gate .st{font-size:12.5px;color:${T23}}
 .oc-ds-gate.ready .st{color:${ink4(ORANGE4)};font-weight:600}
 .oc-ds-gate.approved .st{color:${ink4(GREEN3)}}
 .oc-ds-gate.rejected .st{color:${ink4(RED3)}}
@@ -26255,7 +26745,7 @@ var PAGE_CSS = `
 .oc-ds-hit:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-ds-card .cap{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px}
 .oc-ds-card .cap b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oc-ds-pl{padding:0 8px;border-radius:8px;font-size:11px;color:${T22};background:color-mix(in oklab, var(--foreground) 6%, transparent)}
+.oc-ds-pl{padding:0 8px;border-radius:8px;font-size:11px;color:${T23};background:color-mix(in oklab, var(--foreground) 6%, transparent)}
 .oc-ds-dev{display:inline-flex;flex-direction:column;box-sizing:border-box;overflow:hidden;border:1px solid ${EDGE};background:${CARD}}
 .oc-ds-dev.phone{padding:4px;border-width:2px;border-radius:20px;border-color:var(--ui-stroke-secondary);background:var(--foreground)}
 .oc-ds-dev.phone .oc-ds-vp{border-radius:14px;background:var(--background, Canvas)}
@@ -26281,10 +26771,10 @@ var PAGE_CSS = `
 .oc-ds-sw li{display:flex;flex-direction:column;gap:2px;width:92px;min-width:0;font-size:11px}
 .oc-ds-sw .chip{display:block;height:32px;border:1px solid ${EDGE};border-radius:6px}
 .oc-ds-sw b,.oc-ds-sw code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oc-ds-sw code{color:${T22};font-size:10.5px}
+.oc-ds-sw code{color:${T23};font-size:10.5px}
 .oc-ds-fonts{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;font-size:12px}
 .oc-ds-fonts b{margin-inline-end:8px}
-.oc-ds-fonts span{color:${T22};overflow-wrap:anywhere}
+.oc-ds-fonts span{color:${T23};overflow-wrap:anywhere}
 .oc-ds-md{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding:8px 12px;border:1px solid ${EDGE};border-radius:8px;font-size:12.5px;line-height:1.45}
 .oc-ds-md h3,.oc-ds-md h4,.oc-ds-md h5,.oc-ds-md h6{margin:8px 0 0;font-size:13px;font-weight:600}
 .oc-ds-md h3{font-size:14px}
@@ -26314,7 +26804,7 @@ var PAGE_CSS = `
 .ux-pop{position:fixed;z-index:70;box-sizing:border-box;width:max-content;max-width:min(300px,calc(100vw - 16px));padding:12px;border:1px solid ${EDGE};border-radius:10px;background:${CARD};color:var(--foreground);font-size:12.5px;line-height:1.45;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 10px 30px color-mix(in oklab, var(--foreground) 18%, transparent);animation:ux-in .14s ease both}
 .ux-pop:focus-visible{${RING_FOCUS}}
 .ux-pop h5{margin:0 0 4px;font-size:12.5px;font-weight:700}
-.ux-pop p{margin:0 0 8px;color:${T22}}
+.ux-pop p{margin:0 0 8px;color:${T23}}
 .ux-pop p:last-child{margin:0}
 .ux-pop .src{font-size:11.5px;color:${T32}}
 .ux-pop .rowk{display:flex;align-items:baseline;gap:8px}
@@ -26578,7 +27068,7 @@ function ProjectDock({ boards, project: project2, onProject, picked, sceneAgent,
           /* @__PURE__ */ jsx38("span", { className: "ux-sdot", "aria-hidden": "true" }),
           /* @__PURE__ */ jsx38("span", { className: "w", children: t(`state.${picked.state}`) })
         ] }),
-        /* @__PURE__ */ jsx38("button", { type: "button", className: "ux-b sm", "data-selected-panel": true, onClick: onPanel, children: t("ux.dock.panel") }),
+        onPanel ? /* @__PURE__ */ jsx38("button", { type: "button", className: "ux-b sm", "data-selected-panel": true, onClick: onPanel, children: t("ux.dock.panel") }) : null,
         /* @__PURE__ */ jsx38(WhyButton, { className: "ux-b sm pri oc-btn-open", reason: canOpen ? "" : why, title: why, "data-selected-open": true, onGo: onOpen, children: t("insp.open") })
       ] }) : null,
       /* @__PURE__ */ jsx38("span", { className: "oc-announce", "data-announce": true, "aria-live": "polite", children: announce }),
@@ -26613,7 +27103,7 @@ function Density({ entries, fromMs, toMs: toMs2 }) {
     ] }, i);
   }) });
 }
-function ReplayBar({ replay: replay2, status, kind, onKind, atMs, onAt, entries, counts, t, children }) {
+function ReplayBar({ replay: replay2, status, kind, onKind, atMs, onAt, entries, counts, facts = null, t, children }) {
   const day = replay2 ? replay2.toMs - replay2.fromMs > 20 * 36e5 : false;
   const label = (ms2) => clockLabel(ms2, t.lang, { day });
   const ticks = useMemo14(() => replay2 ? axisTicks(replay2.fromMs, replay2.toMs, t.lang) : [], [replay2, t.lang]);
@@ -26632,7 +27122,8 @@ function ReplayBar({ replay: replay2, status, kind, onKind, atMs, onAt, entries,
     /* @__PURE__ */ jsxs35("div", { className: "oc-rp-top", children: [
       /* @__PURE__ */ jsx39("span", { className: "oc-rp-win", role: "group", "aria-label": t("replay.window"), children: WINDOWS.map((w) => /* @__PURE__ */ jsx39("button", { type: "button", "aria-pressed": kind === w, "data-replay-window": w, title: t(`replay.windowKind.${w}`), onClick: () => onKind(w), children: t(`replay.windowShort.${w}`) }, w)) }),
       replay2 ? /* @__PURE__ */ jsx39("span", { className: "oc-rp-range", "data-replay-range": true, children: t("replay.range", label(replay2.fromMs), label(replay2.toMs)) }) : null,
-      replay2 && counts ? /* @__PURE__ */ jsx39("span", { className: "oc-rp-state", "aria-live": "polite", "data-replay-state": true, children: counts.working + counts.waiting + counts.silent ? t("replay.state", counts.working, counts.waiting, counts.silent) : t("replay.stateNone") }) : null
+      replay2 && counts ? /* @__PURE__ */ jsx39("span", { className: "oc-rp-state", "aria-live": "polite", "data-replay-state": true, children: counts.working + counts.waiting + counts.silent ? t("replay.state", counts.working, counts.waiting, counts.silent) : t("replay.stateNone") }) : null,
+      facts ? /* @__PURE__ */ jsx39("button", { type: "button", className: "oc-rp-exit", "data-replay-facts": true, "aria-expanded": facts.open, onClick: facts.onClick, children: t("replay.facts") }) : null
     ] }),
     replay2 ? /* @__PURE__ */ jsxs35(Fragment22, { children: [
       /* @__PURE__ */ jsxs35("div", { className: "oc-rp-track", children: [
@@ -27672,7 +28163,7 @@ function rangeLabel(fromMs, toMs2, lang4 = "en") {
 var percentLabel = (p) => p == null || !Number.isFinite(p) ? null : String(Math.round(p));
 
 // src/data/usage.js
-import { useQuery as useQuery9 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery8 } from "@hermes/plugin-sdk";
 import { useEffect as useEffect22, useRef as useRef28 } from "react";
 var USAGE_POLL_MS = 6e4;
 var QUOTA_POLL_MS = 12e4;
@@ -27683,7 +28174,7 @@ var read = async (ctx, from, to) => {
   return body;
 };
 function useUsage(ctx, { enabled, kind = "24h", nowMs = Date.now }) {
-  return useQuery9({
+  return useQuery8({
     queryKey: [PLUGIN_ID, "usage", kind],
     queryFn: async () => {
       const w = usageWindow(kind, typeof nowMs === "function" ? nowMs() : nowMs);
@@ -27712,7 +28203,7 @@ var dayKeep = (d, usage, nowMs) => {
 };
 function useUsageDays(ctx, { enabled, kind = "7d", nowMs = Date.now }) {
   const n = daysFor(kind);
-  return useQuery9({
+  return useQuery8({
     queryKey: [PLUGIN_ID, "usage-days", n],
     queryFn: async () => {
       const now = typeof nowMs === "function" ? nowMs() : nowMs;
@@ -27743,7 +28234,7 @@ function useUsageDays(ctx, { enabled, kind = "7d", nowMs = Date.now }) {
   });
 }
 function useQuota({ enabled }) {
-  const query = useQuery9({
+  const query = useQuery8({
     queryKey: [PLUGIN_ID, "quota"],
     queryFn: async () => {
       const options = await safeRequest("model.options", {});
@@ -30088,7 +30579,7 @@ function recallSelection(names) {
 }
 
 // src/data/orders.js
-import { useQuery as useQuery10, useQueryClient as useQueryClient5 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery9, useQueryClient as useQueryClient5 } from "@hermes/plugin-sdk";
 import { useCallback as useCallback8, useEffect as useEffect30, useReducer as useReducer2, useRef as useRef36 } from "react";
 
 // src/data/recruit.js
@@ -30202,7 +30693,7 @@ var JOURNAL_POLL_MS = 3e4;
 var SEND_TIMEOUT_MS = 15e3;
 var CAMPAIGN_TIMEOUT_MS = 3e4;
 function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
-  return useQuery10({
+  return useQuery9({
     queryKey: ORDERS_KEY,
     queryFn: async () => {
       const journal = toJournal(await ctx.rest(`/orders?limit=${JOURNAL_FETCH}`, { timeoutMs: 8e3 }), JOURNAL_FETCH);
@@ -30219,7 +30710,9 @@ function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
   });
 }
 function useOrders(ctx, { audit: auditOn = false, replay: replay2 = false } = {}) {
-  const [state2, dispatch] = useReducer2(orderReducer, leftOutcome(peekLeft()), initialOrderState);
+  const initialLeft = useRef36(void 0);
+  if (initialLeft.current === void 0) initialLeft.current = peekLeft();
+  const [state2, dispatch] = useReducer2(orderReducer, leftOutcome(initialLeft.current), initialOrderState);
   const queryClient = useQueryClient5();
   const sent = useRef36(/* @__PURE__ */ new Set());
   const latest2 = useRef36({});
@@ -30227,7 +30720,9 @@ function useOrders(ctx, { audit: auditOn = false, replay: replay2 = false } = {}
   const mounted = useRef36(true);
   useEffect30(() => {
     mounted.current = true;
+    const now = peekLeft();
     clearLeft();
+    if (now && now !== initialLeft.current) dispatch({ type: "restoreLeft", outcome: leftOutcome(now) });
     return () => {
       mounted.current = false;
       rememberLeft(leftBehind(latest2.current.state) || leftSent(latest2.current.state));
@@ -30321,6 +30816,114 @@ function useOrders(ctx, { audit: auditOn = false, replay: replay2 = false } = {}
   return { state: state2, request, requestApproval, requestRecruit, requestRevise, requestGuard, requestCampaign, act, setText, dispatch };
 }
 
+// src/data/sprites.js
+import { useQuery as useQuery10 } from "@hermes/plugin-sdk";
+
+// src/data/spriteLoad.js
+var bytesOf = (b64) => {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+function pixelsOf(src, w, h) {
+  const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(src, 0, 0);
+  return { w, h, data: g.getImageData(0, 0, w, h).data };
+}
+async function decodePng(b64) {
+  const bytes = bytesOf(b64);
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    try {
+      return pixelsOf(bmp, bmp.width, bmp.height);
+    } finally {
+      bmp.close?.();
+    }
+  } catch {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          resolve(pixelsOf(img, img.naturalWidth, img.naturalHeight));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      img.onerror = () => reject(new Error("image not readable"));
+      img.src = `data:image/png;base64,${b64}`;
+    });
+  }
+}
+var loaded = /* @__PURE__ */ new Map();
+var warned = /* @__PURE__ */ new Set();
+var warn = (profile, rev, errors) => {
+  const key = `${profile}@${rev}`;
+  if (!errors.length || warned.has(key)) return;
+  warned.add(key);
+  console.warn(`hermes-officecraft: sprite pack "${profile}":`, errors.join("; "));
+};
+async function packFromBody(body, decode = decodePng) {
+  const names = Object.keys(body?.files || {});
+  const images = /* @__PURE__ */ new Map();
+  const errors = [...body?.errors || []];
+  const done2 = await Promise.allSettled(names.map((n) => decode(body.files[n])));
+  done2.forEach((r, i) => {
+    if (r.status === "fulfilled" && r.value?.data) images.set(names[i], r.value);
+    else errors.push(`${names[i]}: could not be decoded`);
+  });
+  const pack = buildPack({ rev: String(body?.rev || ""), manifest: body?.manifest, images });
+  pack.errors.unshift(...errors);
+  return pack;
+}
+async function syncPacks(rest3, list, decode = decodePng) {
+  const packs = list?.packs && typeof list.packs === "object" ? list.packs : {};
+  for (const name3 of packNames()) if (!(name3 in packs)) {
+    removePack(name3);
+    loaded.delete(name3);
+  }
+  for (const [name3, info] of Object.entries(packs)) {
+    const rev = String(info?.rev || "");
+    if (loaded.get(name3) === rev) continue;
+    loaded.set(name3, rev);
+    try {
+      if (!info?.files?.length) {
+        removePack(name3);
+        warn(name3, rev, info?.errors || []);
+        continue;
+      }
+      const body = await rest3(`/sprites/${encodeURIComponent(name3)}`, { timeoutMs: 2e4 });
+      const pack = await packFromBody(body, decode);
+      if (body?.manifest && pack.anims.size) setPack(name3, pack);
+      else removePack(name3);
+      warn(name3, rev, pack.errors);
+    } catch (e) {
+      loaded.delete(name3);
+      console.warn(`hermes-officecraft: sprite pack "${name3}" could not be read:`, e?.message || e);
+    }
+  }
+}
+
+// src/data/sprites.js
+var SPRITES_POLL_MS = 3e4;
+function useSprites(ctx, enabled) {
+  return useQuery10({
+    queryKey: [PLUGIN_ID, "sprites"],
+    queryFn: async () => {
+      const list = await ctx.rest("/sprites", { timeoutMs: 8e3 });
+      await syncPacks((path, opts) => ctx.rest(path, opts), list);
+      return { packs: packNames().length };
+    },
+    enabled: Boolean(enabled) && typeof ctx?.rest === "function",
+    refetchInterval: SPRITES_POLL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnReconnect: false,
+    staleTime: SPRITES_POLL_MS,
+    retry: false
+  });
+}
+
 // src/core/reviseDraft.js
 function reviseDraftToForget(outcome, pending) {
   if (!outcome || outcome.verb !== "revise" || outcome.cancelled) return null;
@@ -30377,6 +30980,7 @@ function useOfficeData(ctx, { replayOn = false } = {}) {
     recheckAt.current = now;
     health.refetch();
   }, [live.errorUpdatedAt]);
+  useSprites(ctx, reads.includes("sprites"));
   const history = useHistory(ctx, reads.includes("history"), livePollMs(replayOn, HISTORY_POLL_MS));
   const llmQuery = useLlm({ enabled: reads.includes("llm"), poll: !replayOn });
   const served = journalServed(health.data);
@@ -30466,7 +31070,6 @@ function OfficePage({ ctx }) {
   const [cursor, setCursor] = useState38(null);
   const [factFilter, setFactFilter] = useState38({ board: null, agent: null, group: null, all: false });
   const { roster, health, reads, live, history, llmState, orders, writes, approvals, desks, selected, setSelected, liveOffice, liveNow, game, profiles, clock: clock3 } = useOfficeData(ctx, { replayOn });
-  useSprites(ctx, reads.includes("sprites"));
   const lightPref = useValue6($lightPref);
   const motionPref = useValue6($motionPref);
   const gameOn = useValue6($gameMode);
@@ -30629,9 +31232,9 @@ function OfficePage({ ctx }) {
     setReplayKind(kind);
     setCursor(null);
     setFactFilter({ board: null, agent: null, group, all: false });
-    setReplayPanelOpen(true);
+    setReplayPanelOpen(!narrow);
     setReplayOn(true);
-  }, [busy]);
+  }, [busy, narrow]);
   const exitReplay = useCallback10(() => {
     setReplayOn(false);
     setCursor(null);
@@ -30641,13 +31244,14 @@ function OfficePage({ ctx }) {
   }, [queryClient, giveFocusBack]);
   const [replayAsk, setReplayAsk] = useState38(null);
   useEffect33(() => {
-    setReplayAsk(takeReplayRequest());
+    const r = takeReplayRequest();
+    if (r) setReplayAsk(r);
   }, []);
   useEffect33(() => {
-    if (!replayAsk || !replayServed || !desks.length) return;
+    if (!replayAsk || !replayServed || !desks.length || busy) return;
     setReplayAsk(null);
     enterReplay("night", replayAsk.group);
-  }, [replayAsk, replayServed, desks.length, enterReplay]);
+  }, [replayAsk, replayServed, desks.length, busy, enterReplay]);
   const chooseWindow = useCallback10((kind) => {
     setReplayKind(kind);
     setCursor(null);
@@ -30692,7 +31296,7 @@ function OfficePage({ ctx }) {
   };
   const closeReplayPanel = () => {
     setReplayPanelOpen(false);
-    giveFocusBack("[data-replay-open]");
+    giveFocusBack("[data-replay-facts]", "[data-replay-open]");
   };
   const goPanel = (tab, agent = null) => {
     requestPanel({ tab, agent });
@@ -30782,6 +31386,7 @@ function OfficePage({ ctx }) {
             atMs: cursorNow ?? 0,
             onAt: (ms2) => setCursor(replayData ? clampCursor(ms2, replayData) : ms2),
             entries,
+            facts: replayData ? { open: replayPanelShown, onClick: () => setReplayPanelOpen((v) => !v) } : null,
             counts: replayCounts ? { working: replayCounts.working, waiting: replayCounts.waiting, silent: replayCounts.stale } : null,
             t,
             children: [
@@ -30801,7 +31406,7 @@ function OfficePage({ ctx }) {
             canOpen,
             why,
             onOpen: () => open(picked.name),
-            onPanel: () => goPanel("agent", picked.name),
+            onPanel: replayOn ? null : () => goPanel("agent", picked.name),
             announce,
             t
           }
@@ -30840,7 +31445,7 @@ function OfficePage({ ctx }) {
         decisionCount: desks.length ? decisionCount : null,
         game: showBadge ? game : null,
         onBadge: openVitrine,
-        onGo: goPanel,
+        onGo: replayOn ? null : goPanel,
         replayOn,
         replay: replayServed && desks.length > 0 ? { ref: replayBtnRef, disabled: !replayOn && busy, onClick: () => replayOn ? exitReplay() : enterReplay() } : null,
         usage: reads.includes("usage") && desks.length > 0 && !replayOn ? { ref: usageBtnRef, onClick: () => setUsageOpen(true) } : null,

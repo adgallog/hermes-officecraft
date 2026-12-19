@@ -34,7 +34,7 @@ function Density({ entries, fromMs, toMs }) {
  * 24 h, 7 days), previous / next fact, and the state at the cursor in words. It works on the answer already in memory: moving the cursor
  * asks nothing from the server.
  */
-export function ReplayBar({ replay, status, kind, onKind, atMs, onAt, entries, counts, t, children }) {
+export function ReplayBar({ replay, status, kind, onKind, atMs, onAt, entries, counts, facts = null, t, children }) {
   const day = replay ? replay.toMs - replay.fromMs > 20 * 3_600_000 : false
   const label = ms => clockLabel(ms, t.lang, { day })
   const ticks = useMemo(() => (replay ? axisTicks(replay.fromMs, replay.toMs, t.lang) : []), [replay, t.lang])
@@ -60,6 +60,7 @@ export function ReplayBar({ replay, status, kind, onKind, atMs, onAt, entries, c
             {counts.working + counts.waiting + counts.silent ? t('replay.state', counts.working, counts.waiting, counts.silent) : t('replay.stateNone')}
           </span>
         ) : null}
+        {facts ? <button type="button" className="oc-rp-exit" data-replay-facts aria-expanded={facts.open} onClick={facts.onClick}>{t('replay.facts')}</button> : null}
       </div>
       {replay ? (
         <>

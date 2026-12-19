@@ -263,7 +263,7 @@ test('the replay journal closes through one handler that gives the focus to the 
   const src = readFileSync(new URL('../../src/ui/OfficePage.jsx', import.meta.url), 'utf8')
   const body = src.match(/const closeReplayPanel = \(\) => \{([\s\S]*?)\}\n/)?.[1] ?? ''
   assert.match(body, /setReplayPanelOpen\(false\)/)
-  assert.match(body, /giveFocusBack\('\[data-replay-open\]'\)/)
+  assert.match(body, /giveFocusBack\('\[data-replay-facts\]', '\[data-replay-open\]'\)/)
   assert.match(src, /onClose=\{closeReplayPanel\}/)
 })
 }

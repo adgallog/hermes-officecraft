@@ -18,6 +18,7 @@ import { useApprovals } from '../data/approvals.js'
 import { forgetDraft, useLlm } from '../data/llm.js'
 import { JOURNAL_POLL_MS, useOrderJournal, useOrders } from '../data/orders.js'
 import { $gameMode, readSeen } from '../data/prefs.js'
+import { useSprites } from '../data/sprites.js'
 import { HISTORY_POLL_MS, PAGE_POLL_MS, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
 import { reviseDraftToForget } from '../core/reviseDraft.js'
 import { usePageClock } from './usePageClock.js'
@@ -41,6 +42,7 @@ export function useOfficeData(ctx, { replayOn = false } = {}) {
     recheckAt.current = now
     health.refetch()
   }, [live.errorUpdatedAt])   // eslint-disable-line react-hooks/exhaustive-deps
+  useSprites(ctx, reads.includes('sprites'))   // custom sprite packs (docs/SPRITES.md): read by both pages, drawn by the cards and the scene
   const history = useHistory(ctx, reads.includes('history'), livePollMs(replayOn, HISTORY_POLL_MS))
   // the LLM functions' state (switches, month's spend, fiches), read from the agent half: never a model call; once on mount, then once a minute at most
   const llmQuery = useLlm({ enabled: reads.includes('llm'), poll: !replayOn })

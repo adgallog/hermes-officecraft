@@ -23,7 +23,6 @@ import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
 import { LIVE_KEY, ROSTER_KEY } from '../data/queries.js'
-import { useSprites } from '../data/sprites.js'
 import { AlertRail } from './AlertRail.jsx'
 import { ProfileNotice } from './ProfileNotice.jsx'
 import { DecorDialog } from './DecorDialog.jsx'
@@ -72,7 +71,6 @@ export function OfficePage({ ctx }) {
   const [cursor, setCursor] = useState(null)   // ms, null until the facts are read
   const [factFilter, setFactFilter] = useState({ board: null, agent: null, group: null, all: false })
   const { roster, health, reads, live, history, llmState, orders, writes, approvals, desks, selected, setSelected, liveOffice, liveNow, game, profiles, clock } = useOfficeData(ctx, { replayOn })
-  useSprites(ctx, reads.includes('sprites'))   // custom sprite packs (docs/SPRITES.md): read here, drawn by the scene
   const lightPref = useValue($lightPref)
   const motionPref = useValue($motionPref)
   const gameOn = useValue($gameMode)
@@ -218,9 +216,9 @@ export function OfficePage({ ctx }) {
     setReplayKind(kind)
     setCursor(null)
     setFactFilter({ board: null, agent: null, group, all: false })
-    setReplayPanelOpen(true)
+    setReplayPanelOpen(!narrow)   // a narrow pane opens on the scene: the drawer would cover it and take the focus from the cursor
     setReplayOn(true)
-  }, [busy])
+  }, [busy, narrow])
   const exitReplay = useCallback(() => {
     setReplayOn(false)
     setCursor(null)
@@ -230,12 +228,12 @@ export function OfficePage({ ctx }) {
   }, [queryClient, giveFocusBack])
   // the panel page asked for the replay of the night (its summary's buttons): taken once, and started when the replay is served
   const [replayAsk, setReplayAsk] = useState(null)
-  useEffect(() => { setReplayAsk(takeReplayRequest()) }, [])
+  useEffect(() => { const r = takeReplayRequest(); if (r) setReplayAsk(r) }, [])
   useEffect(() => {
-    if (!replayAsk || !replayServed || !desks.length) return
+    if (!replayAsk || !replayServed || !desks.length || busy) return   // an order in progress keeps the request pending
     setReplayAsk(null)
     enterReplay('night', replayAsk.group)
-  }, [replayAsk, replayServed, desks.length, enterReplay])
+  }, [replayAsk, replayServed, desks.length, busy, enterReplay])
   const chooseWindow = useCallback(kind => { setReplayKind(kind); setCursor(null) }, [])
   // Escape leaves the replay, unless something nearer is open (the dialogs, the settings, the narrow drawer: they take Escape first)
   const dialogOpen = hireOpen || decorOpen || seatOpen || campaignOpen
@@ -278,7 +276,7 @@ export function OfficePage({ ctx }) {
     if (desk) openDeskSession(desk)
   }
   // closing the replay's journal: the X that held the focus is about to unmount, the replay button takes it, not <body>
-  const closeReplayPanel = () => { setReplayPanelOpen(false); giveFocusBack('[data-replay-open]') }
+  const closeReplayPanel = () => { setReplayPanelOpen(false); giveFocusBack('[data-replay-facts]', '[data-replay-open]') }
   // a counter, the badge or the dock's link asks for the panel page, on a tab and with an agent (src/core/handoff.js)
   const goPanel = (tab, agent = null) => {
     requestPanel({ tab, agent })
@@ -373,6 +371,7 @@ export function OfficePage({ ctx }) {
               atMs={cursorNow ?? 0}
               onAt={ms => setCursor(replayData ? clampCursor(ms, replayData) : ms)}
               entries={entries}
+              facts={replayData ? { open: replayPanelShown, onClick: () => setReplayPanelOpen(v => !v) } : null}
               counts={replayCounts ? { working: replayCounts.working, waiting: replayCounts.waiting, silent: replayCounts.stale } : null}
               t={t}
             >
@@ -391,7 +390,7 @@ export function OfficePage({ ctx }) {
             canOpen={canOpen}
             why={why}
             onOpen={() => open(picked.name)}
-            onPanel={() => goPanel('agent', picked.name)}
+            onPanel={replayOn ? null : () => goPanel('agent', picked.name)}
             announce={announce}
             t={t}
           />
@@ -430,7 +429,7 @@ export function OfficePage({ ctx }) {
           decisionCount={desks.length ? decisionCount : null}
           game={showBadge ? game : null}
           onBadge={openVitrine}
-          onGo={goPanel}
+          onGo={replayOn ? null : goPanel}   // leaving the office ends the replay: not from here while a past moment is shown
           replayOn={replayOn}
           replay={replayServed && desks.length > 0 ? { ref: replayBtnRef, disabled: !replayOn && busy, onClick: () => (replayOn ? exitReplay() : enterReplay()) } : null}
           usage={reads.includes('usage') && desks.length > 0 && !replayOn ? { ref: usageBtnRef, onClick: () => setUsageOpen(true) } : null}

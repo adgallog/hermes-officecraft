@@ -58,7 +58,7 @@ export function ProjectDock({ boards, project, onProject, picked, sceneAgent, re
             {sceneAgent ? <Portrait agent={sceneAgent} /> : null}
             <b title={picked.label}>{picked.label}</b>
             <span className={`ux-st ux-st-${picked.state}`}><span className="ux-sdot" aria-hidden="true" /><span className="w">{t(`state.${picked.state}`)}</span></span>
-            <button type="button" className="ux-b sm" data-selected-panel onClick={onPanel}>{t('ux.dock.panel')}</button>
+            {onPanel ? <button type="button" className="ux-b sm" data-selected-panel onClick={onPanel}>{t('ux.dock.panel')}</button> : null}
             <WhyButton className="ux-b sm pri oc-btn-open" reason={canOpen ? '' : why} title={why} data-selected-open onGo={onOpen}>{t('insp.open')}</WhyButton>
           </>
         ) : null}

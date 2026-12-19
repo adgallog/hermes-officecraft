@@ -228,7 +228,7 @@ test('a page whose game layer can never show (sober forced to true) is rejected 
 })
 
 test('closing the replay journal gives the focus back to the replay button, in the wide layout too', () => {
-  assert.match(src('src/ui/OfficePage.jsx'), /const closeReplayPanel = \(\) => \{ setReplayPanelOpen\(false\); giveFocusBack\('\[data-replay-open\]'\) \}/, 'unconditionally on the layout')
+  assert.match(src('src/ui/OfficePage.jsx'), /const closeReplayPanel = \(\) => \{ setReplayPanelOpen\(false\); giveFocusBack\('\[data-replay-facts\]', '\[data-replay-open\]'\) \}/, 'unconditionally on the layout')
 })
 
 test('a rewrite that keeps the behaviour is accepted (the rule is pinned, not the spelling)', () => {

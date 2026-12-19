@@ -999,6 +999,7 @@ export const es = {
   },
   // repetición. Solo hechos (lo que Hermes registró), nunca el contenido de una tarjeta, un comentario o un mensaje.
   replay: {
+    facts: 'Hechos',
     open: 'Replay',
     openTip: 'Volver a ver lo que pasó: la oficina tal como estaba en un momento pasado. Solo lectura.',
     openBusy: 'Hay una acción en curso: termínala o cancélala antes de abrir el replay.',

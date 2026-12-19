@@ -26,7 +26,7 @@ export const PAGE_CSS = `
 .ux-b{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--ui-stroke-secondary);background:${CARD};color:var(--foreground);font:inherit;font-size:12.5px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .12s,border-color .12s,transform .12s}
 .ux-b:hover{border-color:var(--ui-accent);background:color-mix(in oklab, var(--ui-accent) 7%, ${CARD})}
 .ux-b:active{transform:translateY(1px)}
-.ux-b:focus-visible,.ux-tab:focus-visible,.ux-pj:focus-visible,.ux-al:focus-visible,.ux-lvp:focus-visible,.ux-game:focus-visible,.ux-help:focus-visible,.ux-seg button:focus-visible,.ux-bar button:focus-visible,.ux-rosterb:focus-visible,.ux-lnk:focus-visible{${RING_FOCUS}}
+.ux-b:focus-visible,.ux-tab:focus-visible,.ux-pj:focus-visible,.ux-al:focus-visible,.ux-lvp:focus-visible,.ux-game:focus-visible,.ux-help:focus-visible,.ux-seg button:focus-visible,.ux-rosterb:focus-visible,.ux-lnk:focus-visible{${RING_FOCUS}}
 .ux-b.pri{background:var(--ui-accent);border-color:var(--ui-accent);color:${ON_ACCENT}}
 .ux-b.pri:hover{background:color-mix(in oklab, var(--ui-accent) 86%, var(--foreground))}
 .ux-b.ghost{border-color:transparent;background:transparent}

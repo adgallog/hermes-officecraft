@@ -269,6 +269,8 @@ export function orderReducer(state, action) {
         }
       }
     }
+    case 'restoreLeft':   // an order the other page left behind, read once this page is mounted (an effect: the other page's cleanup has run by then)
+      return state.phase === 'idle' && action.outcome ? { ...state, outcome: action.outcome } : state
     case 'dismiss':
       return state.phase === 'done' || state.phase === 'idle' ? { ...IDLE } : refuse('busy')
     default:

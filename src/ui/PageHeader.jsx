@@ -106,15 +106,15 @@ export function PageHeader({ t, title = t('title'), counts, decisionCount, game,
       </div>
       {counts.total > 0 ? (
         <div className="ux-live" role="group" aria-label={t('ux.pill.label')}>
-          <button type="button" className="ux-lvp working" data-go="agent" aria-label={t('ux.pill.workingLabel', counts.working)} title={t('ux.pill.workingTip')} onClick={() => onGo('agent')}>
+          <button type="button" className="ux-lvp working" data-go="agent" disabled={!onGo} aria-label={t('ux.pill.workingLabel', counts.working)} title={t('ux.pill.workingTip')} onClick={() => onGo('agent')}>
             <span className={`ux-pulse${counts.working ? '' : ' off'}`} aria-hidden="true" />
             <b>{counts.working}</b><span className="w">{t('ux.pill.working', counts.working)}</span>
           </button>
-          <button type="button" className={`ux-lvp dec${decisionCount ? ' warn' : ''}`} data-go="decisions" title={t('ux.pill.decisionsTip')} onClick={() => onGo('decisions')}>
+          <button type="button" className={`ux-lvp dec${decisionCount ? ' warn' : ''}`} data-go="decisions" disabled={!onGo} title={t('ux.pill.decisionsTip')} onClick={() => onGo('decisions')}>
             <Icon name="warn" size={14} />
             <b>{decisionCount ?? '—'}</b><span className="w">{t('ux.pill.decisions', decisionCount ?? 0)}</span>
           </button>
-          <button type="button" className="ux-lvp agents" data-go="agent" onClick={() => onGo('agent')}>
+          <button type="button" className="ux-lvp agents" data-go="agent" disabled={!onGo} onClick={() => onGo('agent')}>
             <b>{counts.total}</b>{t('ux.pill.agents', counts.total)}
           </button>
         </div>

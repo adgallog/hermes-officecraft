@@ -218,7 +218,7 @@ test('the dock keeps its row: the selected agent is described once and links to 
   assert.match(dock, /\{t\('insp\.open'\)\}/, 'its button says « Open session », like the sheet')
   assert.doesNotMatch(dock, /ux\.dock\.hint/, 'no hint line that comes and goes')
   const page = readFileSync(new URL('../../src/ui/OfficePage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /onPanel=\{\(\) => goPanel\('agent', picked\.name\)\}/)
+  assert.match(page, /onPanel=\{replayOn \? null : \(\) => goPanel\('agent', picked\.name\)\}/)
   const legend = readFileSync(new URL('../../src/ui/Legend.jsx', import.meta.url), 'utf8')
   assert.match(legend, /<span>\{t\('legend\.button'\)\}<\/span><\/button>/, 'the legend button carries its word')
   assert.doesNotMatch(legend, />\?<\/button>/, 'the « ? » is the sign of a field help, not of the scene')
