@@ -24,11 +24,11 @@ const FROZEN = {
   // « panel »: removed on purpose, the side panel became its own page (a value stored by an older version is simply never read)
   // « Seating »: added on purpose, a new key (nothing stored before it: the default is what every user had)
   seating: { atom: '$seatChoice', setter: 'setSeatChoice', default: 'relays', accepted: ['relays', 'model', 'default'] },
-  // « Office size »: added on purpose, a new key (nothing stored before it: users get the large office by default)
-  officeSize: { atom: '$officeSize', setter: 'setOfficeSize', default: 'large', accepted: ['large', 'compact'] }
+  // « Office size »: a new key; version 2 added the top-down 'plan' and made it the default (a stored 'large' moves to it once: see « the office view migration » below)
+  officeSize: { atom: '$officeSize', setter: 'setOfficeSize', default: 'plan', accepted: ['plan', 'large', 'compact'] }
 }
 // « Night »: added on purpose, a new key (nothing stored before it; default 19 h – 7 h = what every user had); its object value is covered by tests/js/replay.test.mjs
-const FROZEN_KEYS = [...Object.keys(FROZEN), 'seen', 'night'].sort()
+const FROZEN_KEYS = [...Object.keys(FROZEN), 'seen', 'night', 'officeSizeV'].sort()
 const MIGRATE = 'a stored key or an accepted value changed: write a MIGRATION in initPrefs (read the old key/value, write the new one) so existing users keep their settings instead of a silent reset, then update this table'
 
 const fakeStorage = (initial = {}) => {
@@ -109,4 +109,30 @@ test('the shared SettingsForm is the only UI that writes preferences; ctx.storag
 test('the storage key prefix is not ours to change: the host builds hermes.plugin.<id>.<key> from the plugin id', () => {
   const constants = readFileSync(new URL('../../src/constants.js', import.meta.url), 'utf8')
   assert.match(constants, /PLUGIN_ID = 'hermes-officecraft'/, 'renaming the plugin id orphans every stored preference: it needs a migration')
+})
+
+test('the office view migration: a stored « large » (the old default) becomes the plan once; « compact » stays; a « large » chosen afterwards stays', () => {
+  // version 1 (no officeSizeV): large was the default, not necessarily a choice
+  const old = fakeStorage({ officeSize: 'large' })
+  prefs.initPrefs({ storage: old })
+  assert.equal(prefs.$officeSize.get(), 'plan')
+  assert.equal(old.data.get('officeSize'), 'plan', 'the new value is written, so the host mirrors it')
+  assert.equal(old.data.get('officeSizeV'), 2)
+  // the user then picks large on purpose: the next launch keeps it (the version says the migration is done)
+  prefs.setOfficeSize('large')
+  prefs.initPrefs({ storage: fakeStorage(Object.fromEntries(old.data)) })
+  assert.equal(prefs.$officeSize.get(), 'large')
+  // compact was a deliberate choice of version 1
+  const compact = fakeStorage({ officeSize: 'compact' })
+  prefs.initPrefs({ storage: compact })
+  assert.equal(prefs.$officeSize.get(), 'compact')
+  assert.equal(compact.data.get('officeSizeV'), 2)
+  // nothing stored: the plan, and the version is written
+  const fresh = fakeStorage()
+  prefs.initPrefs({ storage: fresh })
+  assert.equal(prefs.$officeSize.get(), 'plan')
+  assert.equal(fresh.data.get('officeSizeV'), 2)
+  // a value no version accepts is the default, not a crash
+  prefs.initPrefs({ storage: fakeStorage({ officeSize: 'huge', officeSizeV: 2 }) })
+  assert.equal(prefs.$officeSize.get(), 'plan')
 })

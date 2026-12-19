@@ -120,6 +120,19 @@ with the anchor at `[16, 46]` suits a standing bot (feet on the anchor). For a s
 body is drawn above it and what lies under it (legs, chair) is hidden by the desk or the furniture. The template puts it a few
 pixels higher for those actions (`animations.<action>.anchor`).
 
+### The top-down plan office
+
+The default view of the office (Settings → Plugins → Officecraft → **Office view** → *Top-down (floor plan)*) looks at the rooms from above, so the bots are
+drawn differently from the isometric offices:
+
+- A bot is seen **from the front** when it sits or stands, and **from the back only when it walks up the screen**. Nothing is mirrored: the left and right of
+  your art are the left and right of the screen (the isometric offices turn a bot to the side, the plan never does).
+- Keep the **content width at 22 pixels or less**: the desks of a cluster are 48 pixels apart, and a wider sprite is cut by the walls where it walks through a door.
+- The seat heights are the same as in the isometric offices: **9** at a desk, **6** on a sofa, **7** on a chair or an armchair. The desk's top covers the lowest
+  pixels of a sitting bot (about 4), as a real desk covers a lap.
+- A standing anchor is at the **feet** (the point of the floor under the bot); a sitting anchor is at the seat. Nothing else changes: the same actions
+  (`sit`, `eat`, `read`, `foosball`, `console`, `coffee`, …) are used, so a pack made for the isometric view works unchanged.
+
 ### Light, day and night
 
 The scene lights every pixel of your art like the rest of the room: it darkens at night and takes the tint of the light. Set

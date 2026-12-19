@@ -2,7 +2,7 @@ import { atom } from '@hermes/plugin-sdk'
 
 import { isLightPref, isMotionPref } from '../core/daylight.js'
 import { isLanguagePref } from '../core/locale.js'
-import { DEFAULT_OFFICE_SIZE, isOfficeSize } from '../core/officesize.js'
+import { DEFAULT_OFFICE_SIZE, OFFICE_SIZE_VERSION, isOfficeSize } from '../core/officesize.js'
 import { normalizeNight } from '../core/replay.js'
 import { isSeatChoice } from '../core/seating.js'
 
@@ -45,7 +45,12 @@ export function initPrefs(ctx) {
   $nightPref.set(normalizeNight(storage?.get?.('night', null)))
   const seating = storage?.get?.('seating', 'relays')
   $seatChoice.set(isSeatChoice(seating) ? seating : 'relays')
-  const size = storage?.get?.('officeSize', DEFAULT_OFFICE_SIZE)
+  let size = storage?.get?.('officeSize', DEFAULT_OFFICE_SIZE)
+  // MIGRATION (once): 'large' was the default of version 1, not always a choice: it becomes the plan office. 'compact' was chosen on purpose and stays; a 'large' picked afterwards stays.
+  if (storage && Number(storage.get?.('officeSizeV', 1)) < OFFICE_SIZE_VERSION) {
+    if (size === 'large') { size = 'plan'; storage.set?.('officeSize', size) }
+    storage.set?.('officeSizeV', OFFICE_SIZE_VERSION)
+  }
   $officeSize.set(isOfficeSize(size) ? size : DEFAULT_OFFICE_SIZE)
 }
 
