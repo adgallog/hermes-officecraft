@@ -575,7 +575,24 @@ def read_ops(homes: Iterable[tuple[str, Path]], gateway_home: Path) -> dict:
     crons: list[dict] = []
     for name, home in homes:
         crons.extend(read_crons(Path(home) / "cron" / "jobs.json", name))
-    return {"gateway": read_gateway(Path(gateway_home) / "gateway_state.json"), "crons": crons}
+    return {"gateway": read_gateway(_gateway_state_file(Path(gateway_home))), "crons": crons}
+
+
+def _gateway_state_file(home: Path) -> Path:
+    """``<home>/gateway_state.json``; for a profile home without its own file, the root home's when that
+    (multiplexed) gateway lists this profile in ``served_profiles``. Read-only, no flag of its own."""
+    own = home / "gateway_state.json"
+    if own.exists() or home.parent.name != "profiles":
+        return own
+    root_file = home.parent.parent / "gateway_state.json"
+    try:
+        state = json.loads(root_file.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return own
+    served = state.get("served_profiles") if isinstance(state, dict) else None
+    if isinstance(served, (list, tuple)) and home.name in served:
+        return root_file
+    return own
 
 
 CRON_RUNS_PER_JOB = 120   # newest terminal executions kept per job (Hermes itself keeps at most 1000 per profile)

@@ -3,6 +3,7 @@ and the `partial` field that says so.
 """
 
 import importlib
+import json
 import importlib.util
 import sqlite3
 import sys
@@ -438,3 +439,46 @@ def test_the_starting_bot_rotates(tmp_path, monkeypatch):
         body = _get("history")
         lost.append({p["name"] for p in body["profiles"] if not p["lastSession"]})
     assert len({frozenset(s) for s in lost}) > 1, lost
+
+
+def _multiplex(tmp_path, served):
+    root = tmp_path / "root"
+    home = root / "profiles" / "jaguar"
+    home.mkdir(parents=True)
+    if served is not None:
+        (root / "gateway_state.json").write_text(json.dumps({"gateway_state": "running", "served_profiles": served}))
+    return root, home
+
+
+def test_profile_home_uses_root_gateway_that_serves_it(tmp_path):
+    snap = _snap()
+    _, home = _multiplex(tmp_path, ["default", "jaguar"])
+    ops, flags = _partial_of(lambda: snap.read_ops([("jaguar", home)], home))
+    assert ops["gateway"]["state"] == "running" and flags == []
+
+
+def test_profile_home_root_gateway_not_serving_it_stays_missing(tmp_path):
+    snap = _snap()
+    _, home = _multiplex(tmp_path, ["default", "owl"])
+    ops, flags = _partial_of(lambda: snap.read_ops([("jaguar", home)], home))
+    assert ops["gateway"] is None and flags == [{"source": "gateway", "reason": "missing"}]
+    _, home2 = _multiplex(tmp_path / "x", None)
+    _, flags = _partial_of(lambda: snap.read_ops([], home2))
+    assert flags == [{"source": "gateway", "reason": "missing"}]
+
+
+def test_profile_own_unreadable_state_still_flags_unreadable(tmp_path):
+    snap = _snap()
+    _, home = _multiplex(tmp_path, ["jaguar"])
+    (home / "gateway_state.json").write_text("{nope")
+    _, flags = _partial_of(lambda: snap.read_ops([], home))
+    assert flags == [{"source": "gateway", "reason": "unreadable"}]
+
+
+def test_root_home_gateway_unchanged(tmp_path):
+    snap = _snap()
+    (tmp_path / "gateway_state.json").write_text(json.dumps({"gateway_state": "running"}))
+    ops, flags = _partial_of(lambda: snap.read_ops([], tmp_path))
+    assert ops["gateway"]["state"] == "running" and flags == []
+    _, flags = _partial_of(lambda: snap.read_ops([], tmp_path / "none"))
+    assert flags == [{"source": "gateway", "reason": "missing"}]
