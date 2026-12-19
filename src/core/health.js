@@ -10,6 +10,16 @@ export const HEALTH_RETRY_MS = 30_000
 /** data: what the health query holds (`{ present, ... }`) or undefined. -> ms to the next ask, or false (never). */
 export const healthPollMs = data => (data?.present ? false : data?.reason === 'wrong_profile' ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS)
 
+/**
+ * A backend cached as present whose /live now fails like a wrong profile (the user switched profile meanwhile): ask /health again,
+ * at most once per 5 s. Other failures (502, timeout) do not trigger it. Pure.
+ */
+export function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
+  if (!healthData?.present || !liveError) return false
+  if (healthFailure(liveError).reason !== 'wrong_profile') return false
+  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS)
+}
+
 /** The profile the Officecraft backend is installed in (the app sends every call to its ACTIVE profile; a plugin cannot choose). */
 export const HOME_PROFILE_LABEL = 'Jaguar'
 

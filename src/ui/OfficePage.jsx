@@ -20,6 +20,7 @@ import { JOURNAL_FETCH, isBusy, journalServed, offeredWrites } from '../core/ord
 import { badgesOf, cardRef, newAttention, newBadges, newQuiet, quietNow, topStats } from '../core/panel.js'
 import { formatSpan } from '../core/hud.js'
 import { alertsOf } from '../core/alerts.js'
+import { shouldRecheckHealth } from '../core/health.js'
 import { isSort } from '../core/decisions.js'
 import { designGateCount, designsOn } from '../core/designs.js'
 import { factoryOn } from '../core/factory.js'
@@ -105,6 +106,14 @@ export function OfficePage({ ctx }) {
   const health = useBackendHealth(ctx)
   const reads = health.data?.reads ?? []
   const live = useLive(ctx, reads.includes('live'), livePollMs(replayOn, PAGE_POLL_MS))
+  // health cached as present, then the user switched profile: /live fails like a wrong profile -> ask /health again (src/core/health.js)
+  const recheckAt = useRef(0)
+  useEffect(() => {
+    const now = Date.now()
+    if (!shouldRecheckHealth(health.data, live.error, recheckAt.current, now)) return
+    recheckAt.current = now
+    health.refetch()
+  }, [live.errorUpdatedAt])   // eslint-disable-line react-hooks/exhaustive-deps
   const history = useHistory(ctx, reads.includes('history'), livePollMs(replayOn, HISTORY_POLL_MS))
   useSprites(ctx, reads.includes('sprites'))   // custom sprite packs (docs/SPRITES.md): read here, drawn by the scene
   // the LLM functions' state (switches, month's spend, fiches), read from the agent half: never a model call; once on mount, then once a minute at most

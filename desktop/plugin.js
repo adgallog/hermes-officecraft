@@ -12630,6 +12630,30 @@ function railFit(widths, avail, { gap = 8, plus = 56 } = {}) {
   return 1;
 }
 
+// src/core/health.js
+var HEALTH_RETRY_MS = 3e4;
+var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
+function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
+  if (!healthData?.present || !liveError) return false;
+  if (healthFailure(liveError).reason !== "wrong_profile") return false;
+  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS);
+}
+var HOME_PROFILE_LABEL = "Jaguar";
+var WRONG_PROFILE_RETRY_MS = 5e3;
+var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
+var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return "";
+  }
+})();
+function healthFailure(err) {
+  const status = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
+  const wrong = status === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
+  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
+}
+
 // src/core/decisions.js
 var OLD_AFTER_MS = 24 * 36e5;
 var SORTS = Object.freeze(["project", "age"]);
@@ -13152,27 +13176,6 @@ async function depart(order2, { mounted, dispatch, ctx, auditOn, request = safeR
 
 // src/data/queries.js
 import { useQuery as useQuery4 } from "@hermes/plugin-sdk";
-
-// src/core/health.js
-var HEALTH_RETRY_MS = 3e4;
-var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
-var HOME_PROFILE_LABEL = "Jaguar";
-var WRONG_PROFILE_RETRY_MS = 5e3;
-var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
-var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return "";
-  }
-})();
-function healthFailure(err) {
-  const status = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
-  const wrong = status === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
-  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
-}
-
-// src/data/queries.js
 var ROSTER_KEY = [PLUGIN_ID, "roster"];
 var LIVE_KEY = [PLUGIN_ID, "live"];
 var PAGE_POLL_MS = 5e3;
@@ -13247,6 +13250,8 @@ function useBackendHealth(ctx) {
       }
     },
     staleTime: 5 * 6e4,
+    refetchOnMount: "always",
+    // coming back to the page re-asks: the active profile may have changed meanwhile
     // absent or unreachable -> asked again (src/core/health.js); present -> never again
     refetchInterval: (query) => healthPollMs(query.state.data),
     refetchIntervalInBackground: false,
@@ -30479,6 +30484,13 @@ function OfficePage({ ctx }) {
   const health = useBackendHealth(ctx);
   const reads = health.data?.reads ?? [];
   const live = useLive(ctx, reads.includes("live"), livePollMs(replayOn, PAGE_POLL_MS));
+  const recheckAt = useRef37(0);
+  useEffect32(() => {
+    const now = Date.now();
+    if (!shouldRecheckHealth(health.data, live.error, recheckAt.current, now)) return;
+    recheckAt.current = now;
+    health.refetch();
+  }, [live.errorUpdatedAt]);
   const history = useHistory(ctx, reads.includes("history"), livePollMs(replayOn, HISTORY_POLL_MS));
   useSprites(ctx, reads.includes("sprites"));
   const llmQuery = useLlm({ enabled: reads.includes("llm"), poll: !replayOn });

@@ -100,6 +100,7 @@ export function useBackendHealth(ctx) {
       }
     },
     staleTime: 5 * 60_000,
+    refetchOnMount: 'always',   // coming back to the page re-asks: the active profile may have changed meanwhile
     // absent or unreachable -> asked again (src/core/health.js); present -> never again
     refetchInterval: query => healthPollMs(query.state.data),
     refetchIntervalInBackground: false,

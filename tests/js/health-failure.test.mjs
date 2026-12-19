@@ -28,3 +28,15 @@ test('a wrong profile is asked again every 5 s, a present backend never', () => 
   assert.equal(healthPollMs({ present: true }), false)
   assert.equal(typeof HOME_PROFILE_LABEL, 'string')
 })
+
+test('a present backend whose /live fails like a wrong profile is re-checked, at most once per 5 s', async () => {
+  const { shouldRecheckHealth } = await import('../../src/core/health.js')
+  const err = new Error('404: Not Found')
+  const ok = { present: true }
+  assert.equal(shouldRecheckHealth(ok, err, 0, 10_000), true)
+  assert.equal(shouldRecheckHealth(ok, err, 8_000, 10_000), false)
+  assert.equal(shouldRecheckHealth(ok, err, 5_000, 10_000), true)
+  assert.equal(shouldRecheckHealth(ok, null, 0, 10_000), false)
+  assert.equal(shouldRecheckHealth(ok, new Error('network'), 0, 10_000), false)
+  assert.equal(shouldRecheckHealth({ present: false }, err, 0, 10_000), false)
+})
