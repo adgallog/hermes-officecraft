@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 
 VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert")   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
 RISK = {"unblock": "final", "comment": "final", "launch": "final", "cancel_campaign": "final", "campaign": "final",
-        "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe"}   # a gate answered moves the factory on; hiding an alert changes nothing outside Officecraft; unblocking has no clean inverse once sent
+        "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe"}   # a gate answered moves the factory on; archiving an alert nobody reads back changes nothing for the factory; unblocking has no clean inverse once sent
 AUTHOR = "officecraft"                             # the official plugin writes `dashboard`
 MAX_TEXT = 4000
 MAX_BODY_BYTES = 24 * 1024
@@ -41,7 +41,7 @@ REMEMBERED = 512
 REASONS = ("unknown_board", "archived_board", "unknown_task", "not_blocked", "running", "archived_task",
            "empty_text", "hermes_error", "id_conflict",
            "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked",
-           "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done")   # the guards of a campaign (campaign.py); the gates and alerts of the factory (factory.py)
+           "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done", "alert_card")   # the guards of a campaign (campaign.py); the gates and alerts of the factory (factory.py)
 
 TEXT_VERBS = ("comment", "reject_gate")   # the orders that carry a text (a comment; the reason of a rejected gate)
 BOARD_RE = r"^[a-z0-9][a-z0-9_-]{0,63}$"
@@ -240,12 +240,14 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
         if order.verb in ("approve_gate", "reject_gate"):
             return factory.execute_gate(kb, conn, order, before)
         if order.verb == "ack_alert":
-            return factory.execute_ack(slug, conn, order, before)
+            return factory.execute_ack(kb, slug, conn, order, before)
         if order.verb in ("launch", "cancel_campaign"):
             run = campaign.execute_launch if order.verb == "launch" else campaign.execute_cancel
             return run(kb, conn, order)
         if order.verb == "unblock" and factory.is_gate_card(conn, order.task):   # a rejected gate waits for the factory's rework: unblocking it would make it approvable again
             return "refused", "rejected_gate", before, {"status": before, "comments": _count_comments(conn, order.task)}
+        if order.verb == "unblock" and factory.is_alert_card(slug, conn, order.task):   # an alert is closed by archiving it: unblocking would send it back to the automation
+            return "refused", "alert_card", before, {"status": before, "comments": _count_comments(conn, order.task)}
         if order.verb == "unblock" and campaign.is_guard_row(campaign._guard_row(conn, order.task)):
             return "refused", "guard", before, {"status": before, "comments": _count_comments(conn, order.task)}
 

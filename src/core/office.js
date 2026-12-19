@@ -70,6 +70,8 @@ export function toBoard(raw) {
       ...(toGate(t) ? { gate: toGate(t) } : {}),
       // an alert of the factory (board `factory`, title starting with ⚠): served until it is done or acknowledged here
       ...(t.alert === true && t.acked !== true && !DONE.has(t.status) ? { alert: true, alertBody: multiline(t.alertBody) } : {}),
+      // an alert of the factory, read or not: born blocked, it is never ALSO a blocked card to unblock (the decision is the alert, closed by archiving it)
+      ...(t.alert === true && !DONE.has(t.status) ? { factoryAlert: true } : {}),
       createdMs: toMs(t.createdAt),
       startedMs: toMs(t.startedAt),
       completedMs: toMs(t.completedAt),
@@ -95,7 +97,7 @@ export function toBoard(raw) {
     total: tasks.length,
     done: counts.done || 0,
     open,
-    blocked: tasks.filter(t => t.status === 'blocked'),
+    blocked: tasks.filter(t => t.status === 'blocked' && !t.factoryAlert),
     // the factory: gates waiting for the owner (`ready`), the ones still behind their parents, and the alerts not yet read
     gates: tasks.filter(t => t.gate && !t.gate.wait && !t.gate.rejected),
     rejectedGates: tasks.filter(t => t.gate?.rejected),

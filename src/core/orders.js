@@ -49,7 +49,7 @@ export const ORDERS = Object.freeze({
   launch: { risk: 'final', writes: true, confirm: true },
   cancel_campaign: { risk: 'final', writes: true, confirm: true },
   // the software factory (hermes_officecraft/factory.py): a gate approved (Done) or rejected (Blocked, with the owner's reason: a text, like a
-  // comment) moves the factory on; an alert acknowledged is only hidden here (nothing outside Officecraft changes): no confirmation, no 6 s.
+  // comment) moves the factory on; an alert acknowledged is archived (the factory reads nothing back from it): no confirmation, no 6 s.
   approve_gate: { risk: 'final', writes: true, confirm: true },
   reject_gate: { risk: 'final', writes: true, confirm: true, text: true },
   ack_alert: { risk: 'safe', writes: true, confirm: false, instant: true }
@@ -89,7 +89,7 @@ export const REASONS = Object.freeze([
   'board_exists', 'bad_slug', 'no_workdir', 'unknown_profile', 'cycle', 'no_head_guard', 'bad_guard', 'unguarded', 'too_many_cards', 'bad_parent',
   'readback_mismatch', 'already_created', 'guard', 'not_a_guard', 'phase_not_done', 'launched', 'linked', 'partial',
   // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
-  'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done'
+  'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done', 'alert_card'
 ])
 const REASON_SET = new Set(REASONS)
 export const reasonOf = code => (REASON_SET.has(code) ? code : 'unknown')

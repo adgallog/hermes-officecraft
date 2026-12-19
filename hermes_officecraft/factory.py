@@ -6,8 +6,8 @@ The factory (a separate project that runs on Hermes' kanban) puts two kinds of c
   factory's watcher reads the owner's answer from the card: ``Done`` = approved (``_gate_done``); ``Blocked`` = rejected, and
   after a grace period it takes the reason from the ``reason`` of the card's last ``blocked`` event plus the comments of authors
   that are neither the factory nor one of its agents (``_owner_reason``), then writes a plan-revision / rework card from it.
-* an ALERT: an unassigned triage card ``⚠ <product>: <message>`` on the board ``factory``. Nothing in the factory reads its
-  status (the watcher never loads an ``alert`` card back), so hiding it here moves nothing.
+* an ALERT: an unassigned card ``⚠ <product>: <message>`` on the board ``factory``, born ``blocked`` (older ones are in triage). Nothing in
+  the factory reads its status (the watcher never loads an ``alert`` card back); the owner closes it by archiving it (``ack_alert``), never by unblocking.
 
 This module holds what both halves share: the recognition of a gate / an alert from a card's title, the three orders
 (``approve_gate``, ``reject_gate``, ``ack_alert``, run by ``orders.py`` inside its lock, journal and replay table) and the
@@ -157,7 +157,7 @@ def annotate_board(con, slug: str, tasks: list[dict], raw_titles: dict[str, str]
                 want.append(t["id"])
         elif name and t["status"] == "blocked":
             t["gate"] = {"name": name, "wait": False, "rejected": True}   # answered: it waits for the factory's rework, it is not decided again
-        elif slug == ALERT_BOARD and is_alert_title(raw_titles.get(t["id"])) and t["status"] not in ("done", "archived"):
+        elif is_alert_row(slug, raw_titles.get(t["id"]), t.get("assignee")) and t["status"] not in ("done", "archived"):
             t["alert"] = True
             want.append(t["id"])
     if not want:
@@ -262,12 +262,35 @@ def execute_gate(kb, conn, order, before: str) -> tuple[str, Optional[str], Opti
     return "done", None, before, after
 
 
-def execute_ack(slug: str, conn, order, before: str) -> tuple[str, Optional[str], Optional[str], Optional[dict]]:
-    """``ack_alert``: remember that the owner read this alert. Nothing is written on the card or on the factory's state."""
+def is_alert_row(slug: str, title: Any, assignee: Any) -> bool:
+    """A factory alert: the board ``factory``, a ``⚠`` title and no assignee (whatever its status: born blocked, or an old triage card)."""
+    return slug == ALERT_BOARD and is_alert_title(title) and not assignee
+
+
+def is_alert_card(slug: str, conn, task: str) -> bool:
+    row = _row(conn, task)
+    return row is not None and is_alert_row(slug, row[1], row[2])
+
+
+def execute_ack(kb, slug: str, conn, order, before: str) -> tuple[str, Optional[str], Optional[str], Optional[dict]]:
+    """``ack_alert``: the owner read this alert, so the card is ARCHIVED (Hermes' ``archive_task``): a blocked alert would otherwise stay in
+    the Blocked column for ever, and unblocking it would hand it to the automation. Only an unassigned ``⚠`` card of the board ``factory``
+    that is neither done nor archived. The factory's watcher never reads an alert back, so archiving moves nothing there.
+
+    The card is RE-READ after the write. If the archive fails (Hermes refused, or the card is not archived afterwards) the alert is still
+    hidden in Officecraft (``acked_alerts.json``) and the order is reported as ``failed`` / ``hermes_error``."""
     row = _row(conn, order.task)
     if row is None:
         return "refused", "unknown_task", None, None
-    if slug != ALERT_BOARD or not is_alert_title(row[1]):
+    if not is_alert_row(slug, row[1], row[2]) or before in ("done", "archived"):
         return "refused", "not_an_alert", before, _after(conn, order.task)
-    add_acked(f"{slug}/{order.task}")
-    return "done", None, before, _after(conn, order.task)
+    key = f"{slug}/{order.task}"
+    try:
+        kb.archive_task(conn, order.task)
+    except Exception as exc:   # noqa: BLE001 - Hermes refused (fence, locked database...): hidden here all the same, and said
+        log.warning("hermes-officecraft alert not archived: %s", type(exc).__name__)
+    after = _after(conn, order.task)
+    if after["status"] != "archived":
+        add_acked(key)   # the fallback: the alert leaves the page even though the card stays
+        return "failed", "hermes_error", before, after
+    return "done", None, before, after

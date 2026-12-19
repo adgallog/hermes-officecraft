@@ -412,7 +412,7 @@ export const es = {
     done: {
       approve_gate: (target, status) => `${target} aprobada: ahora está «${status}» (verificado).`,
       reject_gate: (target, status) => `${target} rechazada: ahora está «${status}» y la fábrica leerá tu motivo (verificado).`,
-      ack_alert: target => `Alerta ${target} marcada como leída.`,
+      ack_alert: target => `Alerta ${target} leída y archivada.`,
       unblock: (target, status) => `${target} está ahora «${status}» (verificado).`,
       comment: (target, n) => `Comentario añadido a ${target}; la tarjeta tiene ahora ${n} comentario(s) (verificado).`,
       launch: (target, n) => `${target} lanzada (verificado): ${n} tarjeta(s) lista(s).`,
@@ -441,6 +441,7 @@ export const es = {
       not_a_gate: 'Esa tarjeta no es una puerta de aprobación de la fábrica.',
       not_ready: 'La puerta ya no está lista para decidir: ya se respondió o aún espera tarjetas anteriores.',
       not_an_alert: 'Esa tarjeta no es una alerta de la fábrica.',
+      alert_card: 'Una alerta de la fábrica se cierra con «Entendido» (archiva la tarjeta), nunca se desbloquea.',
       empty_reason: 'Escribe el motivo del rechazo.',
       unknown_board: 'Ese proyecto no existe (o ya no).',
       archived_board: 'Ese proyecto está archivado.',

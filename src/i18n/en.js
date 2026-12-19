@@ -413,7 +413,7 @@ export const en = {
     done: {
       approve_gate: (target, status) => `${target} approved: it is now "${status}" (verified).`,
       reject_gate: (target, status) => `${target} rejected: it is now "${status}" and the factory will read your reason (verified).`,
-      ack_alert: target => `Alert ${target} marked as read.`,
+      ack_alert: target => `Alert ${target} read and archived.`,
       unblock: (target, status) => `${target} is now “${status}” (verified).`,
       comment: (target, n) => `Comment added to ${target}; the card now has ${n} comment(s) (verified).`,
       launch: (target, n) => `${target} launched (verified): ${n} card(s) ready.`,
@@ -442,6 +442,7 @@ export const en = {
       not_a_gate: 'That card is not a factory approval gate.',
       not_ready: 'The gate is no longer ready for a decision: it was already answered or still waits for earlier cards.',
       not_an_alert: 'That card is not a factory alert.',
+      alert_card: 'A factory alert is closed with “Got it” (it archives the card), never unblocked.',
       empty_reason: 'Write the reason for the rejection.',
       unknown_board: 'That project no longer exists.',
       archived_board: 'That project is archived.',

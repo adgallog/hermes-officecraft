@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Factory alerts are now born blocked (factory `c864954`): a blocked alert was listed twice in Decisions, also as a normal blocked card with **Unblock**. It is now only a
+  **Factory alert**. `unblock` on an alert card is refused server side (`alert_card`, translated en / es / fr), since unblocking sends the card back to the automation.
+- **Got it** (`ack_alert`) now archives the alert card with Hermes' `archive_task` (validated server side: board `factory`, a `⚠` title, unassigned, not done or archived;
+  journaled; still `safe`, no 6 s window: the factory's watcher never reads an alert back). If the archive fails, the alert is still hidden in Officecraft (`acked_alerts.json`)
+  and the order is reported as failed. Old triage alerts are still recognised.
+
 ### Added
 
 - Software factory, in Decisions: an unassigned `✋ <name> gate` card in `ready` is a **Factory approval** (board, gate name, the card's text and latest comments) with

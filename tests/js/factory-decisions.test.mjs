@@ -102,7 +102,7 @@ test('acknowledging an alert leaves at once, with no window', () => {
 })
 
 test('the backend refusal codes are known to the page and translated in every language', () => {
-  for (const code of ['not_a_gate', 'not_ready', 'not_an_alert']) {
+  for (const code of ['not_a_gate', 'not_ready', 'not_an_alert', 'alert_card']) {
     assert.equal(reasonOf(code), code)
     for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].orders.reason[code], `${lang} ${code}`)
   }
@@ -136,4 +136,17 @@ test('the new failure codes are known and translated', () => {
     assert.equal(reasonOf(code), code)
     for (const lang of ['en', 'fr', 'es']) assert.ok(messages[lang].orders.reason[code], `${lang} ${code}`)
   }
+})
+
+test('a factory alert born blocked is one row (the alert), never also a blocked card with Desbloquear', () => {
+  const blockedAlert = (id, over = {}) => ({ id, title: '⚠ contador-agua: boom', status: 'blocked', assignee: null, createdAt: NOW / 1000 - 100, alert: true, alertBody: 'x', ...over })
+  const o = buildOffice([], { ok: true, boards: [{ slug: 'factory', tasks: [blockedAlert('t_ccccccc1'), blockedAlert('t_ccccccc2', { acked: true })] }] }, NOW)
+  const b = o.boards[0]
+  assert.deepEqual(b.alerts.map(t => t.id), ['t_ccccccc1'])
+  assert.deepEqual(b.blocked, [])                                  // neither the unread nor the read one is a blocked decision
+  assert.deepEqual(inboxItems(o), [])
+  assert.equal(topStats(o).decisions, 1)                           // the unread alert, once
+  const items = factoryItems(o)
+  assert.deepEqual(items.map(i => i.kind), ['alert'])
+  assert.deepEqual(items.map(i => i.id), ['t_ccccccc1'])           // the row offers `ack_alert` only (Orders.jsx: kind 'alert'), no unblock
 })

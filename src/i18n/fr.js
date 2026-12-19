@@ -415,7 +415,7 @@ export const fr = {
     done: {
       approve_gate: (target, status) => `${target} approuvée : elle est maintenant « ${status} » (vérifié).`,
       reject_gate: (target, status) => `${target} rejetée : elle est maintenant « ${status} » et la fabrique lira votre motif (vérifié).`,
-      ack_alert: target => `Alerte ${target} marquée comme lue.`,
+      ack_alert: target => `Alerte ${target} lue et archivée.`,
       unblock: (target, status) => `${target} est maintenant « ${status} » (vérifié).`,
       comment: (target, n) => `Commentaire ajouté à ${target} ; la carte compte maintenant ${n} commentaire(s) (vérifié).`,
       launch: (target, n) => `${target} lancée (vérifié) : ${n} carte(s) prête(s).`,
@@ -444,6 +444,7 @@ export const fr = {
       not_a_gate: 'Cette carte n’est pas une porte d’approbation de la fabrique.',
       not_ready: 'La porte n’est plus prête pour une décision : elle a déjà reçu une réponse ou attend encore des cartes précédentes.',
       not_an_alert: 'Cette carte n’est pas une alerte de la fabrique.',
+      alert_card: 'Une alerte de la fabrique se ferme avec « Compris » (elle archive la carte), jamais en la débloquant.',
       empty_reason: 'Écrivez le motif du rejet.',
       unknown_board: 'Ce projet n’existe pas (ou plus).',
       archived_board: 'Ce projet est archivé.',

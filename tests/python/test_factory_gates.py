@@ -54,7 +54,15 @@ def fac(world):   # noqa: F811
             conn.execute("INSERT INTO task_events (task_id, kind, payload) VALUES (?, 'blocked', ?)", (tid, json.dumps({"reason": reason, "kind": kind})))
             return True
 
-    kb.complete_task, kb.block_task = complete_task, block_task
+    def archive_task(conn, tid, **kw):
+        with kbc.write_txn(conn):
+            cur = conn.execute("UPDATE tasks SET status='archived' WHERE id=? AND status != 'archived'", (tid,))
+            if cur.rowcount != 1:
+                return False
+            conn.execute("INSERT INTO task_events (task_id, kind) VALUES (?, 'archived')", (tid,))
+            return True
+
+    kb.complete_task, kb.block_task, kb.archive_task = complete_task, block_task, archive_task
     fake.make_board("contador-agua")
     fake.make_board("factory")
     fake.add_task("contador-agua", "t_aaaaaaa1", "ready", title=GATE)
@@ -65,6 +73,9 @@ def fac(world):   # noqa: F811
     fake.add_task("contador-agua", "t_aaaaaaa6", "ready", title="plain work card")
     fake.add_task("factory", "t_bbbbbbb1", "triage", title=ALERT)
     fake.add_task("factory", "t_bbbbbbb2", "ready", title="not an alert")
+    fake.add_task("factory", "t_bbbbbbb4", "blocked", title=ALERT)                    # born blocked (the factory's way since c864954)
+    fake.add_task("factory", "t_bbbbbbb5", "blocked", title=ALERT, assignee="shark")   # assigned: a work card with a look-alike title
+    fake.add_task("factory", "t_bbbbbbb6", "done", title=ALERT)
     fake.add_task("contador-agua", "t_bbbbbbb3", "triage", title=ALERT)   # an alert-looking card on a product board
     return world
 
@@ -162,21 +173,58 @@ def test_text_is_refused_on_the_verbs_that_take_none(fac):
 
 # ------------------------------------------------------------------ alerts
 
-def test_ack_alert_remembers_it_and_does_not_move_the_card(fac, monkeypatch):
-    monkeypatch.setattr(factory, "_ack_path", lambda: fac.audit_dir / "acked_alerts.json")
-    # `factory` is imported twice (package and the private http name): patch the copy the order runs
-    monkeypatch.setattr(_m("factory"), "_ack_path", lambda: fac.audit_dir / "acked_alerts.json")
-    body = order(fac, "ack_alert", "t_bbbbbbb1", board="factory").json()
-    assert body["result"] == "done" and body["risk"] == "safe" and body["after"]["status"] == "triage"
-    assert fac.fake.status("factory", "t_bbbbbbb1") == "triage"
-    saved = json.loads((fac.audit_dir / "acked_alerts.json").read_text())
-    assert list(saved["ids"]) == ["factory/t_bbbbbbb1"]
-    assert journal(fac)[-1]["verb"] == "ack_alert"
+def _ack_file(fac, monkeypatch):
+    path = fac.audit_dir / "acked_alerts.json"
+    monkeypatch.setattr(factory, "_ack_path", lambda: path)
+    monkeypatch.setattr(_m("factory"), "_ack_path", lambda: path)   # `factory` is imported twice (package and the private http name)
+    return path
 
 
-@pytest.mark.parametrize("board,task", [("factory", "t_bbbbbbb2"), ("contador-agua", "t_bbbbbbb3"), ("contador-agua", "t_aaaaaaa1")])
+@pytest.mark.parametrize("task,was", [("t_bbbbbbb4", "blocked"), ("t_bbbbbbb1", "triage")])
+def test_ack_alert_archives_the_card(fac, monkeypatch, task, was):
+    path = _ack_file(fac, monkeypatch)
+    body = order(fac, "ack_alert", task, board="factory").json()
+    assert body["result"] == "done" and body["risk"] == "safe" and body["before"] == {"status": was} and body["after"]["status"] == "archived"
+    assert fac.fake.status("factory", task) == "archived"
+    assert not path.exists()   # archived: nothing to hide any more
+    last = journal(fac)[-1]
+    assert last["verb"] == "ack_alert" and last["result"] == "done" and last["after"] == {"status": "archived"}
+
+
+def test_a_failed_archive_still_hides_the_alert_and_says_so(fac, monkeypatch):
+    path = _ack_file(fac, monkeypatch)
+    kb = sys.modules["hermes_cli.kanban_db"]
+    monkeypatch.setattr(kb, "archive_task", lambda conn, tid, **kw: (_ for _ in ()).throw(RuntimeError("locked")))
+    body = order(fac, "ack_alert", "t_bbbbbbb4", board="factory").json()
+    assert body["result"] == "failed" and body["reason"] == "hermes_error"
+    assert fac.fake.status("factory", "t_bbbbbbb4") == "blocked"
+    assert list(json.loads(path.read_text())["ids"]) == ["factory/t_bbbbbbb4"]
+    assert journal(fac)[-1]["result"] == "failed"
+
+
+def test_an_archive_that_changes_nothing_is_reported(fac, monkeypatch):
+    path = _ack_file(fac, monkeypatch)
+    monkeypatch.setattr(sys.modules["hermes_cli.kanban_db"], "archive_task", lambda conn, tid, **kw: False)
+    assert order(fac, "ack_alert", "t_bbbbbbb4", board="factory").json()["result"] == "failed"
+    assert "factory/t_bbbbbbb4" in json.loads(path.read_text())["ids"]
+
+
+@pytest.mark.parametrize("board,task", [("factory", "t_bbbbbbb2"), ("contador-agua", "t_bbbbbbb3"), ("contador-agua", "t_aaaaaaa1"),
+                                        ("factory", "t_bbbbbbb5"), ("factory", "t_bbbbbbb6")])
 def test_ack_alert_refuses_what_is_not_an_alert_of_the_factory_board(fac, board, task):
+    before = fac.fake.status(board, task)
     refused(order(fac, "ack_alert", task, board=board), "not_an_alert")
+    assert fac.fake.status(board, task) == before   # nothing archived
+
+
+def test_unblock_is_refused_on_a_factory_alert(fac):
+    refused(order(fac, "unblock", "t_bbbbbbb4", board="factory"), "alert_card")
+    assert fac.fake.status("factory", "t_bbbbbbb4") == "blocked"
+    assert journal(fac)[-1]["reason"] == "alert_card"
+
+
+def test_unblock_of_a_look_alike_alert_is_not_refused_as_one(fac):
+    assert order(fac, "unblock", "t_bbbbbbb5", board="factory").json()["result"] == "done"   # assigned: a work card
 
 
 # ------------------------------------------------------------------ what /live serves
@@ -312,3 +360,13 @@ def test_a_real_sized_gate_body_is_served_whole_and_a_huge_one_says_it_was_cut(t
     tasks = {t["id"]: t["gate"] for t in snap.read_board(db, "x", history=False, reasons=True)["tasks"]}
     assert len(tasks["t_aaaaaaa1"]["body"]) == 4497 and tasks["t_aaaaaaa1"]["cut"] is False
     assert len(tasks["t_aaaaaaa2"]["body"]) == factory.BODY_MAX and tasks["t_aaaaaaa2"]["cut"] is True
+
+
+# ------------------------------------------------------------------ a blocked alert in /live
+
+def test_live_marks_a_blocked_alert_and_not_an_assigned_look_alike(tmp_path, monkeypatch):
+    db = board_db(tmp_path, [("t_bbbbbbb1", ALERT, "blocked", None, "details"), ("t_bbbbbbb2", ALERT, "blocked", "shark", "x")])
+    monkeypatch.setattr(factory, "_ack_path", lambda: tmp_path / "ack.json")
+    tasks = {t["id"]: t for t in snap.read_board(db, "factory", history=False, reasons=True)["tasks"]}
+    assert tasks["t_bbbbbbb1"]["status"] == "blocked" and tasks["t_bbbbbbb1"]["alert"] is True and tasks["t_bbbbbbb1"]["alertBody"] == "details"
+    assert "alert" not in tasks["t_bbbbbbb2"]

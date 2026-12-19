@@ -292,7 +292,7 @@ var ORDERS = Object.freeze({
   launch: { risk: "final", writes: true, confirm: true },
   cancel_campaign: { risk: "final", writes: true, confirm: true },
   // the software factory (hermes_officecraft/factory.py): a gate approved (Done) or rejected (Blocked, with the owner's reason: a text, like a
-  // comment) moves the factory on; an alert acknowledged is only hidden here (nothing outside Officecraft changes): no confirmation, no 6 s.
+  // comment) moves the factory on; an alert acknowledged is archived (the factory reads nothing back from it): no confirmation, no 6 s.
   approve_gate: { risk: "final", writes: true, confirm: true },
   reject_gate: { risk: "final", writes: true, confirm: true, text: true },
   ack_alert: { risk: "safe", writes: true, confirm: false, instant: true }
@@ -357,7 +357,8 @@ var REASONS = Object.freeze([
   "not_an_alert",
   "rejected_gate",
   "triaged",
-  "not_done"
+  "not_done",
+  "alert_card"
 ]);
 var REASON_SET = new Set(REASONS);
 var reasonOf = (code) => REASON_SET.has(code) ? code : "unknown";
@@ -4417,6 +4418,8 @@ function toBoard(raw) {
     ...toGate(t) ? { gate: toGate(t) } : {},
     // an alert of the factory (board `factory`, title starting with ⚠): served until it is done or acknowledged here
     ...t.alert === true && t.acked !== true && !DONE2.has(t.status) ? { alert: true, alertBody: multiline(t.alertBody) } : {},
+    // an alert of the factory, read or not: born blocked, it is never ALSO a blocked card to unblock (the decision is the alert, closed by archiving it)
+    ...t.alert === true && !DONE2.has(t.status) ? { factoryAlert: true } : {},
     createdMs: toMs(t.createdAt),
     startedMs: toMs(t.startedAt),
     completedMs: toMs(t.completedAt),
@@ -4442,7 +4445,7 @@ function toBoard(raw) {
     total: tasks.length,
     done: counts.done || 0,
     open,
-    blocked: tasks.filter((t) => t.status === "blocked"),
+    blocked: tasks.filter((t) => t.status === "blocked" && !t.factoryAlert),
     // the factory: gates waiting for the owner (`ready`), the ones still behind their parents, and the alerts not yet read
     gates: tasks.filter((t) => t.gate && !t.gate.wait && !t.gate.rejected),
     rejectedGates: tasks.filter((t) => t.gate?.rejected),
@@ -5540,7 +5543,7 @@ var en = {
     done: {
       approve_gate: (target2, status) => `${target2} approved: it is now "${status}" (verified).`,
       reject_gate: (target2, status) => `${target2} rejected: it is now "${status}" and the factory will read your reason (verified).`,
-      ack_alert: (target2) => `Alert ${target2} marked as read.`,
+      ack_alert: (target2) => `Alert ${target2} read and archived.`,
       unblock: (target2, status) => `${target2} is now “${status}” (verified).`,
       comment: (target2, n) => `Comment added to ${target2}; the card now has ${n} comment(s) (verified).`,
       launch: (target2, n) => `${target2} launched (verified): ${n} card(s) ready.`,
@@ -5569,6 +5572,7 @@ var en = {
       not_a_gate: "That card is not a factory approval gate.",
       not_ready: "The gate is no longer ready for a decision: it was already answered or still waits for earlier cards.",
       not_an_alert: "That card is not a factory alert.",
+      alert_card: "A factory alert is closed with “Got it” (it archives the card), never unblocked.",
       empty_reason: "Write the reason for the rejection.",
       unknown_board: "That project no longer exists.",
       archived_board: "That project is archived.",
@@ -7432,7 +7436,7 @@ var es = {
     done: {
       approve_gate: (target2, status) => `${target2} aprobada: ahora está «${status}» (verificado).`,
       reject_gate: (target2, status) => `${target2} rechazada: ahora está «${status}» y la fábrica leerá tu motivo (verificado).`,
-      ack_alert: (target2) => `Alerta ${target2} marcada como leída.`,
+      ack_alert: (target2) => `Alerta ${target2} leída y archivada.`,
       unblock: (target2, status) => `${target2} está ahora «${status}» (verificado).`,
       comment: (target2, n) => `Comentario añadido a ${target2}; la tarjeta tiene ahora ${n} comentario(s) (verificado).`,
       launch: (target2, n) => `${target2} lanzada (verificado): ${n} tarjeta(s) lista(s).`,
@@ -7461,6 +7465,7 @@ var es = {
       not_a_gate: "Esa tarjeta no es una puerta de aprobación de la fábrica.",
       not_ready: "La puerta ya no está lista para decidir: ya se respondió o aún espera tarjetas anteriores.",
       not_an_alert: "Esa tarjeta no es una alerta de la fábrica.",
+      alert_card: "Una alerta de la fábrica se cierra con «Entendido» (archiva la tarjeta), nunca se desbloquea.",
       empty_reason: "Escribe el motivo del rechazo.",
       unknown_board: "Ese proyecto no existe (o ya no).",
       archived_board: "Ese proyecto está archivado.",
@@ -9325,7 +9330,7 @@ var fr = {
     done: {
       approve_gate: (target2, status) => `${target2} approuvée : elle est maintenant « ${status} » (vérifié).`,
       reject_gate: (target2, status) => `${target2} rejetée : elle est maintenant « ${status} » et la fabrique lira votre motif (vérifié).`,
-      ack_alert: (target2) => `Alerte ${target2} marquée comme lue.`,
+      ack_alert: (target2) => `Alerte ${target2} lue et archivée.`,
       unblock: (target2, status) => `${target2} est maintenant « ${status} » (vérifié).`,
       comment: (target2, n) => `Commentaire ajouté à ${target2} ; la carte compte maintenant ${n} commentaire(s) (vérifié).`,
       launch: (target2, n) => `${target2} lancée (vérifié) : ${n} carte(s) prête(s).`,
@@ -9354,6 +9359,7 @@ var fr = {
       not_a_gate: "Cette carte n’est pas une porte d’approbation de la fabrique.",
       not_ready: "La porte n’est plus prête pour une décision : elle a déjà reçu une réponse ou attend encore des cartes précédentes.",
       not_an_alert: "Cette carte n’est pas une alerte de la fabrique.",
+      alert_card: "Une alerte de la fabrique se ferme avec « Compris » (elle archive la carte), jamais en la débloquant.",
       empty_reason: "Écrivez le motif du rejet.",
       unknown_board: "Ce projet n’existe pas (ou plus).",
       archived_board: "Ce projet est archivé.",
