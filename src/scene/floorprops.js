@@ -7,7 +7,7 @@ const ROOM = 3.4
 /** -> [{ kind: 'table' | 'plant', x, y, r }] in tiles (`r`: half its footprint), from the back to the front. */
 export function floorProps(layout) {
   const { lounge, X, Y } = layout
-  if (layout.large) return []   // the zones of the annex furnish the front of the large office
+  if (layout.large || layout.plan) return []   // the zones of the annex furnish the front of the large office
   // the common room ends under its last row of blocks and its label (the first art direction's room: under its coffee table, its mascot and
   // its label, or under the last row of armchairs)
   const top = lounge.front

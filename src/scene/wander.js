@@ -96,6 +96,7 @@ const WALL_PAD = 0.3
 
 /** The boxes nobody walks through (tiles): [x0, y0, x1, y1]. Walls, desks and their chairs, the furniture of the room, what stands in front of it. */
 export function obstacles(layout, season = null) {
+  if (layout.plan) return layout.obstacles   // the plan office's boxes are made with its layout (src/scene/plan/layout.js)
   const { X, Y, pods, you, lounge } = layout
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]]
   for (const p of pods) {
@@ -155,7 +156,7 @@ export function gridOf(layout, season = null) {
     }
     if (size > biggest) { biggest = size; main = s }
   }
-  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout.large), seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
+  const g = { nx, ny, blocked, area, main, season, large: Boolean(layout.large || layout.plan), seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
   GRIDS.set(layout, g)
   return g
 }
@@ -406,7 +407,8 @@ function contextOf(agents, layout, season) {
     spotBy: new Map(spots.map(s => [s.id, s])),
     homeOf: new Map(layout.lounge.seats.map(s => [s.agent.name, s.spot])),   // the place of each bot that is in the room by the rule of presence
     deskOf,
-    large: Boolean(layout.large),
+    large: Boolean(layout.large || layout.plan),
+    plan: Boolean(layout.plan),
     list: [...agents].sort(byName)
   }
 }
@@ -758,7 +760,9 @@ function present(ctx, state, nowMs, night) {
       const d = Math.min(w.len, (Math.max(0, nowMs - w.start) / 1000) * w.speed)
       const q = alongRoute(w, d)
       const moving = Math.hypot(q.dx, q.dy) > 1e-6
-      const facing = moving && Math.abs(q.dx + q.dy) > 1e-6 ? (q.dx + q.dy > 0 ? 'front' : 'back') : (b.face || 'front')
+      const facing = ctx.plan
+        ? (moving ? (q.dy < -1e-6 && -q.dy >= 0.6 * Math.abs(q.dx) ? 'back' : 'front') : (b.face || 'front'))   // the plan office looks down the screen: a bot shows its back only when it walks up
+        : moving && Math.abs(q.dx + q.dy) > 1e-6 ? (q.dx + q.dy > 0 ? 'front' : 'back') : (b.face || 'front')
       p = { name: a.name, at: b.at, spot: null, x: q.x, y: q.y, z: SEAT_Z, facing, seat: 'stand', pose: 'walk', sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing }
     } else if (b.walk) p = b.walk.to === 'desk' ? sitting(a) : seated(a, { act: undefined }, b.walk.to)   // there, and the next step has not been taken yet
     else if (b.at === 'desk') p = sitting(a)

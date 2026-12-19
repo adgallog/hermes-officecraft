@@ -72,10 +72,11 @@ export const BLOCKS = Object.freeze({
 })
 
 /**
- * What a bot that is not walking looks at. In the large office a bot that sits or stands still always faces the camera ('front'); only a walking bot turns its
+ * What a bot that is not walking looks at. In the large office (and the plan office) a bot that sits or stands still always faces the camera ('front'); only a walking bot turns its
  * back, as its way goes (src/scene/wander.js). The compact office keeps what its places say. `layout`: a layout, or anything with a `large` flag.
  */
-export const restingFacing = (layout, facing) => (layout && layout.large ? 'front' : facing)
+export const frontOnly = layout => Boolean(layout && (layout.large || layout.plan))
+export const restingFacing = (layout, facing) => (frontOnly(layout) ? 'front' : facing)
 
 /** The blocks after the sofa corner, in the order they are added to the room (then the cycle starts again). 17 places a cycle. */
 export const CYCLE = Object.freeze(['console', 'table', 'bean', 'arm', 'foosball', 'coffee'])
@@ -134,7 +135,7 @@ export function loungeShape(n, cols, front, cycle = CYCLE) {
 
 /** The furniture boxes of a room's blocks, in tiles from the lounge origin: [{ kind, x, y, w, d, h }]. */
 export function footprints(blocks) {
-  return blocks.flatMap(b => BLOCKS[b.kind].foot.map(f => ({ kind: b.kind, x: b.x + f.x, y: b.y + f.y, w: f.w, d: f.d, h: f.h })))
+  return blocks.flatMap(b => (b.foot || BLOCKS[b.kind].foot).map(f => ({ kind: b.kind, x: b.x + f.x, y: b.y + f.y, w: f.w, d: f.d, h: f.h })))
 }
 
 /**

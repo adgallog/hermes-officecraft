@@ -1,0 +1,19 @@
+/* The plan office (top-down 3/4 view): geometry. Tiles unless a name says px. */
+export const T = 24             // art pixels of one tile
+export const WALL_T = 0.5       // thickness of an inner wall
+export const OUTER_T = 0.75     // thickness of the outer wall
+export const WALL_H = 18        // px of wall face above the floor
+export const DOOR_W = 2.5
+export const WALL_PAD = 0.45    // the obstacle pad of a wall: a sprite half-width of 0.375 never overlaps a wall in x
+export const DESK_W = 2.0       // per seat
+export const DESK_D = 1.1
+export const SEAT_GAP = 0.3     // seat to the desk's back edge
+export const ROW_PITCH = 3.75   // aisle + chair + desk + lip
+export const CLUSTER_MAX_COLS = 4
+export const CLUSTER_GAP = 2.0
+export const OPEN_MARGIN = 2.0  // the open plan's perimeter doubles as the corridor
+export const DOOR_STRIP = 1.5   // the block-free strip of a room along its door wall
+export const WB_W = 1.5         // the west end of a cluster: a standing whiteboard
+export const MARGIN_PX = 6      // ground around the building (px)
+export const ASPECTS = Object.freeze([0.75, 0.9, 1.1, 1.33, 1.6, 1.9, 2.3, 2.8])
+export const DEFAULT_ASPECT = 1.78

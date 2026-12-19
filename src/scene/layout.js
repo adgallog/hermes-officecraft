@@ -1,11 +1,13 @@
 /* Room layout: one pod per board, sized by its members, rows chosen for a pleasant aspect. Every bot keeps its desk on the island of its
    board; a bot that is not at work is in the common room (src/scene/lounge.js), a bot without a board always is. The islands never
    depend on who is at work. Works from 0 to 30 agents and 0 to 8 boards (and beyond). */
-import { CAP, SEAT_Z, SLAB, STRIP_PITCH, SW, TD, TW2, TH2, TY, WH, projectAt } from './constants.js'
+import { CAP, SEAT_Z, SLAB, STRIP_PITCH, SW, TD, TW2, TH2, TY, WH } from './constants.js'
 import { BLOCK_W, CYCLE_FRONT, footprints, hallFront, loungeShape, presenceOf, restingFacing, slotsOf } from './lounge.js'
 import { seatOrder } from './seating.js'
 import { annexOf, partitionsOf, restOf, slotsByZone } from './zones.js'
 import { hueOfSlug, projectRanks } from './projects.js'
+import { layoutPlan } from './plan/layout.js'
+import { projOf } from './proj.js'
 
 export { restingFacing } from './lounge.js'
 
@@ -15,7 +17,8 @@ const SIZE_WEIGHT = 1.5
  *  and a longer team takes more strips, one behind the other, `STRIP_PITCH` tiles apart (a desk, the aisle of the strip behind it). */
 const STRIP_COLS = 8
 
-export function layoutScene(model) {
+export function layoutScene(model, opt = {}) {
+  if (model.officeSize === 'plan' && !model.classic) return layoutPlan(model, opt)   // the top-down office has its own layout (src/scene/plan/layout.js)
   const agents = model.agents || []
   const large = !model.classic && model.officeSize === 'large'   // the large office: the common room is the zone « rest », an annex of open zones lies in front of it (src/scene/zones.js)
   const classic = Boolean(model.classic)   // the first art direction: every bot with a board sits at its desk, the common room is the old column
@@ -181,7 +184,7 @@ function loungeOf(agents, known, shape, L0, large = false) {
 
 /** Tile coordinates -> art pixels of this layout (to place the HUD over the canvas). */
 export function project(layout, x, y, z = 0) {
-  return projectAt(layout.origin.ox, layout.origin.oy, x, y, z)
+  return projOf(layout).project(x, y, z)
 }
 
 /** Every placed agent: where its label hangs (art pixels), on which side, in which pod (null = common room). A bot away from its desk is where it sits now. */
