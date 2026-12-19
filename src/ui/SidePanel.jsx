@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import { designGateCount } from '../core/designs.js'
 import { tabForKey, tabsFor } from '../core/tabs.js'
@@ -29,6 +29,16 @@ export function SidePanel({
   const TABS = tabsFor(Boolean(factory), Boolean(designs))   // the factory's and the designs' tabs only while a factory is configured
   const designCount = designs ? designGateCount(office) : 0   // design gates waiting for the owner (from /live)
   const tab = TABS.includes(tabAsked) ? tabAsked : 'decisions'
+  const tabsRef = useRef(null)
+  // the row scrolls sideways when the labels do not fit: keep the active tab in view (only that row moves, never the page)
+  useEffect(() => {
+    const row = tabsRef.current
+    const el = row?.querySelector(`[data-tab="${tab}"]`)
+    if (!row || !el) return
+    const left = el.offsetLeft - 12, right = el.offsetLeft + el.offsetWidth + 12
+    if (left < row.scrollLeft) row.scrollLeft = left
+    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth
+  }, [tab, TABS.length])
   const agent = office.agents.find(a => a.name === selected) ?? null
   const sceneBy = useMemo(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map(a => [a.name, a])), [office, profiles, nowMs])
   const sceneAgent = agent ? sceneBy.get(agent.name) ?? null : null
@@ -71,7 +81,7 @@ export function SidePanel({
   return (
     <aside id="oc-panel" className="ux-panel" aria-label={t('panel.region')} data-panel data-tab={tab}>
       <h2 ref={headRef} tabIndex={-1} className="ux-vh">{t('panel.title')}</h2>
-      <div className="ux-tabs" role="tablist" aria-label={t('panel.title')} onKeyDown={onKey}>
+      <div className="ux-tabs" ref={tabsRef} role="tablist" aria-label={t('panel.title')} onKeyDown={onKey}>
         {TABS.map(k => (
           <button key={k} type="button" role="tab" id={`oc-tab-${k}`} data-tab={k} aria-selected={tab === k} aria-controls="oc-tabpanel" tabIndex={tab === k ? 0 : -1} className="ux-tab" onClick={() => onTab(k)}>
             <Icon name={ICON[k]} size={14} />{t(`ux.tab.${k}`)}

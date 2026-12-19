@@ -13,3 +13,12 @@ export function fitDockRow(el) {
   el.setAttribute('data-over', '')
   return 'over'
 }
+
+/**
+ * The boards the dock shows a chip for: those with cards (a cancelled project, every card archived, reads 0/0 and is only noise).
+ * If that would leave no chip at all, every board stays.
+ */
+export function dockBoards(boards) {
+  const used = boards.filter(b => b.total > 0)
+  return used.length ? used : boards
+}

@@ -10814,7 +10814,7 @@ var ENDONYMS = Object.freeze({ en: "English", fr: "Français", es: "Español" })
 
 // src/ui/OfficePage.jsx
 import { EmptyState, host as host6, useQueryClient as useQueryClient6, useValue as useValue5 } from "@hermes/plugin-sdk";
-import { useCallback as useCallback9, useDeferredValue, useEffect as useEffect31, useLayoutEffect as useLayoutEffect11, useMemo as useMemo19, useRef as useRef36, useState as useState35 } from "react";
+import { useCallback as useCallback9, useDeferredValue, useEffect as useEffect32, useLayoutEffect as useLayoutEffect11, useMemo as useMemo19, useRef as useRef37, useState as useState35 } from "react";
 
 // src/core/achievements.js
 var DAY_MS3 = 864e5;
@@ -22379,7 +22379,7 @@ function CampaignDialog({ open, onClose, desks, boards, sceneBy, orders, writes,
 }
 
 // src/ui/HireDialog.jsx
-import { useEffect as useEffect17, useId as useId16, useMemo as useMemo12, useRef as useRef22, useState as useState23 } from "react";
+import { useEffect as useEffect18, useId as useId16, useMemo as useMemo12, useRef as useRef23, useState as useState23 } from "react";
 
 // src/ui/RolePicker.jsx
 import { useId as useId9, useRef as useRef13, useState as useState11 } from "react";
@@ -22724,7 +22724,7 @@ function SoulStep({ n, draft, set, assist, from }) {
 }
 
 // src/ui/SidePanel.jsx
-import { useMemo as useMemo11 } from "react";
+import { useEffect as useEffect17, useMemo as useMemo11, useRef as useRef22 } from "react";
 
 // src/core/queueText.js
 function factText(fact, t, formatSpan2, nowMs) {
@@ -24363,6 +24363,15 @@ function SidePanel({
   const TABS2 = tabsFor(Boolean(factory), Boolean(designs));
   const designCount = designs ? designGateCount(office) : 0;
   const tab = TABS2.includes(tabAsked) ? tabAsked : "decisions";
+  const tabsRef = useRef22(null);
+  useEffect17(() => {
+    const row = tabsRef.current;
+    const el = row?.querySelector(`[data-tab="${tab}"]`);
+    if (!row || !el) return;
+    const left2 = el.offsetLeft - 12, right = el.offsetLeft + el.offsetWidth + 12;
+    if (left2 < row.scrollLeft) row.scrollLeft = left2;
+    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+  }, [tab, TABS2.length]);
   const agent = office.agents.find((a) => a.name === selected) ?? null;
   const sceneBy = useMemo11(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map((a) => [a.name, a])), [office, profiles, nowMs]);
   const sceneAgent = agent ? sceneBy.get(agent.name) ?? null : null;
@@ -24438,7 +24447,7 @@ function SidePanel({
   }
   return /* @__PURE__ */ jsxs28("aside", { id: "oc-panel", className: "ux-panel", "aria-label": t("panel.region"), "data-panel": true, "data-tab": tab, children: [
     /* @__PURE__ */ jsx31("h2", { ref: headRef, tabIndex: -1, className: "ux-vh", children: t("panel.title") }),
-    /* @__PURE__ */ jsx31("div", { className: "ux-tabs", role: "tablist", "aria-label": t("panel.title"), onKeyDown: onKey, children: TABS2.map((k) => /* @__PURE__ */ jsxs28("button", { type: "button", role: "tab", id: `oc-tab-${k}`, "data-tab": k, "aria-selected": tab === k, "aria-controls": "oc-tabpanel", tabIndex: tab === k ? 0 : -1, className: "ux-tab", onClick: () => onTab(k), children: [
+    /* @__PURE__ */ jsx31("div", { className: "ux-tabs", ref: tabsRef, role: "tablist", "aria-label": t("panel.title"), onKeyDown: onKey, children: TABS2.map((k) => /* @__PURE__ */ jsxs28("button", { type: "button", role: "tab", id: `oc-tab-${k}`, "data-tab": k, "aria-selected": tab === k, "aria-controls": "oc-tabpanel", tabIndex: tab === k ? 0 : -1, className: "ux-tab", onClick: () => onTab(k), children: [
       /* @__PURE__ */ jsx31(Icon, { name: ICON3[k], size: 14 }),
       t(`ux.tab.${k}`),
       k === "decisions" && decisions ? /* @__PURE__ */ jsx31("span", { className: "ux-n warn", "aria-label": String(decisions), children: decisions }) : null,
@@ -24457,7 +24466,7 @@ function hireProfiles(desks, sceneProfiles2) {
 }
 function HireDialog({ open, onClose, profiles, orders, onSeeBot = null }) {
   const t = useT();
-  const titleRef = useRef22(null);
+  const titleRef = useRef23(null);
   const id = useId16();
   const [reqOpen, setReqOpen] = useState23(false);
   const [draft, setDraft] = useState23(() => hireDraft(profiles));
@@ -24466,17 +24475,17 @@ function HireDialog({ open, onClose, profiles, orders, onSeeBot = null }) {
   const phase = orders.state.phase;
   const o = orders.state.order;
   const confirming = phase === "confirm" && o && RECRUIT2.has(o.verb);
-  useEffect17(() => {
+  useEffect18(() => {
     setDraft((d) => profiles.some((p) => p.name === d.from) ? d : { ...d, from: hireDraft(profiles).from });
   }, [profiles]);
-  useEffect17(() => {
+  useEffect18(() => {
     if (open && WORKING.has(phase) && o && RECRUIT2.has(o.verb)) onClose();
   }, [open, phase, o, onClose]);
-  useEffect17(() => {
+  useEffect18(() => {
     if (open && !confirming) setTimeout(() => titleRef.current?.focus(), 0);
   }, [open, confirming]);
   const outcome = orders.state.outcome;
-  useEffect17(() => {
+  useEffect18(() => {
     if (outcome?.verb === "recruit" && !outcome.cancelled && outcome.ok) {
       setDraft(hireDraft(profiles));
       setTouched(false);
@@ -24658,7 +24667,7 @@ var SHEET_AT = 600;
 var settingsSheet = (width) => width > 0 && width <= SHEET_AT;
 
 // src/ui/OfficeScene.jsx
-import { useCallback as useCallback7, useEffect as useEffect18, useId as useId17, useLayoutEffect as useLayoutEffect8, useMemo as useMemo13, useRef as useRef23, useState as useState24, useSyncExternalStore as useSyncExternalStore3 } from "react";
+import { useCallback as useCallback7, useEffect as useEffect19, useId as useId17, useLayoutEffect as useLayoutEffect8, useMemo as useMemo13, useRef as useRef24, useState as useState24, useSyncExternalStore as useSyncExternalStore3 } from "react";
 
 // src/core/dpr.js
 function watchDpr(win, onChange) {
@@ -25067,7 +25076,7 @@ var baseKeyOf = (layout2, model) => JSON.stringify([
 ]);
 function useMedia(query) {
   const [on, setOn] = useState24(() => typeof matchMedia === "function" ? matchMedia(query).matches : false);
-  useEffect18(() => {
+  useEffect19(() => {
     if (typeof matchMedia !== "function") return void 0;
     const mq = matchMedia(query);
     const h = () => setOn(mq.matches);
@@ -25079,7 +25088,7 @@ function useMedia(query) {
 }
 function usePageVisible() {
   const [visible, setVisible] = useState24(() => typeof document === "undefined" ? true : !document.hidden);
-  useEffect18(() => {
+  useEffect19(() => {
     const h = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", h);
     h();
@@ -25148,10 +25157,10 @@ var roomClock = () => performance.now();
 function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = "auto", readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null, officeSize = "compact" }) {
   const t = useT();
   const thoughtId = useId17();
-  const boxRef = useRef23(null);
-  const stageRef = useRef23(null);
-  const canvasRef = useRef23(null);
-  const hudRef = useRef23(null);
+  const boxRef = useRef24(null);
+  const stageRef = useRef24(null);
+  const canvasRef = useRef24(null);
+  const hudRef = useRef24(null);
   const roomStepInto = useCallback7((cur, r) => {
     const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null, budgetMs: ROOM_BUDGET_MS, clock: roomClock });
     r.state = out.state;
@@ -25167,16 +25176,16 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       setWalkers(out.names);
     }
   }, []);
-  const accentRef = useRef23(null);
-  const baseRef = useRef23({ key: "", base: null });
-  const frameRef = useRef23(0);
-  const paintedRef = useRef23(0);
+  const accentRef = useRef24(null);
+  const baseRef = useRef24({ key: "", base: null });
+  const frameRef = useRef24(0);
+  const paintedRef = useRef24(0);
   const [size, setSize] = useState24({ w: 0, h: 0 });
   const [dpr, setDpr] = useState24(() => typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
   const visible = usePageVisible();
   const reduced = motionReduced(motion, useMedia("(prefers-reduced-motion: reduce)"));
-  const animatedRef = useRef23(0);
-  const roamRef = useRef23({ state: null, eff: null, res: null, layout: null, key: "", names: "", shown: "" });
+  const animatedRef = useRef24(0);
+  const roamRef = useRef24({ state: null, eff: null, res: null, layout: null, key: "", names: "", shown: "" });
   const [roomKey, setRoomKey] = useState24("");
   const [walkers, setWalkers] = useState24("");
   const [tip, setTip] = useState24(null);
@@ -25193,12 +25202,12 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect18(() => watchDpr(window, setDpr), []);
-  useEffect18(() => forgetAccent, []);
+  useEffect19(() => watchDpr(window, setDpr), []);
+  useEffect19(() => forgetAccent, []);
   const packs = useSyncExternalStore3(subscribePacks, packsVersion);
   const fresh = useMemo13(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || void 0, seating, officeSize }), [office, profiles, nowMs, night, decor, seating, officeSize]);
   const factsKey = useMemo13(() => sceneFacts(fresh), [fresh]);
-  const kept2 = useRef23({ key: null, model: null });
+  const kept2 = useRef24({ key: null, model: null });
   if (kept2.current.key !== factsKey) kept2.current = { key: factsKey, model: fresh };
   const model = kept2.current.model;
   const layout2 = useMemo13(() => layoutScene(model), [model]);
@@ -25212,7 +25221,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     SESSION_ZOOM.view = v;
     setZoomState(v);
   }, [officeSize]);
-  useEffect18(() => {
+  useEffect19(() => {
     if (SESSION_ZOOM.size !== officeSize) {
       SESSION_ZOOM.size = officeSize;
       SESSION_ZOOM.view = null;
@@ -25223,13 +25232,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const zoomed = Boolean(zvRaw) && !(fitted.mode === "scene" && zvRaw.S <= fitted.scale * 1.04);
   const zv = zoomed ? zvRaw : null;
   const crop = zoomed ? cropOf(zv, geo) : null;
-  useEffect18(() => {
+  useEffect19(() => {
     if (zoomState && size.w > 0 && size.h > 0 && !zoomed) setZoom(null);
   }, [zoomState, zoomed, size.w, size.h, setZoom]);
   const view = zoomed ? { mode: "scene", scale: zv.S, ...densityOf(zv.S, people) } : fitted;
   const asScene = view.mode === "scene";
   const S = view.scale;
-  const zoomCtx = useRef23(null);
+  const zoomCtx = useRef24(null);
   zoomCtx.current = { zv, fitS: fitted.scale, fitScene: fitted.mode === "scene", geo, layout: layout2, scene: asScene, setZoom };
   const byName3 = useMemo13(() => new Map(office.agents.map((a) => [a.name, a])), [office]);
   const labelBy = (name3) => byName3.get(name3)?.label || name3;
@@ -25239,26 +25248,26 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     return v?.upstream?.length ? new Set(v.upstream) : null;
   }, [office, byName3, selected, nowMs]);
   const faceBy = useMemo13(() => new Map(model.agents.map((a) => [a.name, a])), [model]);
-  const live = useRef23(null);
+  const live = useRef24(null);
   const dim = useMemo13(() => dimOf(filter, layout2), [filter, layout2]);
   const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout2.lounge.spots?.length || 0) > 0;
-  const dragView = useRef23(null);
+  const dragView = useRef24(null);
   live.current = { layout: layout2, model, selected, asScene, dim, roaming, crop: dragView.current ? cropOf(dragView.current, geo) : crop };
   const roomNow = roaming && roamRef.current.res ? withMotion(layout2, roamRef.current.res) : layout2;
-  useEffect18(() => {
+  useEffect19(() => {
     if (onFit && size.h > 0) onFit({ W: layout2.W, H: layout2.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode, listBelow });
   }, [onFit, layout2.W, layout2.H, size.w, size.h, dpr, people, view.mode, listBelow]);
   const lift = asScene && !zoomed ? liftOf(layout2, S) : 0;
   const bleed = useMemo13(() => asScene && !zoomed ? bleedOf({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, S, shift: lift }) : null, [asScene, zoomed, size.w, size.h, layout2.W, layout2.H, S, lift]);
   const groundKey = bleed ? JSON.stringify([layout2.X, layout2.Y, layout2.lounge.x0, layout2.W, layout2.H, layout2.origin, !!model.night, bleed]) : "";
-  const groundRef = useRef23(null);
-  const groundBuf = useRef23(null);
-  const artStore = useRef23(null);
-  const groundStore = useRef23(null);
+  const groundRef = useRef24(null);
+  const groundBuf = useRef24(null);
+  const artStore = useRef24(null);
+  const groundStore = useRef24(null);
   const [ground, setGround] = useState24(null);
   const back = useMemo13(() => backingOf({ W: layout2.W, H: layout2.H, S, dpr }), [layout2.W, layout2.H, S, dpr]);
   const gback = useMemo13(() => ground ? backingOf({ W: ground.w, H: ground.h, S, dpr }) : null, [ground, S, dpr]);
-  useEffect18(() => {
+  useEffect19(() => {
     if (!bleed || groundBuf.current?.key === groundKey) return void 0;
     const id = setTimeout(() => {
       const cur = live.current;
@@ -25274,7 +25283,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     if (!cv || !ground || !buf || buf.key !== ground.key) return;
     blit(cv, buf.d, ground.w, ground.h, groundStore);
   }, [ground, asScene, gback?.w, gback?.h]);
-  useEffect18(() => {
+  useEffect19(() => {
     if (!exportRef) return void 0;
     exportRef.current = () => postcardBuffer(live.current.layout, live.current.model);
     return () => {
@@ -25282,7 +25291,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     };
   }, [exportRef]);
   const cropKey = crop ? `${crop.w}x${crop.h}@${crop.k}:${crop.ox},${crop.oy}` : "";
-  const lastFrame = useRef23(null);
+  const lastFrame = useRef24(null);
   const paint = useCallback7((frame, animated = false) => {
     const cur = live.current;
     const cv = canvasRef.current;
@@ -25325,7 +25334,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   useLayoutEffect8(() => {
     if (asScene && cropKey && !recrop()) paint(frameRef.current);
   }, [asScene, cropKey, recrop, paint]);
-  useEffect18(() => {
+  useEffect19(() => {
     if (!roaming) {
       setWalkers("");
       return void 0;
@@ -25351,7 +25360,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     };
   }, [roaming, layout2, model, paint]);
   const animate = shouldAnimate({ needs: needsAnimation(model) || roaming && walkers !== "", visible, reducedMotion: reduced }) && asScene;
-  useEffect18(() => {
+  useEffect19(() => {
     if (!animate) return void 0;
     const ticker = createTicker({
       paint: (f) => {
@@ -25364,8 +25373,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     ticker.start();
     return () => ticker.stop();
   }, [animate, paint]);
-  const geomRef = useRef23({ key: "", skey: "", sprites: null, frac: null, solids: null });
-  const leadsRef = useRef23(null);
+  const geomRef = useRef24({ key: "", skey: "", sprites: null, frac: null, solids: null });
+  const leadsRef = useRef24(null);
   useLayoutEffect8(() => {
     const hud = hudRef.current;
     const stage = stageRef.current;
@@ -25505,7 +25514,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     }
     c.setZoom(zoomAt(cur, to, px ?? c.geo.vw / 2, py ?? c.geo.vh / 2, c.geo));
   }, []);
-  useEffect18(() => {
+  useEffect19(() => {
     const el = boxRef.current;
     if (!el) return void 0;
     let acc = null;
@@ -25521,15 +25530,15 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoomBy]);
-  const dragRef = useRef23(null);
-  const dragged = useRef23(-Infinity);
+  const dragRef = useRef24(null);
+  const dragged = useRef24(-Infinity);
   const [dragging, setDragging] = useState24(false);
   const onDown = (e) => {
     if (!zoomCtx.current?.zv || e.button !== 0 && e.button !== 1) return;
     if (e.button === 1) e.preventDefault();
     dragRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomCtx.current.zv, moved: false, middle: e.button === 1 };
   };
-  const raf = useRef23(0);
+  const raf = useRef24(0);
   const flushDrag = () => {
     raf.current = 0;
     const v = dragView.current;
@@ -25581,7 +25590,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const d = dragRef.current;
     if (d && d.id === e.pointerId) endDrag(d);
   };
-  useEffect18(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect19(() => () => cancelAnimationFrame(raf.current), []);
   const swallowClick = (e) => {
     const since = performance.now() - dragged.current;
     if (since < (e.type === "dblclick" ? 600 : 80)) {
@@ -25617,13 +25626,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const p = sp.poster;
     return posterTip(p, { achName: t(`game.ach.${p.kind}.name`), date: dateText(p.ms, t.lang), tierName: p.tier ? t(`game.tier.${p.tier}`) : "", readClock: clockText(tipCtx.readMs, t.lang) });
   };
-  const leaving = useRef23(0);
+  const leaving = useRef24(0);
   const keepTip = () => {
     clearTimeout(leaving.current);
     leaving.current = 0;
   };
-  useEffect18(() => keepTip, []);
-  useEffect18(() => {
+  useEffect19(() => keepTip, []);
+  useEffect19(() => {
     if (!tip) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -25912,14 +25921,14 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
 }
 
 // src/ui/PageHeader.jsx
-import { useEffect as useEffect20, useId as useId18 } from "react";
+import { useEffect as useEffect21, useId as useId18 } from "react";
 
 // src/ui/PixelIcon.jsx
-import { useEffect as useEffect19, useRef as useRef24 } from "react";
+import { useEffect as useEffect20, useRef as useRef25 } from "react";
 import { jsx as jsx34 } from "react/jsx-runtime";
 function PixelIcon({ id, size = 20, className = "oc-icon", ...rest3 }) {
-  const ref = useRef24(null);
-  useEffect19(() => {
+  const ref = useRef25(null);
+  useEffect20(() => {
     const cv = ref.current;
     if (!cv) return;
     try {
@@ -25931,8 +25940,8 @@ function PixelIcon({ id, size = 20, className = "oc-icon", ...rest3 }) {
   return /* @__PURE__ */ jsx34("canvas", { ref, className, width: 14, height: 14, style: { width: size, height: size }, "aria-hidden": "true", ...rest3 });
 }
 function PixelMedal({ id, family, tier, unlocked, hidden, size = 56, className = "oc-medal", ...rest3 }) {
-  const ref = useRef24(null);
-  useEffect19(() => {
+  const ref = useRef25(null);
+  useEffect20(() => {
     const cv = ref.current;
     if (!cv) return;
     try {
@@ -26005,7 +26014,7 @@ function MoreMenu({ items, label }) {
   const id = useId18();
   const placed = Boolean(pop2.pos);
   const entries = () => [...pop2.card.current?.querySelectorAll('[role^="menuitem"]') ?? []];
-  useEffect20(() => {
+  useEffect21(() => {
     if (pop2.open && placed) entries()[0]?.focus();
   }, [pop2.open, placed]);
   const onKeyDown = (e) => {
@@ -26245,8 +26254,9 @@ var PAGE_CSS = `
 .ux-sel .oc-portrait{width:24px;height:24px;border-radius:6px;border:0}
 /* ---------- the panel: four tabs (WAI-ARIA tab list), one scrolling body ---------- */
 .ux-panel{container:uxp / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
-.ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE}}
-.ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 1 auto;min-width:0;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T32};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE};overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.ux-tabs::-webkit-scrollbar{display:none}
+.ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;min-width:max-content;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T32};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
 .ux-tab:hover{color:var(--foreground);background:color-mix(in oklab, var(--foreground) 5%, transparent)}
 .ux-tab[aria-selected="true"]{color:var(--foreground)}
 .ux-tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ui-accent)}
@@ -26614,7 +26624,7 @@ var PAGE_CSS = `
   .ux-dc-o .ux-b.cx .full{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .ux-dc-o .ux-b.cx .short{display:inline}
   .ux-lvp.agents{display:none}
   .ux-tab svg{display:none}
-  .ux-tab{padding:0 4px}
+  .ux-tab{padding:0 8px}
   .ux-top{gap:12px}
   .ux-gs{padding:0 8px}
   .ux-kpis-wide{display:none}
@@ -26709,9 +26719,6 @@ var PAGE_CSS = `
 .ux[data-motion="reduced"] .ux-cd .bar{transform:scaleX(.5)}
 `;
 
-// src/ui/ProjectDock.jsx
-import { useLayoutEffect as useLayoutEffect9, useRef as useRef26 } from "react";
-
 // src/core/dock.js
 function fitDockRow(el) {
   const fits2 = () => el.scrollWidth <= el.clientWidth + 1;
@@ -26723,13 +26730,20 @@ function fitDockRow(el) {
   el.setAttribute("data-over", "");
   return "over";
 }
+function dockBoards(boards) {
+  const used = boards.filter((b) => b.total > 0);
+  return used.length ? used : boards;
+}
+
+// src/ui/ProjectDock.jsx
+import { useLayoutEffect as useLayoutEffect9, useRef as useRef27 } from "react";
 
 // src/ui/Legend.jsx
-import { useEffect as useEffect21, useId as useId19, useRef as useRef25, useState as useState25 } from "react";
+import { useEffect as useEffect22, useId as useId19, useRef as useRef26, useState as useState25 } from "react";
 import { jsx as jsx36, jsxs as jsxs32 } from "react/jsx-runtime";
 function Swatch({ rgb }) {
-  const ref = useRef25(null);
-  useEffect21(() => {
+  const ref = useRef26(null);
+  useEffect22(() => {
     const g = ref.current?.getContext("2d");
     if (!g || !rgb) return;
     const img = g.createImageData(10, 10);
@@ -26753,9 +26767,9 @@ function Legend() {
   const t = useT();
   const [open, setOpen] = useState25(false);
   const id = useId19();
-  const wrap = useRef25(null);
+  const wrap = useRef26(null);
   const rows = legendRows(HALO, { workingMs: WORKER_LIVE_WINDOW_MS, staleMs: STALE_AFTER_MS, activeMs: RECENT_WINDOW_MS });
-  useEffect21(() => {
+  useEffect22(() => {
     if (!open) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -26821,7 +26835,7 @@ function ProjectButton({ b, pressed, onPick, t }) {
   ] });
 }
 function ProjectDock({ boards, project: project2, onProject, picked, sceneAgent, replayOn, canOpen, why, onOpen, onDetails, narrow, showSel = true, announce, t }) {
-  const row = useRef26(null);
+  const row = useRef27(null);
   const sig = boards.map((b) => `${b.slug}:${b.done}/${b.total}:${b.blocked.length}`).join("|");
   useLayoutEffect9(() => {
     const el = row.current;
@@ -27269,7 +27283,7 @@ var REPLAY_CSS = `
 `;
 
 // src/ui/Collection.jsx
-import { useMemo as useMemo16, useRef as useRef27, useState as useState26 } from "react";
+import { useMemo as useMemo16, useRef as useRef28, useState as useState26 } from "react";
 
 // src/core/vitrine.js
 var RECENT_MS = 2 * 864e5;
@@ -27486,8 +27500,8 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
   const view = useMemo16(() => vitrineView(game, nowMs), [game, nowMs]);
   const [picked, setPicked] = useState26(null);
   const [rov, setRov] = useState26(0);
-  const refs = useRef27([]);
-  const detailRef = useRef27(null);
+  const refs = useRef28([]);
+  const detailRef = useRef28(null);
   const byId = useMemo16(() => new Map(view.shelves.flatMap((f) => f.items).map((a) => [a.id, a])), [view]);
   const selId = picked && byId.has(picked) ? picked : view.first;
   const sel = byId.get(selId) ?? null;
@@ -27668,7 +27682,7 @@ var VITRINE_CSS = `
 `;
 
 // src/ui/UsageDialog.jsx
-import { useEffect as useEffect23, useId as useId20, useMemo as useMemo17, useState as useState27 } from "react";
+import { useEffect as useEffect24, useId as useId20, useMemo as useMemo17, useState as useState27 } from "react";
 
 // src/core/usage.js
 var USAGE_WINDOWS = Object.freeze(["24h", "7d", "30d"]);
@@ -27971,7 +27985,7 @@ var percentLabel = (p) => p == null || !Number.isFinite(p) ? null : String(Math.
 
 // src/data/usage.js
 import { useQuery as useQuery11 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect22, useRef as useRef28 } from "react";
+import { useEffect as useEffect23, useRef as useRef29 } from "react";
 var USAGE_POLL_MS = 6e4;
 var QUOTA_POLL_MS = 12e4;
 var QUOTA_RETRY_MS = 8e3;
@@ -28061,9 +28075,9 @@ function useQuota({ enabled }) {
   return query;
 }
 function useQuotaRetry(query, hasWindows) {
-  const tried = useRef28(false);
+  const tried = useRef29(false);
   const at2 = query.dataUpdatedAt;
-  useEffect22(() => {
+  useEffect23(() => {
     if (!at2 || hasWindows || tried.current) return void 0;
     tried.current = true;
     const id = setTimeout(() => {
@@ -28235,7 +28249,7 @@ function UsageDialog({ open, onClose, ctx, usageServed, replayServed }) {
   const [metric, setMetric] = useState27("fresh");
   const [day, setDay] = useState27(null);
   const [nowMs, setNowMs] = useState27(() => Date.now());
-  useEffect23(() => {
+  useEffect24(() => {
     if (open) setNowMs(Date.now());
   }, [open]);
   const on = Boolean(open && usageServed);
@@ -28555,21 +28569,21 @@ var USAGE_CSS = `
 `;
 
 // src/ui/SeatingDialog.jsx
-import { useEffect as useEffect24, useId as useId21, useRef as useRef29, useState as useState28 } from "react";
+import { useEffect as useEffect25, useId as useId21, useRef as useRef30, useState as useState28 } from "react";
 import { Fragment as Fragment26, jsx as jsx44, jsxs as jsxs40 } from "react/jsx-runtime";
 function SeatingDialog({ open, onClose, weights, choice, onChoice }) {
   const t = useT();
-  const areaRef = useRef29(null);
+  const areaRef = useRef30(null);
   const id = useId21();
   const query = useLlm();
   const { call } = useLlmActions();
   const [text4, setText] = useState28("");
   const [pending, setPending] = useState28(false);
   const [answer, setAnswer] = useState28(null);
-  useEffect24(() => {
+  useEffect25(() => {
     if (open) setTimeout(() => areaRef.current?.focus(), 0);
   }, [open]);
-  useEffect24(() => {
+  useEffect25(() => {
     if (open) setAnswer(null);
   }, [open]);
   const state2 = query.data ?? null;
@@ -28689,15 +28703,15 @@ function SeatingDialog({ open, onClose, weights, choice, onChoice }) {
 
 // src/ui/SettingsGear.jsx
 import * as sdk4 from "@hermes/plugin-sdk";
-import { useCallback as useCallback8, useRef as useRef34, useState as useState33 } from "react";
+import { useCallback as useCallback8, useRef as useRef35, useState as useState33 } from "react";
 
 // src/ui/SettingsDialog.jsx
 import * as sdk3 from "@hermes/plugin-sdk";
-import { useEffect as useEffect29, useId as useId25, useRef as useRef33 } from "react";
+import { useEffect as useEffect30, useId as useId25, useRef as useRef34 } from "react";
 
 // src/ui/SettingsForm.jsx
 import { useValue as useValue3 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect28, useId as useId24, useState as useState32 } from "react";
+import { useEffect as useEffect29, useId as useId24, useState as useState32 } from "react";
 
 // src/core/settings.js
 var SETTINGS_TABS = Object.freeze(["general", "notify", "llm"]);
@@ -28727,7 +28741,7 @@ function ringDash(pct, r) {
 }
 
 // src/ui/SettingsFormLlm.jsx
-import { useEffect as useEffect26, useId as useId23, useMemo as useMemo18, useRef as useRef31, useState as useState30 } from "react";
+import { useEffect as useEffect27, useId as useId23, useMemo as useMemo18, useRef as useRef32, useState as useState30 } from "react";
 
 // src/core/llmSettings.js
 var GRANT_COMMAND = "hermes plugins enable hermes-officecraft";
@@ -28829,7 +28843,7 @@ function pickFromValue(value, choices) {
 }
 
 // src/ui/SettingsKit.jsx
-import { useEffect as useEffect25, useId as useId22, useLayoutEffect as useLayoutEffect10, useRef as useRef30, useState as useState29 } from "react";
+import { useEffect as useEffect26, useId as useId22, useLayoutEffect as useLayoutEffect10, useRef as useRef31, useState as useState29 } from "react";
 import { jsx as jsx45, jsxs as jsxs41 } from "react/jsx-runtime";
 var ICONS2 = {
   gear: "M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z M12 2.5l1.4 2.4 2.7-.6.9 2.6 2.6.9-.6 2.7L21.5 12l-2.5 1.5.6 2.7-2.6.9-.9 2.6-2.7-.6L12 21.5l-1.4-2.4-2.7.6-.9-2.6-2.6-.9.6-2.7L2.5 12 5 10.5l-.6-2.7 2.6-.9.9-2.6 2.7.6Z",
@@ -28865,9 +28879,9 @@ function HelpTip({ name: name3, children }) {
   const t = useT();
   const [open, setOpen] = useState29(false);
   const id = useId22();
-  const wrap = useRef30(null);
-  const btn = useRef30(null);
-  const note = useRef30(null);
+  const wrap = useRef31(null);
+  const btn = useRef31(null);
+  const note = useRef31(null);
   const [up, setUp] = useState29(false);
   useLayoutEffect10(() => {
     if (!open) {
@@ -28883,7 +28897,7 @@ function HelpTip({ name: name3, children }) {
     if (r.bottom > limit && rowTop + 4 - r.height >= Math.max(scroller?.top ?? 0, 0) + 4) setUp(true);
     else if (r.bottom > limit) el.scrollIntoView?.({ block: "nearest" });
   }, [open]);
-  useEffect25(() => {
+  useEffect26(() => {
     if (!open) return void 0;
     const onDown = (e) => {
       if (wrap.current && !wrap.current.contains(e.target)) setOpen(false);
@@ -29048,14 +29062,14 @@ function SettingsFormLlm({ actions = null }) {
   const state2 = query.data ?? null;
   const modelOpts = useModelOptions(state2?.override === "granted");
   const list = useMemo18(() => modelChoices(modelOpts), [modelOpts]);
-  const errorRef = useRef31(null);
+  const errorRef = useRef32(null);
   const id = useId23();
-  useEffect26(() => {
+  useEffect27(() => {
     if (!state2) return;
     setUsdText(String(state2.settings.capUsd));
     setCallsText(String(state2.settings.callCap));
   }, [state2?.settings.capUsd, state2?.settings.callCap]);
-  useEffect26(() => {
+  useEffect27(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx46(WhereLine, { where: "server", name: t("llm.title"), tip: t("llm.hint") });
@@ -29292,7 +29306,7 @@ function SettingsFormLlm({ actions = null }) {
 
 // src/ui/SettingsFormNotify.jsx
 import { host as host3 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect27, useRef as useRef32, useState as useState31 } from "react";
+import { useEffect as useEffect28, useRef as useRef33, useState as useState31 } from "react";
 import { Fragment as Fragment28, jsx as jsx47, jsxs as jsxs43 } from "react/jsx-runtime";
 var MESSAGING_PATH = "/messaging";
 var selectStyle = {
@@ -29322,7 +29336,7 @@ function Bubble({ text: text4, ...rest3 }) {
 }
 function useNow(until) {
   const [now, setNow] = useState31(() => Date.now());
-  useEffect27(() => {
+  useEffect28(() => {
     setNow(Date.now());
     if (!(until > Date.now())) return void 0;
     const id = setInterval(() => {
@@ -29344,11 +29358,11 @@ function SettingsFormNotify() {
   const [tests, setTests] = useState31({});
   const [cool, setCool] = useState31(0);
   const now = useNow(Math.max(cool, ...Object.values(tests).map((s) => s?.kind === "wait" ? s.until : 0)));
-  useEffect27(() => {
+  useEffect28(() => {
     if (query.data) setState(query.data);
   }, [query.data]);
-  const errorRef = useRef32(null);
-  useEffect27(() => {
+  const errorRef = useRef33(null);
+  useEffect28(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx47(WhereLine, { where: "server" });
@@ -29893,10 +29907,10 @@ function SettingsForm({ llm = null }) {
   const officeSize = useValue3($officeSize);
   const detected = resolveLocale("auto", useAppLocale(), systemLocales());
   const counts = { llm: llmTabBadge(useLlm()), notify: notifyTabBadge(useNotify()) };
-  useEffect28(() => {
+  useEffect29(() => {
     document.getElementById(`${base}-tab-${tab}`)?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [base, tab]);
-  useEffect28(() => {
+  useEffect29(() => {
     const panel = document.getElementById(`${base}-panel`);
     if (panel) panel.scrollTop = 0;
   }, [base, tab]);
@@ -30072,10 +30086,10 @@ function SettingsForm({ llm = null }) {
 import { jsx as jsx49, jsxs as jsxs45 } from "react/jsx-runtime";
 function SettingsDialog({ onClose, llm = null, href = null, sheet = false }) {
   const t = useT();
-  const ref = useRef33(null);
+  const ref = useRef34(null);
   const id = useId25();
   const motion = sdk3.useValue($motionPref);
-  useEffect29(() => {
+  useEffect30(() => {
     const dlg = ref.current;
     if (!dlg) return;
     if (!dlg.open) {
@@ -30155,7 +30169,7 @@ var GEAR = gearPath();
 function SettingsGear({ sheet, llm = null }) {
   const t = useT();
   const [open, setOpen] = useState33(false);
-  const btn = useRef34(null);
+  const btn = useRef35(null);
   const close = useCallback8(() => {
     setOpen(false);
     setTimeout(() => btn.current?.focus(), 0);
@@ -30195,9 +30209,9 @@ function EmptyOffice({ onRecruit, t }) {
 }
 
 // src/ui/usePartialStreaks.js
-import { useRef as useRef35 } from "react";
+import { useRef as useRef36 } from "react";
 function usePartialStreaks(data, dataUpdatedAt) {
-  const ref = useRef35({ at: 0, streaks: /* @__PURE__ */ new Map() });
+  const ref = useRef36({ at: 0, streaks: /* @__PURE__ */ new Map() });
   if (data && dataUpdatedAt && dataUpdatedAt !== ref.current.at) ref.current = { at: dataUpdatedAt, streaks: nextStreaks(ref.current.streaks, toPartial(data.partial) ?? []) };
   return ref.current.streaks;
 }
@@ -30338,10 +30352,10 @@ var page = {
 var muted = { fontSize: "0.8rem", color: "var(--ui-text-secondary)" };
 
 // src/ui/usePageClock.js
-import { useEffect as useEffect30, useState as useState34 } from "react";
+import { useEffect as useEffect31, useState as useState34 } from "react";
 function usePageClock() {
   const [tick, setTick] = useState34(0);
-  useEffect30(() => {
+  useEffect31(() => {
     let timer = null;
     const arm = () => {
       clearTimeout(timer);
@@ -30405,7 +30419,7 @@ function OfficePage({ ctx }) {
   const orders = useOrders(ctx, { audit: served, replay: replayOn });
   const draftClient = useQueryClient6();
   const outcome = orders.state.outcome;
-  useEffect31(() => {
+  useEffect32(() => {
     const id = reviseDraftToForget(outcome, llmQuery.data?.pending?.revise);
     if (id) forgetDraft("revise", id, draftClient);
   }, [outcome]);
@@ -30445,8 +30459,8 @@ function OfficePage({ ctx }) {
   const sort = isSort(sortPref) ? sortPref : "project";
   const [jfilter, setJfilter] = useState35("all");
   const [hireOpen, setHireOpen] = useState35(false);
-  const usageBtnRef = useRef36(null);
-  const pageRef = useRef36(null);
+  const usageBtnRef = useRef37(null);
+  const pageRef = useRef37(null);
   const giveFocusBack = useCallback9((...selectors) => {
     setTimeout(() => {
       const root = pageRef.current;
@@ -30472,7 +30486,7 @@ function OfficePage({ ctx }) {
     giveFocusBack("[data-campaign-open]");
   }, [giveFocusBack]);
   const [vitrineOpen, setVitrineOpen] = useState35(false);
-  const vitrineFrom = useRef36(null);
+  const vitrineFrom = useRef37(null);
   const openVitrine = useCallback9(() => {
     vitrineFrom.current = document.activeElement;
     setVitrineOpen(true);
@@ -30481,13 +30495,13 @@ function OfficePage({ ctx }) {
     setVitrineOpen(false);
     setTimeout(() => vitrineFrom.current?.focus?.(), 0);
   }, []);
-  const toggleRef = useRef36(null);
-  const headRef = useRef36(null);
+  const toggleRef = useRef37(null);
+  const headRef = useRef37(null);
   const width = useWidth(pageRef);
   const sheet = settingsSheet(width);
   const desks = roster.data?.desks ?? [];
   const bots = useMemo19(() => new Map(desks.map((d) => [d.name, { description: d.description ?? "", cut: d.descriptionCut === true, isDefault: d.isDefault === true }])), [desks]);
-  useEffect31(() => {
+  useEffect32(() => {
     if (!desks.length) return;
     const kept2 = recallSelection(desks.map((d) => d.name));
     if (kept2 !== selected) setSelectedState(kept2);
@@ -30499,7 +30513,7 @@ function OfficePage({ ctx }) {
     return { office: { ...built, agents: withNonEmptySessions(withWorkerModels(built.agents, history.data ?? null), history.data ?? null) }, nowMs: now };
   }, [desks, live.data, history.data, clock3]);
   const replayServed = reads.includes("replay");
-  const replayTo = useRef36(0);
+  const replayTo = useRef37(0);
   const nightPref = useValue5($nightPref);
   const nightWin = useMemo19(() => nightWindow(Date.now(), nightPref), [nightPref, clock3]);
   const nightQuery = useReplay(ctx, { enabled: replayServed, kind: "night", night: nightPref, anchor: nightWin.from, poll: nightWin.ongoing && !replayOn });
@@ -30540,7 +30554,7 @@ function OfficePage({ ctx }) {
     live: { data: live.data ?? null, dataUpdatedAt: live.dataUpdatedAt, errorUpdatedAt: live.errorUpdatedAt }
   });
   const { sober, narrow, panelOpen } = model;
-  useEffect31(() => {
+  useEffect32(() => {
     if (narrow) return;
     if (held2 != null && held2 !== width) {
       setHeld(null);
@@ -30573,7 +30587,7 @@ function OfficePage({ ctx }) {
   const workRoles = useMemo19(() => thoughtRoles(sceneAgents), [sceneAgents]);
   useThoughts({ ready: llmShown.thoughtsReady && !replayOn, visible: pageVisible, roles: workRoles, lang: t.lang });
   const [decorOpen, setDecorOpen] = useState35(false);
-  const decorFrom = useRef36("[data-decor-open]");
+  const decorFrom = useRef37("[data-decor-open]");
   const closeDecor = useCallback9(() => {
     setDecorOpen(false);
     giveFocusBack(decorFrom.current);
@@ -30595,7 +30609,7 @@ function OfficePage({ ctx }) {
   } : null, [llmOn, liveOffice.agents, decorReady, llmShown]);
   const unlockedKey = game.achievements.filter((a) => a.unlocked).map((a) => a.id).join(",");
   const complete = !sober && history.data?.ok === true && liveOffice.mode === "full";
-  useEffect31(() => {
+  useEffect32(() => {
     if (!complete) return;
     const res = unlockAnnouncement(readSeen(), game);
     writeSeen(res.next);
@@ -30604,7 +30618,7 @@ function OfficePage({ ctx }) {
     else if (res.kind === "many") host6.notify({ kind: "success", message: t("game.toast.many", res.ids.length) });
     else if (res.kind === "new") host6.notify({ kind: "success", message: t("game.toast.new", res.ids.map((id) => t(`game.ach.${id}.name`)).join(", ")) });
   }, [complete, unlockedKey]);
-  const exportRef = useRef36(null);
+  const exportRef = useRef37(null);
   const postcard = useCallback9(() => {
     const buffer = exportRef.current?.();
     if (buffer) savePostcard(buffer, postcardName(Date.now()));
@@ -30613,11 +30627,11 @@ function OfficePage({ ctx }) {
   const night = resolveLight(lightPref, new Date(nowMs)) === "night";
   const picked = office.agents.find((a) => a.name === selected) ?? null;
   const badges = useMemo19(() => badgesOf(office.agents, new Map(office.agents.map((a) => [a.name, modelOf(a)]))), [office]);
-  const seenBadges = useRef36(null);
-  const seenStates = useRef36(null);
-  const seenQuiet = useRef36(null);
+  const seenBadges = useRef37(null);
+  const seenStates = useRef37(null);
+  const seenQuiet = useRef37(null);
   const [announce, setAnnounce] = useState35("");
-  useEffect31(() => {
+  useEffect32(() => {
     if (replayOn) {
       seenBadges.current = null;
       seenStates.current = null;
@@ -30634,7 +30648,7 @@ function OfficePage({ ctx }) {
     if (said.length) setAnnounce(said.join(". "));
   }, [badges, office.agents, t, replayOn]);
   const queryClient = useQueryClient6();
-  const replayBtnRef = useRef36(null);
+  const replayBtnRef = useRef37(null);
   const busy = isBusy(orders.state);
   const enterReplay = useCallback9((kind = "night", group = null) => {
     if (busy) return;
@@ -30655,7 +30669,7 @@ function OfficePage({ ctx }) {
     setCursor(null);
   }, []);
   const dialogOpen = hireOpen || decorOpen || seatOpen || campaignOpen;
-  useEffect31(() => {
+  useEffect32(() => {
     if (!replayOn) return void 0;
     const onKey = (e) => {
       const settings = Boolean(document.querySelector("[data-settings-panel]"));
@@ -30664,8 +30678,8 @@ function OfficePage({ ctx }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [replayOn, dialogOpen, drawerOpen, narrow, exitReplay]);
-  const focused = useRef36(false);
-  useEffect31(() => {
+  const focused = useRef37(false);
+  useEffect32(() => {
     if (!replayOn) {
       focused.current = false;
       return;
@@ -30675,8 +30689,8 @@ function OfficePage({ ctx }) {
       pageRef.current?.querySelector("[data-replay-cursor]")?.focus({ preventScroll: true });
     }
   }, [replayOn, replayData]);
-  const edge = useRef36(null);
-  useEffect31(() => {
+  const edge = useRef37(null);
+  useEffect32(() => {
     if (!replayData) {
       edge.current = null;
       return;
@@ -30708,7 +30722,7 @@ function OfficePage({ ctx }) {
     if (fx.foldPanel) toggleWide(true);
     if (fx.focusToggle) toggleRef.current?.focus();
   };
-  const skipPending = useRef36(false);
+  const skipPending = useRef37(false);
   const skipToDetails = (e) => {
     e.preventDefault();
     const plan = skipPlan({ panelOpen, narrow });
@@ -30719,7 +30733,7 @@ function OfficePage({ ctx }) {
       else toggleWide(false);
     }
   };
-  useEffect31(() => {
+  useEffect32(() => {
     if (!panelOpen || !skipPending.current) return;
     skipPending.current = false;
     headRef.current?.focus();
@@ -30771,7 +30785,7 @@ function OfficePage({ ctx }) {
     setHireOpen(true);
   };
   const hireList = useMemo19(() => hireProfiles(desks, profiles), [desks, profiles]);
-  useEffect31(() => {
+  useEffect32(() => {
     if (!(narrow && drawerOpen)) return void 0;
     headRef.current?.focus();
     const onKey = (e) => {
@@ -30844,7 +30858,7 @@ function OfficePage({ ctx }) {
         /* @__PURE__ */ jsx52(
           ProjectDock,
           {
-            boards: office.boards,
+            boards: dockBoards(office.boards),
             project: project2,
             onProject: setProject,
             picked,

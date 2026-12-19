@@ -46,6 +46,7 @@ import { OfficeScene, usePageVisible } from './OfficeScene.jsx'
 import { PageHeader } from './PageHeader.jsx'
 import { PAGE_CSS } from './pageStyles.js'
 import { ProjectColors, useProjectColors } from './ProjectChip.jsx'
+import { dockBoards } from '../core/dock.js'
 import { ProjectDock } from './ProjectDock.jsx'
 import { TabBar } from './TabBar.jsx'
 import { OrderBar } from './Orders.jsx'
@@ -553,7 +554,7 @@ export function OfficePage({ ctx }) {
             </ReplayBar>
           ) : null}
           <ProjectDock
-            boards={office.boards}
+            boards={dockBoards(office.boards)}
             project={project}
             onProject={setProject}
             picked={picked}

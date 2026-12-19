@@ -152,8 +152,9 @@ export const PAGE_CSS = `
 .ux-sel .oc-portrait{width:24px;height:24px;border-radius:6px;border:0}
 /* ---------- the panel: four tabs (WAI-ARIA tab list), one scrolling body ---------- */
 .ux-panel{container:uxp / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
-.ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE}}
-.ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 1 auto;min-width:0;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T3};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE};overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.ux-tabs::-webkit-scrollbar{display:none}
+.ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;min-width:max-content;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T3};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
 .ux-tab:hover{color:var(--foreground);background:color-mix(in oklab, var(--foreground) 5%, transparent)}
 .ux-tab[aria-selected="true"]{color:var(--foreground)}
 .ux-tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ui-accent)}
@@ -521,7 +522,7 @@ export const PAGE_CSS = `
   .ux-dc-o .ux-b.cx .full{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .ux-dc-o .ux-b.cx .short{display:inline}
   .ux-lvp.agents{display:none}
   .ux-tab svg{display:none}
-  .ux-tab{padding:0 4px}
+  .ux-tab{padding:0 8px}
   .ux-top{gap:12px}
   .ux-gs{padding:0 8px}
   .ux-kpis-wide{display:none}
