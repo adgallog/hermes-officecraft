@@ -107,7 +107,14 @@ export const es = {
     hideTip: 'Cerrar los detalles y devolver el espacio a la oficina',
     close: 'Cerrar detalles',
     region: 'Panel de detalles',
-    needsAgentHalf: 'Mira el aviso en la parte superior de la página.'
+    needsAgentHalf: 'Officecraft no puede leer los datos de los agentes ahora mismo.'
+  },
+  profile: {
+    title: name => `Officecraft funciona con el perfil ${name}`,
+    body: name => `Ahora mismo tienes activo otro perfil, así que no puedo leer las decisiones, la Fábrica ni los diseños. Vuelve a ${name} para verlo todo.`,
+    back: name => `Volver a ${name}`,
+    fallback: name => `Abre Perfiles en la barra lateral y elige ${name}.`,
+    hint: name => `Elige ${name} en la lista de perfiles.`
   },
   insp: {
     title: 'Selección',

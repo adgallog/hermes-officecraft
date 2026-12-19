@@ -108,7 +108,14 @@ export const en = {
     hideTip: 'Close the details and give the room back to the office',
     close: 'Close details',
     region: 'Details panel',
-    needsAgentHalf: 'See the notice at the top of the page.'
+    needsAgentHalf: 'Officecraft cannot read the agents\' data right now.'
+  },
+  profile: {
+    title: name => `Officecraft works with the ${name} profile`,
+    body: name => `Another profile is active right now, so I cannot read the decisions, the Factory or the designs. Go back to ${name} to see everything.`,
+    back: name => `Back to ${name}`,
+    fallback: name => `Open Profiles in the sidebar and pick ${name}.`,
+    hint: name => `Pick ${name} in the profiles list.`
   },
   insp: {
     title: 'Selection',

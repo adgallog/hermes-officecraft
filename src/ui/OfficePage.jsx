@@ -38,6 +38,7 @@ import { useFactory } from '../data/factory.js'
 import { HISTORY_POLL_MS, LIVE_KEY, PAGE_POLL_MS, ROSTER_KEY, useBackendHealth, useHistory, useLive, useRoster } from '../data/queries.js'
 import { useSprites } from '../data/sprites.js'
 import { AlertRail } from './AlertRail.jsx'
+import { ProfileNotice } from './ProfileNotice.jsx'
 import { DecorDialog } from './DecorDialog.jsx'
 import { CampaignDialog } from './CampaignDialog.jsx'
 import { HireDialog, hireProfiles } from './HireDialog.jsx'
@@ -661,6 +662,7 @@ export function OfficePage({ ctx }) {
             <button type="button" className="oc-rp-exit" data-replay-exit title={t('replay.exitTip')} onClick={exitReplay}>{t('replay.exit')}</button>
           </div>
         ) : null}
+        {health.data?.reason === 'wrong_profile' ? <ProfileNotice ctx={ctx} t={t} /> : null}
         <AlertRail alerts={alerts} narrow={narrow} t={t} failingNames={failingNames} />
         {body}
         {narrow && model.body === 'office' ? <TabBar view={officeView ? 'office' : tab} onView={goView} decisions={decisionCount} working={counts.working} factory={hasFactory} designs={hasDesigns} designCount={hasDesigns ? designGateCount(liveOffice) : 0} t={t} /> : null}

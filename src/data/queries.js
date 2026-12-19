@@ -1,7 +1,7 @@
 import { useQuery } from '@hermes/plugin-sdk'
 
 import { PLUGIN_ID } from '../constants.js'
-import { healthPollMs } from '../core/health.js'
+import { healthFailure, healthPollMs } from '../core/health.js'
 import { toHistory } from '../core/history.js'
 import { buildRoster } from '../core/roster.js'
 import { safeRequest } from './rpc.js'
@@ -90,13 +90,13 @@ export function useBackendHealth(ctx) {
     queryKey: [PLUGIN_ID, 'health'],
     queryFn: async () => {
       try {
-        if (typeof ctx?.rest !== 'function') return { present: false }
+        if (typeof ctx?.rest !== 'function') return { present: false, reason: 'unreachable' }
         const body = await ctx.rest('/health', { timeoutMs: 4_000 })
         return body?.ok
           ? { present: true, reads: Array.isArray(body.reads) ? body.reads : [], capabilities: body.capabilities ?? [] }
-          : { present: false }
-      } catch {
-        return { present: false }
+          : { present: false, reason: 'unreachable' }
+      } catch (err) {
+        return healthFailure(err)
       }
     },
     staleTime: 5 * 60_000,

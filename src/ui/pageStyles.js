@@ -113,6 +113,9 @@ export const PAGE_CSS = `
 /* ---------- the rail of alerts: one line of chips, the detail on demand ---------- */
 .ux-alerts{display:flex;align-items:center;gap:8px;align-self:stretch;flex:0 0 auto;min-width:0}   /* not clipped (the focus ring of a chip shows): what does not fit folds into « +N » */
 .ux-alerts:empty{display:none}
+.ux-pn{flex:0 0 auto;display:flex;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;padding:8px 12px;border:1px solid color-mix(in oklab, ${ORANGE} 55%, ${EDGE});border-radius:8px;background:color-mix(in oklab, ${ORANGE} 8%, ${CARD});color:var(--foreground);font-size:12.5px;line-height:1.4}
+.ux-pn-txt{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ux-pn-txt > span{color:${T2}}
 .ux-alw{display:inline-flex;flex:0 0 auto;min-width:0;max-width:100%}
 .ux-al{display:inline-flex;align-items:center;gap:8px;min-width:0;height:28px;padding:0 8px 0 12px;border-radius:14px;border:1px solid ${EDGE};background:${CARD};color:var(--foreground);font:inherit;font-size:12.5px;line-height:1;white-space:nowrap;cursor:pointer}
 .ux-al > span{min-width:0;overflow:hidden;text-overflow:ellipsis}
