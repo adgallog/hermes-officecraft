@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { DECOR_OFF, ZONE_IDS, anchors, boardAnchors, buildBase, decorMap, dimOf, drawScene, hotspots, islandSpots, layoutScene, overlappingPairs, placeLabels, project, solidRects, spriteBoxes, toSceneModel, wanderStep, withMotion } from '../../src/scene/index.js'
+import { DECOR_OFF, ZONE_IDS, planBaseKey, anchors, boardAnchors, buildBase, decorMap, dimOf, drawScene, hotspots, islandSpots, layoutScene, overlappingPairs, placeLabels, project, solidRects, spriteBoxes, toSceneModel, wanderStep, withMotion } from '../../src/scene/index.js'
 import { fitScale } from '../../src/scene/fit.js'
 import { chooseView } from '../../src/core/hud.js'
 import { carryOver, geometrySig, roomStep } from '../../src/scene/room.js'
-import { BLOCK_MS, gridOf } from '../../src/scene/wander.js'
+import { BLOCK_MS, findPath, gridOf } from '../../src/scene/wander.js'
 import { ASPECTS, T } from '../../src/scene/plan/constants.js'
 import { aspectBucket } from '../../src/scene/plan/aspect.js'
 import { spanPx } from '../../src/scene/proj.js'
@@ -280,4 +280,66 @@ test('the planner of a big plan office stays cheap: 40 bots over ten minutes, no
     assert.ok(walked > 100, `${aspect}: the bots walk (${walked} walker-seconds)`)
     assert.ok(worst < 1000, `${aspect}: the slowest step took ${worst.toFixed(0)} ms`)
   }
+})
+
+test('the plan base does not depend on who works: its key and its pixels survive a change of state, description or skills; the LED and the night pool still follow the state in the frame', () => {
+  const mk = (night, mut) => {
+    const m0 = model(14, 3, { night })
+    const m = mut ? { ...m0, agents: m0.agents.map(mut) } : m0
+    return { m, layout: layoutScene(m, { aspect: 1.9 }) }
+  }
+  for (const night of [false, true]) {
+    const a = mk(night, null)
+    const b = mk(night, x => (x.state === 'working' ? { ...x, state: 'waiting', description: 'changed', skills: [{ name: 'x' }] } : x.state === 'waiting' ? { ...x, state: 'working' } : { ...x, description: 'other' }))
+    assert.ok(a.layout.pods.some(p => p.seats.some(s => s.agent?.state === 'working')))
+    assert.equal(planBaseKey(a.layout, a.m), planBaseKey(b.layout, b.m), 'same structure, same key')
+    const ba = buildBase(a.layout, a.m)
+    const bb = buildBase(b.layout, b.m)
+    assert.deepEqual(ba.d, bb.d, 'the same base, pixel for pixel')
+    // the frame shows the state: the LED of a seat that works is green, then amber when it waits
+    const seat = a.layout.pods.flatMap(p => p.seats).find(s => s.agent?.state === 'working')
+    const fa = drawScene(a.layout, ba, a.m, 0)
+    const fb = drawScene(b.layout, bb, b.m, 0)
+    assert.notDeepEqual(fa.d, fb.d, 'the frames differ: the state is drawn per frame')
+    const pod = a.layout.pods.find(q => q.seats.includes(seat))
+    const side = pod.seats.indexOf(seat) % 2 ? 1 : -1
+    const lx = Math.round(a.layout.origin.ox + (seat.x + side * 0.7) * T)
+    const ly = Math.round(a.layout.origin.oy + (seat.y + 0.2 + 0.1) * T - 12) - 3
+    const led = f => [0, 1, 2].map(k => f.d[(ly * f.W + lx) * 4 + k])
+    assert.ok(led(fa)[1] > led(fa)[0] && led(fa)[1] > led(fa)[2], 'working: a green LED')
+    assert.ok(led(fb)[0] > led(fb)[2] && led(fb)[1] > led(fb)[2], 'waiting: an amber LED')
+    // the pool of a desk: brighter at night near a seat that works than the same place in the base
+    if (night) {
+      const [x, y] = project(a.layout, seat.x, seat.y + 0.9, 14)
+      const at = (f, k) => f.d[(Math.round(y) * f.W + Math.round(x)) * 4 + k]
+      assert.ok(at(fa, 2) > at(ba, 2), 'the screen lights its desk')
+    }
+  }
+  // a structure change is another key
+  const c = mk(false, x => (x.state === 'working' ? { ...x, state: 'idle' } : x))
+  const d = mk(false, null)
+  assert.notEqual(planBaseKey(c.layout, c.m), planBaseKey(d.layout, d.m), 'somebody leaving a desk is a structure change')
+})
+
+test('the planner: a search after a block() in the same step sees the new soft cell (the cached costs are read again when the set grew)', () => {
+  const { layout } = planOf(14, 3, 1.9)
+  const g = gridOf(layout)
+  const free = []
+  for (let c = 0; c < g.nx * g.ny; c++) if (!g.blocked[c] && g.area[c] === g.main) free.push(c)
+  const from = free[0]
+  const to = free[free.length - 1]
+  const soft = new Set()
+  const dyn = { hard: new Set(), soft }
+  const first = findPath(g, from, to, dyn)
+  assert.ok(first && first.length > 10)
+  for (const c of first.slice(1, -1)) soft.add(c)   // the way is now costly
+  const second = findPath(g, from, to, dyn)
+  const fresh = findPath(g, from, to, { hard: new Set(), soft: new Set(soft) })   // a set never seen before: read from scratch
+  assert.deepEqual(second, fresh, 'the same way as with a set read from scratch')
+  assert.notDeepEqual(second, first, 'the costly cells are avoided')
+  const hard = new Set()
+  const open = findPath(g, from, to, { hard, soft: null })
+  for (const c of open.slice(1, -1)) hard.add(c)
+  const around = findPath(g, from, to, { hard, soft: null })
+  assert.ok(!around || around.slice(1, -1).every(c => !hard.has(c)), 'a cell shut after the first search is shut for the next')
 })

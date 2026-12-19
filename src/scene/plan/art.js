@@ -169,7 +169,7 @@ function books(px, x0, y0, x1, y1, seed, rows) {
 }
 
 /** The state of the screen of an owner: the colour of its LED (null = off). */
-const ledOf = state => (state === 'working' || state === 'active' ? PLAN.ledGreen : state === 'waiting' ? PLAN.ledAmber : state === 'queued' ? PLAN.ledBlue : null)
+export const ledOf = state => (state === 'working' || state === 'active' ? PLAN.ledGreen : state === 'waiting' ? PLAN.ledAmber : state === 'queued' ? PLAN.ledBlue : null)
 
 function monitor(px, x, y, z, w, led) {
   pbox(px, x, y, z, w, 0.1, 13, { t: PLAN.charcoal, f: PLAN.monBack, o: O, hi: PLAN.slate })
@@ -186,7 +186,6 @@ function desk(px, p, ctx) {
   const face = hslc(hue, 42, 50)
   pbox(px, p.x, p.y, 0, p.w, p.d, DESK_H, { t: grain, f: face, o: O, hi: mixc(PLAN.oak, [255, 255, 255], 0.35), edge: mulc(face, 0.7) })
   const cx = p.x + p.w / 2
-  const a = ctx.stateAt(d.pod, d.seat)
   if (d.you) {
     monitor(px, cx - 1.0, p.y + 0.12, DESK_H, 0.56, PLAN.ledBlue)
     monitor(px, cx + 0.44, p.y + 0.12, DESK_H, 0.56, PLAN.ledBlue)
@@ -195,7 +194,7 @@ function desk(px, p, ctx) {
     return
   }
   const side = d.side || 1
-  monitor(px, cx + side * 0.7 - 0.28, p.y + 0.12, DESK_H, 0.56, ledOf(a))
+  monitor(px, cx + side * 0.7 - 0.28, p.y + 0.12, DESK_H, 0.56, null)   // its LED is drawn per frame (src/scene/plan/decor.js): the base does not depend on who works
   pbox(px, cx - 0.34, p.y + 0.6, DESK_H, 0.68, 0.28, 1, { t: PLAN.steel, f: PLAN.steelD })
   const m = hash('mug' + d.pod + d.seat) % 3
   if (m < 2) pbox(px, cx - side * 0.75 - 0.1, p.y + 0.55, DESK_H, 0.2, 0.2, 5, { t: m ? PLAN.white : PLAN.ledRed, f: mulc(m ? PLAN.white : PLAN.ledRed, 0.72), o: O })

@@ -9,8 +9,17 @@ import { PLAN, PLAN_DAY_AMBIENT, PLAN_NIGHT_AMBIENT } from './palette.js'
 import { PlanPx } from './raster.js'
 
 export const COL = 64
+
+/** What the base depends on, as a string: the structure of the office, never who works, an agent's description or skills (those are drawn per frame). */
+export const planBaseKey = (layout, model) =>
+  JSON.stringify([
+    layout.W, layout.H, layout.planKey, model.night, model.decor, model.seating,
+    layout.props.map(p => [p.id, p.x, p.y]),
+    layout.pods.map(p => p.seats.map(s => s.agent?.name ?? null)),
+    layout.lounge.seats.map(s => [s.spot ?? null, s.agent.name]),
+    model.boards.map(b => [b.slug, b.total, b.counts])
+  ])
 const LAMPS_MAX = 24
-const LIT = new Set(['working', 'active', 'waiting'])
 
 const sortedUnique = list => {
   const a = Int32Array.from(list)
@@ -37,15 +46,7 @@ export function buildPlanBase(layout, model) {
   for (const p of pods) lamp(p.x0 + p.w / 2, p.y0 + p.d / 2, Math.max(110, (p.w * T) / 1.4), Math.max(80, (p.d * T) / 1.1))
   if (!pods.length) { const o = rooms.find(r => r.id === 'open'); lamp((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 200, 120) }
   lights.length = Math.min(lights.length, LAMPS_MAX)
-  if (night) {
-    for (const p of pods) {
-      for (const s of p.seats) {
-        if (!s.agent || !LIT.has(s.agent.state)) continue
-        const [sx, sy] = P(s.x, s.y + 0.9, 14)
-        lights.push({ x: sx, y: sy, rx: 34, ry: 24, p: s.agent.state === 'working' ? 0.9 : 0.45, c: s.agent.state === 'waiting' ? [1, 0.7, 0.3] : [0.35, 0.75, 1] })
-      }
-    }
-  }
+  // (the pools of the desks of the bots at work are a per-frame overlay, src/scene/plan/decor.js: the base does not depend on who works)
   px.light(night ? PLAN_NIGHT_AMBIENT : PLAN_DAY_AMBIENT, lights)
 
   // ground, floors, doors, rugs
@@ -75,7 +76,6 @@ export function buildPlanBase(layout, model) {
     night,
     decor: model.decor || {},
     podOf: slug => pods.find(p => p.b.slug === slug) || null,
-    stateAt: (slug, seat) => { const p = pods.find(q => q.b.slug === slug); const a = p && p.seats[seat] ? p.seats[seat].agent : null; return a ? a.state : null }
   }
   props.forEach((p, i) => { if (p.layer !== 'flat') items.push({ depth: p.depth ?? p.y + p.d, layer: p.layer === 'under' ? 0 : 1, i: walls.length + i, paint: () => paintProp(px, p, ctx) }) })
   items.sort((a, b) => a.depth - b.depth || a.layer - b.layer || a.i - b.i)

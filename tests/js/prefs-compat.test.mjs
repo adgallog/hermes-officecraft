@@ -136,3 +136,26 @@ test('the office view migration: a stored « large » (the old default) becomes 
   prefs.initPrefs({ storage: fakeStorage({ officeSize: 'huge', officeSizeV: 2 }) })
   assert.equal(prefs.$officeSize.get(), 'plan')
 })
+
+test('the office view migration never throws: a storage that refuses to write keeps the value in memory, and runs again at the next launch', () => {
+  const data = new Map([['officeSize', 'large']])
+  const bad = { get: (k, d) => (data.has(k) ? data.get(k) : d), set: () => { throw new Error('quota') } }
+  assert.doesNotThrow(() => prefs.initPrefs({ storage: bad }))
+  assert.equal(prefs.$officeSize.get(), 'plan')
+  assert.equal(data.get('officeSize'), 'large', 'nothing was written')
+  assert.equal(data.has('officeSizeV'), false, 'so the migration is not marked done')
+  const ok = fakeStorage(Object.fromEntries(data))
+  prefs.initPrefs({ storage: ok })
+  assert.equal(ok.data.get('officeSize'), 'plan')
+  assert.equal(ok.data.get('officeSizeV'), 2)
+})
+
+test('the office view: an explicit choice marks the migration done, so a « large » picked on an old install survives the next launch', () => {
+  const s = fakeStorage({ officeSize: 'compact' })   // version 1, no officeSizeV
+  prefs.initPrefs({ storage: s })
+  s.data.delete('officeSizeV')   // as if the start had not marked it
+  prefs.setOfficeSize('large')
+  assert.equal(s.data.get('officeSizeV'), 2)
+  prefs.initPrefs({ storage: fakeStorage(Object.fromEntries(s.data)) })
+  assert.equal(prefs.$officeSize.get(), 'large')
+})

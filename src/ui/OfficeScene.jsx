@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { ZONE_IDS, aspectBucket, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, dragOver, drawScene, fittedView, hotspots, isTypingTarget, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, normalizeView, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, wheelAccumulate, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
+import { ZONE_IDS, aspectBucket, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, dragOver, drawScene, fittedView, hotspots, isTypingTarget, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, normalizeView, placeLabels, planBaseKey, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, wheelAccumulate, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
 import { DEFAULT_ASPECT } from '../scene/plan/constants.js'
 import { spanPx } from '../scene/proj.js'
 import { zoneLabel } from '../scene/zones.js'
@@ -92,8 +92,7 @@ const baseKey = (layout, model) => {
   BASE_KEYS.set(model, { layout, key })
   return key
 }
-const baseKeyOf = (layout, model) =>
-  JSON.stringify([
+const baseKeyOf = (layout, model) => layout.plan ? planBaseKey(layout, model) : JSON.stringify([
     layout.W, layout.H, layout.planKey ?? null, model.night, model.decor, model.seating,
     layout.pods.map(p => p.seats.map(s => s.agent?.name ?? null)),   // who sits where (the Seating function moves the neighbours, hence the lights and shadows)
     layout.lounge.seats.map(s => [s.spot ?? null, s.agent.name]),   // and who is away from their desk, and on which place of the common room

@@ -5064,11 +5064,12 @@ function initPrefs(ctx) {
   $seatChoice.set(isSeatChoice(seating) ? seating : "relays");
   let size = storage?.get?.("officeSize", DEFAULT_OFFICE_SIZE);
   if (storage && Number(storage.get?.("officeSizeV", 1)) < OFFICE_SIZE_VERSION) {
-    if (size === "large") {
-      size = "plan";
-      storage.set?.("officeSize", size);
+    if (size === "large") size = "plan";
+    try {
+      if (size !== storage.get?.("officeSize", DEFAULT_OFFICE_SIZE)) storage.set?.("officeSize", size);
+      storage.set?.("officeSizeV", OFFICE_SIZE_VERSION);
+    } catch {
     }
-    storage.set?.("officeSizeV", OFFICE_SIZE_VERSION);
   }
   $officeSize.set(isOfficeSize(size) ? size : DEFAULT_OFFICE_SIZE);
 }
@@ -5114,6 +5115,7 @@ function setOfficeSize(value) {
   const next = isOfficeSize(value) ? value : DEFAULT_OFFICE_SIZE;
   $officeSize.set(next);
   storage?.set?.("officeSize", next);
+  storage?.set?.("officeSizeV", OFFICE_SIZE_VERSION);
 }
 
 // src/i18n/plural.js
@@ -14214,7 +14216,6 @@ function desk(px, p, ctx) {
   const face2 = hslc(hue, 42, 50);
   pbox(px, p.x, p.y, 0, p.w, p.d, DESK_H, { t: grain, f: face2, o: O, hi: mixc(PLAN.oak, [255, 255, 255], 0.35), edge: mulc(face2, 0.7) });
   const cx = p.x + p.w / 2;
-  const a = ctx.stateAt(d.pod, d.seat);
   if (d.you) {
     monitor(px, cx - 1, p.y + 0.12, DESK_H, 0.56, PLAN.ledBlue);
     monitor(px, cx + 0.44, p.y + 0.12, DESK_H, 0.56, PLAN.ledBlue);
@@ -14223,7 +14224,7 @@ function desk(px, p, ctx) {
     return;
   }
   const side = d.side || 1;
-  monitor(px, cx + side * 0.7 - 0.28, p.y + 0.12, DESK_H, 0.56, ledOf(a));
+  monitor(px, cx + side * 0.7 - 0.28, p.y + 0.12, DESK_H, 0.56, null);
   pbox(px, cx - 0.34, p.y + 0.6, DESK_H, 0.68, 0.28, 1, { t: PLAN.steel, f: PLAN.steelD });
   const m = hash("mug" + d.pod + d.seat) % 3;
   if (m < 2) pbox(px, cx - side * 0.75 - 0.1, p.y + 0.55, DESK_H, 0.2, 0.2, 5, { t: m ? PLAN.white : PLAN.ledRed, f: mulc(m ? PLAN.white : PLAN.ledRed, 0.72), o: O });
@@ -14541,8 +14542,19 @@ var ctxLed = (px, c) => E(c);
 
 // src/scene/plan/base.js
 var COL = 64;
+var planBaseKey = (layout2, model) => JSON.stringify([
+  layout2.W,
+  layout2.H,
+  layout2.planKey,
+  model.night,
+  model.decor,
+  model.seating,
+  layout2.props.map((p) => [p.id, p.x, p.y]),
+  layout2.pods.map((p) => p.seats.map((s) => s.agent?.name ?? null)),
+  layout2.lounge.seats.map((s) => [s.spot ?? null, s.agent.name]),
+  model.boards.map((b) => [b.slug, b.total, b.counts])
+]);
 var LAMPS_MAX = 24;
-var LIT2 = /* @__PURE__ */ new Set(["working", "active", "waiting"]);
 var sortedUnique = (list) => {
   const a = Int32Array.from(list);
   a.sort();
@@ -14571,15 +14583,6 @@ function buildPlanBase(layout2, model) {
     lamp((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 200, 120);
   }
   lights.length = Math.min(lights.length, LAMPS_MAX);
-  if (night) {
-    for (const p of pods) {
-      for (const s of p.seats) {
-        if (!s.agent || !LIT2.has(s.agent.state)) continue;
-        const [sx, sy] = P(s.x, s.y + 0.9, 14);
-        lights.push({ x: sx, y: sy, rx: 34, ry: 24, p: s.agent.state === "working" ? 0.9 : 0.45, c: s.agent.state === "waiting" ? [1, 0.7, 0.3] : [0.35, 0.75, 1] });
-      }
-    }
-  }
   px.light(night ? PLAN_NIGHT_AMBIENT : PLAN_DAY_AMBIENT, lights);
   px.fill(0, 0, W, H, PLAN.ground);
   for (const r of rooms) paintFloor(px, r);
@@ -14602,12 +14605,7 @@ function buildPlanBase(layout2, model) {
   const ctx = {
     night,
     decor: model.decor || {},
-    podOf: (slug) => pods.find((p) => p.b.slug === slug) || null,
-    stateAt: (slug, seat) => {
-      const p = pods.find((q) => q.b.slug === slug);
-      const a = p && p.seats[seat] ? p.seats[seat].agent : null;
-      return a ? a.state : null;
-    }
+    podOf: (slug) => pods.find((p) => p.b.slug === slug) || null
   };
   props.forEach((p, i) => {
     if (p.layer !== "flat") items.push({ depth: p.depth ?? p.y + p.d, layer: p.layer === "under" ? 0 : 1, i: walls.length + i, paint: () => paintProp(px, p, ctx) });
@@ -16609,24 +16607,24 @@ var MASKS = /* @__PURE__ */ new WeakMap();
 function maskOf(g, hard) {
   if (!hard) return null;
   let m = MASKS.get(hard);
-  if (!m || m.length !== g.nx * g.ny) {
-    m = new Uint8Array(g.nx * g.ny);
-    for (const c of hard) m[c] = 1;
+  if (!m || m.a.length !== g.nx * g.ny || m.size !== hard.size) {
+    m = { a: new Uint8Array(g.nx * g.ny), size: hard.size };
+    for (const c of hard) m.a[c] = 1;
     MASKS.set(hard, m);
   }
-  return m;
+  return m.a;
 }
 var COSTS = /* @__PURE__ */ new WeakMap();
 function costsOf(g, soft) {
   if (!soft) return null;
   let m = COSTS.get(soft);
-  if (!m || m.length !== g.nx * g.ny) {
-    m = new Float64Array(g.nx * g.ny);
-    if (soft.get) for (const [c, w] of soft) m[c] = w || 0;
-    else for (const c of soft) m[c] = 2;
+  if (!m || m.a.length !== g.nx * g.ny || m.size !== soft.size) {
+    m = { a: new Float64Array(g.nx * g.ny), size: soft.size };
+    if (soft.get) for (const [c, w] of soft) m.a[c] = w || 0;
+    else for (const c of soft) m.a[c] = 2;
     COSTS.set(soft, m);
   }
-  return m;
+  return m.a;
 }
 var WORK_MAX = 15e4;
 function findPath(g, from, to, dyn = null) {
@@ -18139,6 +18137,14 @@ function decorItems(layout2, model, frame, px) {
       const cx = s.x;
       const side = i % 2 ? 1 : -1;
       if (a) {
+        const led = ledOf(a.state);
+        if (led) {
+          push(depth, 3, rectAt(px, cx, dy, DESK_H, 1.2, 20, 4), () => {
+            const X = Math.round(px.ox + (cx + side * 0.7) * T2);
+            const Y = Math.round(px.oy + (dy + 0.1) * T2 - DESK_H) - 3;
+            px.fill(X - 1, Y, X + 1, Y + 1, E(led));
+          });
+        }
         if (a.state === "working" && hash("mug" + pod.b.slug + i) % 3 < 2) push(depth, 3, rectAt(px, cx, dy, DESK_H + 5, 0.5, 14, 4), () => steam(px, cx - side * 0.65, dy + 0.65, DESK_H + 5, frame + hash(a.name)));
         const n = pileOf(a);
         if (n) {
@@ -18196,6 +18202,33 @@ function decorItems(layout2, model, frame, px) {
     });
   }
   return items;
+}
+var POOL = { working: [0.9, [0.35, 0.75, 1]], active: [0.9, [0.35, 0.75, 1]], waiting: [0.45, [1, 0.7, 0.3]] };
+function nightPools(px, layout2) {
+  const amb = PLAN_NIGHT_AMBIENT;
+  for (const pod of layout2.pods) {
+    for (const s of pod.seats) {
+      const pool = s.agent && POOL[s.agent.state];
+      if (!pool) continue;
+      const [p, c] = pool;
+      const [cx, cy] = px.P(s.x, s.y + 0.9, 14);
+      const rx = 34;
+      const ry = 24;
+      for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(px.h - 1, Math.ceil(cy + ry)); y++) {
+        const dy = (y - cy) / ry;
+        for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(px.w - 1, Math.ceil(cx + rx)); x++) {
+          const dx = (x - cx) / rx;
+          const q = 1 - dx * dx - dy * dy;
+          if (q <= 0) continue;
+          const f = q * q * p * 0.8;
+          const j = (y * px.w + x) * 4;
+          px.d[j] = Math.min(255, px.d[j] * (1 + c[0] * f / amb[0]));
+          px.d[j + 1] = Math.min(255, px.d[j + 1] * (1 + c[1] * f / amb[1]));
+          px.d[j + 2] = Math.min(255, px.d[j + 2] * (1 + c[2] * f / amb[2]));
+        }
+      }
+    }
+  }
 }
 function powerCutPlan(px, layout2, frame) {
   for (let y = 0; y < px.h; y++) for (let x = 0; x < px.w; x++) px.dim(x, y, 0.38);
@@ -18351,6 +18384,7 @@ function drawPlanScene(layout2, base, model, frame = 0, opts = null, frameBuffer
     it.run();
     reblit(px, base, it.depth, it.rect);
   }
+  if (night) nightPools(px, layout2);
   if (dim) {
     const { ox, oy } = layout2.origin;
     const boards = new Set(dim.boards || []);
@@ -26514,7 +26548,7 @@ var baseKey = (layout2, model) => {
   BASE_KEYS.set(model, { layout: layout2, key });
   return key;
 };
-var baseKeyOf = (layout2, model) => JSON.stringify([
+var baseKeyOf = (layout2, model) => layout2.plan ? planBaseKey(layout2, model) : JSON.stringify([
   layout2.W,
   layout2.H,
   layout2.planKey ?? null,

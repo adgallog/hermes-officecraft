@@ -10,7 +10,8 @@ import { sprite } from '../raster.js'
 import { steam } from '../furniture.js'
 import { hash } from '../util.js'
 import { DESK_H, SEAT_GAP, T } from './constants.js'
-import { PLAN } from './palette.js'
+import { ledOf } from './art.js'
+import { PLAN, PLAN_NIGHT_AMBIENT } from './palette.js'
 import { pbox } from './raster.js'
 
 const SHEET = { t: hx('#fbf8f1'), f: hx('#d8d2c6'), o: PLAN.line }
@@ -34,6 +35,15 @@ export function decorItems(layout, model, frame, px) {
       const cx = s.x
       const side = i % 2 ? 1 : -1
       if (a) {
+        // the LED of its screen: the colour of its state (the base draws every screen off)
+        const led = ledOf(a.state)
+        if (led) {
+          push(depth, 3, rectAt(px, cx, dy, DESK_H, 1.2, 20, 4), () => {
+            const X = Math.round(px.ox + (cx + side * 0.7) * T)
+            const Y = Math.round(px.oy + (dy + 0.1) * T - DESK_H) - 3
+            px.fill(X - 1, Y, X + 1, Y + 1, E(led))
+          })
+        }
         // a hot cup: the one of a bot at work (the mug is on the desk when the seat's hash says so, as the painter drew it)
         if (a.state === 'working' && hash('mug' + pod.b.slug + i) % 3 < 2) push(depth, 3, rectAt(px, cx, dy, DESK_H + 5, 0.5, 14, 4), () => steam(px, cx - side * 0.65, dy + 0.65, DESK_H + 5, frame + hash(a.name)))
         // the pile of folders: one per running card beyond the first, between the screens and the keyboard
@@ -95,6 +105,35 @@ export function decorItems(layout, model, frame, px) {
     })
   }
   return items
+}
+
+const POOL = { working: [0.9, [0.35, 0.75, 1]], active: [0.9, [0.35, 0.75, 1]], waiting: [0.45, [1, 0.7, 0.3]] }
+/** At night, the light of the screen of every bot at work on its desk: a warm or cold pool, as the baked light of the old base did it, laid over the finished frame. */
+export function nightPools(px, layout) {
+  const amb = PLAN_NIGHT_AMBIENT
+  for (const pod of layout.pods) {
+    for (const s of pod.seats) {
+      const pool = s.agent && POOL[s.agent.state]
+      if (!pool) continue
+      const [p, c] = pool
+      const [cx, cy] = px.P(s.x, s.y + 0.9, 14)
+      const rx = 34
+      const ry = 24
+      for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(px.h - 1, Math.ceil(cy + ry)); y++) {
+        const dy = (y - cy) / ry
+        for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(px.w - 1, Math.ceil(cx + rx)); x++) {
+          const dx = (x - cx) / rx
+          const q = 1 - dx * dx - dy * dy
+          if (q <= 0) continue
+          const f = q * q * p * 0.8
+          const j = (y * px.w + x) * 4
+          px.d[j] = Math.min(255, px.d[j] * (1 + (c[0] * f) / amb[0]))
+          px.d[j + 1] = Math.min(255, px.d[j + 1] * (1 + (c[1] * f) / amb[1]))
+          px.d[j + 2] = Math.min(255, px.d[j + 2] * (1 + (c[2] * f) / amb[2]))
+        }
+      }
+    }
+  }
 }
 
 /** The room goes dark; the exit sign above the street door stays on (the plan office's power cut). */

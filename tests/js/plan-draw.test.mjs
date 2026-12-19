@@ -92,7 +92,7 @@ test('the pieces the base records are real: every pixel in bounds, sorted, and o
   assert.ok(desk, 'the desk of the seat is a recorded piece')
   let same = 0
   for (const i of desk.idx) if (frame.d[i * 4] === base.d[i * 4] && frame.d[i * 4 + 1] === base.d[i * 4 + 1] && frame.d[i * 4 + 2] === base.d[i * 4 + 2]) same++
-  assert.equal(same, desk.idx.length, 'nothing of the desk is under a bot')
+  assert.ok(desk.idx.length - same <= 4, 'nothing of the desk is under a bot (but the 2 x 1 px LED of its screen, drawn per frame)')
 })
 
 test('the plan dispatch leaves the isometric offices alone: a large office is still built and drawn by the isometric code', () => {

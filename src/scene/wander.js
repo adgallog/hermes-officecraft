@@ -253,21 +253,21 @@ const MASKS = new WeakMap()
 function maskOf(g, hard) {
   if (!hard) return null
   let m = MASKS.get(hard)
-  if (!m || m.length !== g.nx * g.ny) { m = new Uint8Array(g.nx * g.ny); for (const c of hard) m[c] = 1; MASKS.set(hard, m) }
-  return m
+  if (!m || m.a.length !== g.nx * g.ny || m.size !== hard.size) { m = { a: new Uint8Array(g.nx * g.ny), size: hard.size }; for (const c of hard) m.a[c] = 1; MASKS.set(hard, m) }   // a set that grew since (a bot blocks cells during a step) is read again
+  return m.a
 }
 /** What each cell costs more, as a number per cell: the same for a Set (2 more) and a Map (the cost of the cell); null: nothing. */
 const COSTS = new WeakMap()
 function costsOf(g, soft) {
   if (!soft) return null
   let m = COSTS.get(soft)
-  if (!m || m.length !== g.nx * g.ny) {
-    m = new Float64Array(g.nx * g.ny)
-    if (soft.get) for (const [c, w] of soft) m[c] = w || 0
-    else for (const c of soft) m[c] = 2
+  if (!m || m.a.length !== g.nx * g.ny || m.size !== soft.size) {   // the planner adds to the grid's soft set during a step (block()): a set that grew is read again
+    m = { a: new Float64Array(g.nx * g.ny), size: soft.size }
+    if (soft.get) for (const [c, w] of soft) m.a[c] = w || 0
+    else for (const c of soft) m.a[c] = 2
     COSTS.set(soft, m)
   }
-  return m
+  return m.a
 }
 
 /** The plan office only: the cells the searches of one step of the planner may expand in all (its grid is up to 20 000 cells and a visit that finds no way round the others floods it once for each try): past it, the visits that are not a duty wait for the next step (they try again in 3 s). */

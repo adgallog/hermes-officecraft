@@ -8,7 +8,7 @@ import { haloOf, screenLight } from '../furniture.js'
 import { restPose } from '../wander.js'
 import { COL } from './base.js'
 import { T } from './constants.js'
-import { decorItems, powerCutPlan } from './decor.js'
+import { decorItems, nightPools, powerCutPlan } from './decor.js'
 import { gatewayDown } from '../model.js'
 import { PLAN, PLAN_WASH, PLAN_WASH_ALPHA } from './palette.js'
 import { PlanPx, paint, pbox } from './raster.js'
@@ -145,6 +145,7 @@ export function drawPlanScene(layout, base, model, frame = 0, opts = null, frame
     it.run()
     reblit(px, base, it.depth, it.rect)
   }
+  if (night) nightPools(px, layout)
   // the project filter: the clusters of the other projects are washed, whoever sits there (the bots of the common room were washed one by one)
   if (dim) {
     const { ox, oy } = layout.origin

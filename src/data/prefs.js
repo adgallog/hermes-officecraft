@@ -47,9 +47,13 @@ export function initPrefs(ctx) {
   $seatChoice.set(isSeatChoice(seating) ? seating : 'relays')
   let size = storage?.get?.('officeSize', DEFAULT_OFFICE_SIZE)
   // MIGRATION (once): 'large' was the default of version 1, not always a choice: it becomes the plan office. 'compact' was chosen on purpose and stays; a 'large' picked afterwards stays.
+  // A storage that throws (full, denied) never stops the start: the value is then the one in memory, and the migration runs again at the next launch.
   if (storage && Number(storage.get?.('officeSizeV', 1)) < OFFICE_SIZE_VERSION) {
-    if (size === 'large') { size = 'plan'; storage.set?.('officeSize', size) }
-    storage.set?.('officeSizeV', OFFICE_SIZE_VERSION)
+    if (size === 'large') size = 'plan'
+    try {
+      if (size !== storage.get?.('officeSize', DEFAULT_OFFICE_SIZE)) storage.set?.('officeSize', size)
+      storage.set?.('officeSizeV', OFFICE_SIZE_VERSION)
+    } catch { /* kept in memory */ }
   }
   $officeSize.set(isOfficeSize(size) ? size : DEFAULT_OFFICE_SIZE)
 }
@@ -108,4 +112,5 @@ export function setOfficeSize(value) {
   const next = isOfficeSize(value) ? value : DEFAULT_OFFICE_SIZE
   $officeSize.set(next)
   storage?.set?.('officeSize', next)   // explicit value, never removed (same rule as the other keys)
+  storage?.set?.('officeSizeV', OFFICE_SIZE_VERSION)   // a choice made on purpose: the migration of an old « large » is over
 }
