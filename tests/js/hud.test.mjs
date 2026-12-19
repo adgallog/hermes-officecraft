@@ -363,7 +363,7 @@ test('the scene keeps its model while the fingerprint is unchanged (no layout, n
   const scene = src('src/ui/OfficeScene.jsx')
   assert.match(scene, /const factsKey = useMemo\(\(\) => sceneFacts\(fresh\), \[fresh\]\)/)
   assert.match(scene, /if \(kept\.current\.key !== factsKey\) kept\.current = \{ key: factsKey, model: fresh \}/)
-  assert.match(scene, /const layout = useMemo\(\(\) => layoutScene\(model\), \[model\]\)/)
+  assert.match(scene, /const layout = useMemo\(\(\) => layoutScene\(model, aspect \? \{ aspect \} : \{\}\), \[model, aspect\]\)/)
   assert.match(src('src/scene/wardrobe.js'), /ROLE_MEMO/)
   assert.match(src('src/scene/kits.js'), /KIT_MEMO/)
 })

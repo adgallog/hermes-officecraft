@@ -8,8 +8,9 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { ZONE_IDS, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, dragOver, drawScene, fittedView, hotspots, isTypingTarget, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, normalizeView, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, wheelAccumulate, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
-import { TW2 } from '../scene/constants.js'
+import { ZONE_IDS, aspectBucket, anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, clampView, cropOf, cropScale, decorMap, densityOf, dimOf, dragOver, drawScene, fittedView, hotspots, isTypingTarget, islandSpots, labelOf, layoutScene, liftOf, listBelowOf, needsAnimation, normalizeView, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, stepStop, toSceneModel, upscale, wheelAccumulate, withMotion, zoneOfSpot, zoomAt, zoomStops } from '../scene/index.js'
+import { DEFAULT_ASPECT } from '../scene/plan/constants.js'
+import { spanPx } from '../scene/proj.js'
 import { zoneLabel } from '../scene/zones.js'
 import { packsVersion, subscribePacks } from '../scene/spritePacks.js'
 import { pileTip } from '../scene/pile.js'
@@ -30,8 +31,9 @@ import { useT } from './useT.js'
 // the page hangs its own state dot and label above every head, so the canvas draws no state crystal there (the postcard, which has no HUD, keeps it)
 const HUD_SPRITES = Object.freeze({ art: true, marker: false })
 const ACCENT = { at: -Infinity, rgb: null, el: null, g: null }
-/** The zoom of this session (memory only, never stored): { size: the office size it was made for, view: { S, px, py } }. Another size of office resets it. */
+/** The zoom of this session (memory only, never stored): { size: the office size it was made for (the plan office: and its aspect bucket), view: { S, px, py } }. Another size of office, or another room plan, resets it. */
 const SESSION_ZOOM = { size: null, view: null }
+const PLAN_SNAP = 0.03   // the plan office fills its pane: a whole number of device pixels per art pixel only when it wastes less than this share of it
 const DRAG_MIN = 4   // px a pointer must travel before it drags the scene (under it, it is still a click)
 const NAME_MIN = 40   // an island's name is ellipsised down to this width (about five letters), no further: then the label drops its ring, then folds into its dot (the whole name stays in its title)
 const TIP_LEAVE_MS = 350   // the pointer may cross the gap between a spot and its tooltip to reach it
@@ -92,7 +94,7 @@ const baseKey = (layout, model) => {
 }
 const baseKeyOf = (layout, model) =>
   JSON.stringify([
-    layout.W, layout.H, model.night, model.decor, model.seating,
+    layout.W, layout.H, layout.planKey ?? null, model.night, model.decor, model.seating,
     layout.pods.map(p => p.seats.map(s => s.agent?.name ?? null)),   // who sits where (the Seating function moves the neighbours, hence the lights and shadows)
     layout.lounge.seats.map(s => [s.spot ?? null, s.agent.name]),   // and who is away from their desk, and on which place of the common room
     model.agents.map(a => [a.name, a.home, a.state, a.sleepy, a.roleOverride, a.modelRole, a.description, a.skills, a.copiedSkills]),
@@ -195,6 +197,12 @@ function ZoneTag({ id, count, dim, t }) {
   )
 }
 
+/** A second place for the label of a room of the plan office, when its north edge is taken: over the south edge, on the floor of the room. */
+const planSouthSpot = (layout, zone, zl, tile) => {
+  const [x, y] = project(layout, zl.x, zone.y0 + zone.d - 1.0, 0)
+  return { a: [x, y], span: zl.span * tile, kind: 'floor', slope: 0, drop: [-40, -4] }
+}
+
 const say = (t, parts) => (parts ? t(...parts) : '')
 
 /** The project's colour square before a group of the list (the same square as the island, the dock and the cards). */
@@ -212,7 +220,7 @@ function ListDot({ slug }) {
 const ROOM_BUDGET_MS = 16
 const roomClock = () => performance.now()
 
-export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = 'auto', readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, officeSize = 'compact' }) {
+export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = 'auto', readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, officeSize = 'plan' }) {
   const t = useT()
   const thoughtId = useId()   // the hidden text of an agent's thought, reached by aria-describedby
   const boxRef = useRef(null)
@@ -272,16 +280,22 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const kept = useRef({ key: null, model: null })
   if (kept.current.key !== factsKey) kept.current = { key: factsKey, model: fresh }
   const model = kept.current.model
-  const layout = useMemo(() => layoutScene(model), [model])
+  // the plan office is laid out for the shape of its pane: the nearest aspect bucket (with hysteresis, so a window dragged does not re-lay the rooms at every pixel)
+  const planOn = officeSize === 'plan' && !model.classic
+  const aspectRef = useRef(null)
+  const aspect = !planOn ? null : size.w > 0 && size.h > 0 ? aspectBucket(size.w / size.h, aspectRef.current) : aspectRef.current ?? DEFAULT_ASPECT
+  aspectRef.current = aspect
+  const layout = useMemo(() => layoutScene(model, aspect ? { aspect } : {}), [model, aspect])
   const people = countPeople(layout)
   // fitted: the scene as it always was (as big as the pane lets it, or the list). zoomed: the user asked for more (wheel, +, drag): the scene is drawn whatever
   // the fitted view would say (never the list), at a whole number of device pixels per art pixel, in a window of the pane (src/scene/view.js)
-  const listBelow = listBelowOf(layout.large === true)
-  const fitted = chooseView({ availW: size.w, availH: size.h, W: layout.W, H: layout.H, dpr, people, listBelow })
+  const listBelow = listBelowOf(layout.large === true || layout.plan === true)
+  const fitted = chooseView({ availW: size.w, availH: size.h, W: layout.W, H: layout.H, dpr, people, listBelow, snap: layout.plan ? PLAN_SNAP : undefined })
   const geo = { W: layout.W, H: layout.H, vw: size.w, vh: size.h, dpr }
-  const [zoomState, setZoomState] = useState(() => (SESSION_ZOOM.size === officeSize ? SESSION_ZOOM.view : null))
-  const setZoom = useCallback(v => { SESSION_ZOOM.size = officeSize; SESSION_ZOOM.view = v; setZoomState(v) }, [officeSize])
-  useEffect(() => { if (SESSION_ZOOM.size !== officeSize) { SESSION_ZOOM.size = officeSize; SESSION_ZOOM.view = null; setZoomState(null) } }, [officeSize])   // another size of office: back to the fitted view
+  const zoomKey = `${officeSize}:${layout.planKey ?? ''}`   // the zoom belongs to one office and, for the plan, to one arrangement of its rooms
+  const [zoomState, setZoomState] = useState(() => (SESSION_ZOOM.size === zoomKey ? SESSION_ZOOM.view : null))
+  const setZoom = useCallback(v => { SESSION_ZOOM.size = zoomKey; SESSION_ZOOM.view = v; setZoomState(v) }, [zoomKey])
+  useEffect(() => { if (SESSION_ZOOM.size !== zoomKey) { SESSION_ZOOM.size = zoomKey; SESSION_ZOOM.view = null; setZoomState(null) } }, [zoomKey])   // another size of office, or another plan: back to the fitted view
   // the saved zoom is read on the current device pixel ratio (whole device pixels per art pixel), and the canvas, the HUD and the crop all take their scale from it.
   // A zoom that is no closer than the fitted view (the window grew) is the fitted view.
   const zvRaw = zoomState && size.w > 0 && size.h > 0 ? normalizeView(zoomState, geo) : null
@@ -318,7 +332,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // postcard) does not know it. Built after the room is painted, once per structure / light / size step (a resize is debounced).
   // the building, not the canvas, is centred in the frame (the canvas keeps its headroom above the walls): the room is lifted by that much
   const lift = asScene && !zoomed ? liftOf(layout, S) : 0
-  const bleed = useMemo(() => (asScene && !zoomed ? bleedOf({ availW: size.w, availH: size.h, W: layout.W, H: layout.H, S, shift: lift }) : null), [asScene, zoomed, size.w, size.h, layout.W, layout.H, S, lift])
+  const bleed = useMemo(() => (asScene && !zoomed && !layout.plan ? bleedOf({ availW: size.w, availH: size.h, W: layout.W, H: layout.H, S, shift: lift }) : null), [asScene, zoomed, layout.plan, size.w, size.h, layout.W, layout.H, S, lift])
   const groundKey = bleed ? JSON.stringify([layout.X, layout.Y, layout.lounge.x0, layout.W, layout.H, layout.origin, !!model.night, bleed]) : ''
   const groundRef = useRef(null)
   const groundBuf = useRef(null)
@@ -435,7 +449,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const stage = stageRef.current
     if (!asScene || !hud || !stage) return
     // the sprites are boxed where the bots stand now (the room's key), the decor is the layout's: the key of the room is in the key of the boxes only
-    const gkey = `${baseKey(layout, model)}|${baseRef.current.base ? 1 : 0}`
+    const gkey = `${baseKey(layout, model)}|${baseRef.current.base ? 1 : 0}`   // (the plan's key is in baseKey: layout.planKey)
     const skey = `${gkey}|${roomKey}|${packs}`
     if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: '', sprites: null, frac: decorMap(layout, baseRef.current.base?.d || null), solids: solidRects(layout) }
     if (geomRef.current.skey !== skey) { geomRef.current.skey = skey; geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES) }
@@ -459,11 +473,14 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const bas = new Map(boardAnchors(layout).map(b => [b.slug, b]))
     const hallLabel = layout.lounge.label ?? { x: layout.lounge.x0 + 2, y: 5.2, span: 1.6 }   // the middle of the front edge of the common room
     const [hx0, hy0] = project(layout, hallLabel.x, hallLabel.y, 0)
+    const tile = spanPx(layout)
+    const level = layout.plan ? { slope: 0 } : {}   // the plan office has no slope: a label hangs under a level edge
     const islands = zones.map(z => {
       const hall = z.hasAttribute('data-hall')
       const b = hall ? null : bas.get(z.dataset.board)
       const zone = z.dataset.zid ? zoneBy.get(z.dataset.zid) : null
-      const [zx0, zy0] = zone ? project(layout, zone.id === 'rest' ? hallLabel.x : zoneLabel(zone).x, zone.id === 'rest' ? hallLabel.y : zoneLabel(zone).y, 0) : [hx0, hy0]
+      const zl = zone ? (zone.label ?? (zone.id === 'rest' ? hallLabel : zoneLabel(zone))) : hallLabel   // a room of the plan office carries its own label spot
+      const [zx0, zy0] = zone ? project(layout, zl.x, zl.y, 0) : [hx0, hy0]
       // the label in each of its sizes, at its natural width; a size with a name also says how narrow it may get (the name is ellipsised, never the rest)
       z.style.width = ''
       const nm = z.querySelector('b')
@@ -475,7 +492,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       })
       // the front edge of its rug, else (the floor there is taken) the head of its board on the back wall
       return hall
-        ? { key: keyOf(z), sizes, spots: [{ a: [zx0, zy0], span: (zone && zone.id !== 'rest' ? zoneLabel(zone).span : hallLabel.span) * TW2, kind: 'floor' }] }
+        ? { key: keyOf(z), sizes, spots: [{ a: [zx0, zy0], span: zl.span * tile, kind: 'floor', ...level }, ...(zone && layout.plan ? [planSouthSpot(layout, zone, zl, tile)] : [])] }
         : { key: z.dataset.board, sizes, spots: islandSpots(b) }
     })
     const res = placeLabels({ agents, islands, sprites, frac, solids, S, size: { w: layout.W * S, h: layout.H * S } })
@@ -695,7 +712,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   }
 
   const stops = zoomStops(fitted.scale, dpr)   // the stops of the wheel, the keys and the buttons (the top one follows the device pixel ratio)
-  const hallName = layout.large ? t('zone.rest') : t('hall')   // the common room of the large office is its Lounge zone
+  const hallName = layout.large || layout.plan ? t('zone.rest') : t('hall')   // the common room of the large office is its Lounge zone
   let body = null
   if (asScene) {
     const at = (x, y) => [x * S, y * S]
@@ -782,7 +799,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
         onLostPointerCapture={onUp}
         onDoubleClick={fitOnFloor}
       >
-        {ground && !zoomed ? (
+        {ground && !zoomed && !layout.plan ? (
           <canvas
             ref={groundRef}
             className="oc-ground"
@@ -808,7 +825,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
           <svg ref={leadsRef} className="oc-leads" width={layout.W * S} height={layout.H * S} aria-hidden="true" focusable="false" />
           {stations}
           {islands}
-          {layout.large ? ZONE_IDS.map(id => <ZoneTag key={id} id={id} count={zoneCounts.get(id) || 0} dim={Boolean(filter)} t={t} />) : <Island hall count={layout.lounge.seats.length} dim={Boolean(filter)} t={t} />}
+          {layout.large || layout.plan ? ZONE_IDS.map(id => <ZoneTag key={id} id={id} count={zoneCounts.get(id) || 0} dim={Boolean(filter)} t={t} />) : <Island hall count={layout.lounge.seats.length} dim={Boolean(filter)} t={t} />}
           {spots.map(sp => {
             const label = say(t, tipFor(sp).name)
             const box = hitBox({ left: sp.rect.x * S, top: sp.rect.y * S, width: sp.rect.w * S, height: sp.rect.h * S })   // never under 24 CSS px

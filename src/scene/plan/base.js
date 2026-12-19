@@ -73,6 +73,7 @@ export function buildPlanBase(layout, model) {
   walls.forEach((w, i) => items.push({ depth: w.y1, layer: 0, i, paint: () => paintWall(px, w, glassOf(w), night) }))
   const ctx = {
     night,
+    decor: model.decor || {},
     podOf: slug => pods.find(p => p.b.slug === slug) || null,
     stateAt: (slug, seat) => { const p = pods.find(q => q.b.slug === slug); const a = p && p.seats[seat] ? p.seats[seat].agent : null; return a ? a.state : null }
   }

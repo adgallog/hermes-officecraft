@@ -433,6 +433,32 @@ export function layoutPlan(model, opt = {}) {
   }
   for (let x = open.x0 + 1.0; x < open.x1 - 1.6; x += 11) { plant(open, q4(x), q4(open.y0 + 0.5)); plant(open, q4(x + 5.5), q4(open.y1 - 1.6)) }
 
+  // the game layer's pieces that stand on the floor of the common room (the season's, the mascot's): on a free spot of it, never where somebody sits, walks in or out
+  const decor = model.decor || {}
+  const restRoom = room('rest')
+  const freeSlot = (w, d) => {
+    for (let y = restRoom.y1 - 0.95 - d; y >= restRoom.y0 + 0.4; y -= 0.5) {
+      for (let x = restRoom.x1 - 0.6 - w; x >= restRoom.x0 + 0.5; x -= 0.5) {
+        const b = rect(x, y, x + w, y + d)
+        if (clear.some(c => overlaps(b, c)) || pockets.some(c => overlaps(b, c, 0.3))) continue
+        if (props.some(p => p.layer !== 'flat' && p.room === restRoom.id && overlaps(b, boxOf(p), 0.35))) continue
+        if (spots.some(s => s.x > b.x0 - 0.9 && s.x < b.x1 + 0.9 && s.y > b.y0 - 0.9 && s.y < b.y1 + 0.9)) continue
+        return { x: q4(x), y: q4(y) }
+      }
+    }
+    return null
+  }
+  if (!decor.sober) {
+    if (decor.season === 'xmas' || decor.season === 'halloween') {
+      const s = freeSlot(1.0, 0.9)
+      if (s) add(restRoom, 'decor.season', decor.season === 'xmas' ? 'tree' : 'pumpkin', s.x, s.y, 1.0, 0.9, decor.season === 'xmas' ? 30 : 8)
+    }
+    if (decor.mascotMood) {
+      const s = freeSlot(0.9, 0.7)
+      if (s) add(restRoom, 'decor.mascot', 'mascot', s.x, s.y, 0.9, 0.7, 10, 'over', { data: { mood: decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood } })
+    }
+  }
+
   // the common room's seats: who sits where
   const slots = slotsByZone(agents.map(a => a.name), spots)
   const seats = []
@@ -479,8 +505,11 @@ function fixedProps(room, add) {
   add(entry, 'entry.mat', 'mat', ex - 1.0, entry.y1 - 1.6, 2.0, 0.9, 0, 'flat')
   add(entry, 'entry.mail', 'mail', entry.x0 + 0.6, entry.y0 + 0.35, 1.6, 0.4, 26)
   add(entry, 'entry.counter', 'reception', entry.x0 + 0.6, entry.y0 + 2.0, ex - 2.0 - (entry.x0 + 0.6), 0.9, 14)
+  add(entry, 'entry.trophy', 'trophy', entry.x1 - 2.4, entry.y0 + 0.3, 1.8, 0.5, 40)
   add(entry, 'entry.sofa', 'sofaBackView', ex + 1.9, entry.y0 + 2.0, 2.2, 0.8, 14, 'over', { data: { hue: 'teal' } })
   const svc = room('service')
+  add(svc, 'svc.breaker', 'breaker', svc.x1 - 1.4, svc.y0 + 0.3, 0.8, 0.3, 22)
+  add(svc, 'svc.crons', 'cronboard', svc.x1 - 3.4, svc.y0 + 0.3, 1.8, 0.2, 24)
   const y1 = svc.y1 - 0.95
   let x = svc.x0 + 0.5
   add(svc, 'svc.lockers', 'lockers', x, y1 - 0.7, 2.4, 0.7, 34); x += 2.4 + 0.4

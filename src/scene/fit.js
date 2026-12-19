@@ -20,13 +20,15 @@ export const densityOf = (scale, people = 0) => ({ dense: people > 14 || (people
  *  - whole device pixels per art pixel when that wastes at most 10 % of the pane, else fill it (nearest neighbour stays crisp enough);
  *  - between LIST_BELOW and 1 the scene shrinks (no sideways scroll) and labels go dense.
  */
-export function fitScale({ availW, availH, W, H, dpr = 1, people = 0, listBelow = LIST_BELOW }) {
+export function fitScale({ availW, availH, W, H, dpr = 1, people = 0, listBelow = LIST_BELOW, snap = 0.1 }) {
   const exact = Math.min(availW / W, availH / H)
   if (!(exact >= listBelow)) return { mode: 'list', scale: exact > 0 ? exact : 0, dense: false, compact: false }
   const d = dpr > 0 ? dpr : 1
   const whole = Math.floor(exact * d) / d
-  const fit = whole >= exact * 0.9 ? whole : Math.floor(exact * 10) / 10
-  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(listBelow, Math.floor(exact * 20) / 20)
+  // `snap`: how much of the pane a whole-pixel scale may waste. The iso offices keep 10 % (steps of a tenth); the plan office fills the pane (3 %, steps of a hundredth)
+  const fine = snap < 0.1
+  const fit = whole >= exact * (1 - snap) ? whole : Math.floor(exact * (fine ? 100 : 10)) / (fine ? 100 : 10)
+  const scale = fit >= 1 ? Math.min(4, fit) : Math.max(listBelow, Math.floor(exact * (fine ? 100 : 20)) / (fine ? 100 : 20))
   return { mode: 'scene', scale, ...densityOf(scale, people) }
 }
 
@@ -92,6 +94,7 @@ export function upscale(src, W, H, out, w, h) {
  * The headroom that remains is empty canvas (the ground is a separate layer, the labels sit below the wall tops): nothing the page draws is cut.
  */
 export function liftOf(layout, S) {
+  if (layout.plan) return 0   // the plan office has no headroom: the building fills its canvas
   const top = layout.origin.oy - WH
   const bottom = layout.H - (layout.origin.oy + (layout.X + layout.Y) * TH2 + SLAB)
   return Math.max(0, Math.round(((top - bottom) / 2) * S))

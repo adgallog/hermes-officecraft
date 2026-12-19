@@ -8,7 +8,9 @@ import { haloOf, screenLight } from '../furniture.js'
 import { restPose } from '../wander.js'
 import { COL } from './base.js'
 import { T } from './constants.js'
-import { PLAN } from './palette.js'
+import { decorItems, powerCutPlan } from './decor.js'
+import { gatewayDown } from '../model.js'
+import { PLAN, PLAN_WASH, PLAN_WASH_ALPHA } from './palette.js'
 import { PlanPx, paint, pbox } from './raster.js'
 
 const CHAIR_PULL = 0.34
@@ -75,6 +77,18 @@ export function drawPlanScene(layout, base, model, frame = 0, opts = null, frame
   // what is drawn, with its depth (the front edge of its foot, y), the rectangle it may touch and a function
   const items = []
   const push = (depth, order, rect, run) => items.push({ depth, order, rect, run })
+  const dim = model.dim || null   // { boards: [slug], hall, project }: what the project filter washes
+  const wash = night ? PLAN_WASH.night : PLAN_WASH.day
+  const washHall = a => Boolean(dim?.hall) && (dim.project == null || a.home !== dim.project)
+  // what a function paints is washed (the pixels it put, not the floor under them)
+  const washed = (on, fn) => {
+    if (!on) { fn(); return }
+    px.rec = []
+    fn()
+    const r = px.rec
+    px.rec = null
+    for (const i of r) px.mix(i % px.w, Math.floor(i / px.w), wash, PLAN_WASH_ALPHA)
+  }
   const sprite = (a, x, y, z, facing, kind, pose, step, seat) => {
     const [ax, ay] = px.P(x, y, z)
     const spr = agentSpriteKept(a, facing, frame, kind, pose || seat ? { ...sprOpt, ...(pose ? { pose, step } : {}), ...(seat ? { seat } : {}) } : sprOpt)
@@ -113,7 +127,7 @@ export function drawPlanScene(layout, base, model, frame = 0, opts = null, frame
     push(sp.y, 2, spriteRect(sp.x, sp.y, sp.z), () => {
       halo(px, sp.x, sp.y, a.state, frame)
       if (a.name === selected) ring(px, sp.x, sp.y, a.state)
-      sprite(a, sp.x, sp.y, sp.z, 'front', sp.kind === 'sofa' ? 'sofa' : undefined, pose, 0, sp.kind === 'sofa' ? undefined : sp.kind)
+      washed(washHall(a), () => sprite(a, sp.x, sp.y, sp.z, 'front', sp.kind === 'sofa' ? 'sofa' : undefined, pose, 0, sp.kind === 'sofa' ? undefined : sp.kind))
     })
   }
   for (const w of layout.walkers || []) {
@@ -122,13 +136,28 @@ export function drawPlanScene(layout, base, model, frame = 0, opts = null, frame
     push(w.y, 2, spriteRect(w.x, w.y, SEAT_Z), () => {
       halo(px, w.x, w.y, a.state, frame)
       if (a.name === selected) ring(px, w.x, w.y, a.state)
-      sprite(a, w.x, w.y, SEAT_Z, w.facing, undefined, 'walk', w.step)
+      washed(washHall(a), () => sprite(a, w.x, w.y, SEAT_Z, w.facing, undefined, 'walk', w.step))
     })
   }
+  items.push(...decorItems(layout, model, frame, px))
   items.sort((a, b) => a.depth - b.depth || a.order - b.order)
   for (const it of items) {
     it.run()
     reblit(px, base, it.depth, it.rect)
   }
+  // the project filter: the clusters of the other projects are washed, whoever sits there (the bots of the common room were washed one by one)
+  if (dim) {
+    const { ox, oy } = layout.origin
+    const boards = new Set(dim.boards || [])
+    for (const p of layout.pods) {
+      if (!boards.has(p.b.slug)) continue
+      const x0 = Math.max(0, Math.round(ox + (p.x0 - 0.3) * T))
+      const x1 = Math.min(px.w, Math.round(ox + (p.x0 + p.w + 0.3) * T))
+      const y0 = Math.max(0, Math.round(oy + p.y0 * T - 60))
+      const y1 = Math.min(px.h, Math.round(oy + (p.y0 + p.d + 0.1) * T))
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px.mix(x, y, wash, PLAN_WASH_ALPHA)
+    }
+  }
+  if (gatewayDown(model.ops)) powerCutPlan(px, layout, frame)
   return { W: layout.W, H: layout.H, d: px.d }
 }

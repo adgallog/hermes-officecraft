@@ -109,9 +109,9 @@ export function cardProgress(agent, nowMs) {
 export const tagSaysState = tag => tag?.kind === 'waiting' || tag?.kind === 'stale'
 
 /** Scene or list, and how dense the labels are. `box`: free CSS pixels of the pane; `art`: layout.W/H. */
-export function chooseView({ availW, availH, W, H, dpr = 1, people = 0, listBelow }) {
+export function chooseView({ availW, availH, W, H, dpr = 1, people = 0, listBelow, snap }) {
   if (!(availW > 0) || !(availH > 0)) return { mode: 'pending', scale: 0, dense: false, compact: false }
-  return fitScale({ availW, availH, W, H, dpr, people, listBelow })
+  return fitScale({ availW, availH, W, H, dpr, people, listBelow, ...(snap ? { snap } : {}) })
 }
 
 /** Placed agents, whichever room they sit in. */

@@ -13,6 +13,8 @@ import { agentSprite } from './agent.js'
 import { floorProps } from './floorprops.js'
 import { loungeFurniture, restingFacing } from './layout.js'
 import { restPose } from './wander.js'
+import { projOf } from './proj.js'
+import { planDecorMap, planSolidRects } from './plan/labels.js'
 import { DESK_Z, PART_H, SEAT_Z, STRIP_PITCH, TD, TH2, TW2, WH, projectAt } from './constants.js'
 
 /** What a label says: the display name and the card's code (nothing else; no state word, no time, no count). */
@@ -57,7 +59,7 @@ function hull(points) {
 
 /** The boxes of the characters (bubble and crystal included: two frames of the sprite), in art pixels: [{ name, state, x0, y0, x1, y1 }]. */
 export function spriteBoxes(layout, opt) {
-  const { ox, oy } = layout.origin
+  const { project } = projOf(layout)
   const out = []
   const add = (a, x, y, z, facing, kind, pose = null) => {
     let x0 = 99
@@ -72,7 +74,7 @@ export function spriteBoxes(layout, opt) {
         x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy)
       }
     }
-    const [ax, ay] = projectAt(ox, oy, x, y, z).map(Math.round)
+    const [ax, ay] = project(x, y, z).map(Math.round)
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 })
   }
   for (const p of layout.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, restingFacing(layout, s.row ? 'back' : 'front'))
@@ -118,6 +120,7 @@ function decorHulls(layout) {
  * horizontal strips of the projected solids ({ x0, y0, x1, y1 }, 2 px high). Rectangles, so the placer works on rectangles whatever the art is.
  */
 export function solidRects(layout) {
+  if (layout.plan) return planSolidRects(layout)
   const { ox, oy } = layout.origin
   const P = (x, y, z) => projectAt(ox, oy, x, y, z)
   const hulls = decorHulls(layout)
@@ -153,6 +156,7 @@ export function solidRects(layout) {
  * `d`: the baked base's pixels (RGBA, W x H). Returns a function `frac(rect)` -> share of the rectangle (art pixels) that is decor, 0..1.
  */
 export function decorMap(layout, d) {
+  if (layout.plan) return planDecorMap(layout)
   const { W, H, X, Y } = layout
   const { ox, oy } = layout.origin
   const P = (x, y, z) => projectAt(ox, oy, x, y, z)
@@ -251,8 +255,8 @@ const SLOPE = TH2 / TW2
  * back wall (a label sits on its own board and never on another's).
  */
 export const islandSpots = b => [
-  { a: [b.sx, b.sy], span: b.span, kind: 'floor' },
-  { a: [b.wx, b.wy], span: b.wspan, drop: [2, 60], kind: 'wall' }
+  { a: [b.sx, b.sy], span: b.span, kind: 'floor', ...(b.slope != null ? { slope: b.slope } : {}) },
+  { a: [b.wx, b.wy], span: b.wspan, drop: [2, 60], kind: 'wall', ...(b.slope != null ? { slope: b.slope } : {}) }
 ]
 
 /** The rank of a label's mode when two places compete: a name that reads beats a ring alone. */
@@ -273,7 +277,7 @@ export function placeIsland({ sizes, spots, a, span, drop, solid, soft = [], ins
   const list = widthsOf(sizes)
   const tries = (spots || [{ a, span, drop, kind: 'floor' }]).map((sp, order) => {
     const [first, last] = sp.drop || [3, 56]
-    const edgeAt = x => ({ x, y: sp.a[1] + (x - sp.a[0]) * SLOPE })
+    const edgeAt = x => ({ x, y: sp.a[1] + (x - sp.a[0]) * (sp.slope ?? SLOPE) })
     const fit = v => {
       let best = null
       // a column k away costs at least 0.3 k: once the best costs no more, no column further out can beat it

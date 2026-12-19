@@ -7,6 +7,7 @@ import { seatOrder } from './seating.js'
 import { annexOf, partitionsOf, restOf, slotsByZone } from './zones.js'
 import { hueOfSlug, projectRanks } from './projects.js'
 import { layoutPlan } from './plan/layout.js'
+import { planBoardAnchors } from './plan/labels.js'
 import { projOf } from './proj.js'
 
 export { restingFacing } from './lounge.js'
@@ -212,6 +213,7 @@ export const loungeFurniture = layout => footprints(layout.lounge.blocks || [])
  * the back wall, with the half-width of each along its edge (art pixels, along the x axis: a tile is 16 across).
  */
 export function boardAnchors(layout) {
+  if (layout.plan) return planBoardAnchors(layout)
   return layout.pods.map(p => {
     const [sx, sy] = project(layout, p.x0 + p.w / 2, p.y0 + p.d + 1.2, 0)
     const [wx, wy] = project(layout, p.wx0 + p.ww / 2, 0, 67)

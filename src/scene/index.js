@@ -3,6 +3,7 @@
 import { whiteboard } from './base.js'
 import { posterSlots } from './art.js'
 import { TW2, projectAt } from './constants.js'
+import { planHotspots } from './plan/labels.js'
 
 export { toSceneModel, needsAnimation, DECOR_OFF } from './model.js'
 export { layoutScene, project, anchors, boardAnchors, loungeFurniture } from './layout.js'
@@ -16,6 +17,7 @@ export { wanderStep, withMotion } from './wander.js'
 export { RESYNC_MS, carryOver, geometrySig, roomStep, syncedPrev } from './room.js'
 export { FACE_SIZE, face, portrait } from './portrait.js'
 export { STATE_ICONS, STATE_ICON_SIZE, stateIconCells } from './stateicons.js'
+export { aspectBucket } from './plan/aspect.js'
 export { backingOf, cropScale, densityOf, fitScale, liftOf, LIST_BELOW, LIST_BELOW_LARGE, listBelowOf, upscale } from './fit.js'
 export { PAN_SLACK, ZOOM_MAX, artToScreen, clampView, cropOf, dragOver, fittedView, isTypingTarget, normalizeView, screenToArt, stepStop, wheelAccumulate, zoomAt, zoomStops } from './view.js'
 export { ANNEX_IDS, ZONE_IDS, ZONE_PLAN, annexOf, placesFor, slotsByZone, zoneOfSpot } from './zones.js'
@@ -40,6 +42,7 @@ const MIN_SPOT = 14
  * Geometry mirrors where draw.js / base.js / infra.js put each object. Pure: same layout -> same zones, in a stable order.
  */
 export function hotspots(layout, model) {   // eslint-disable-line no-unused-vars
+  if (layout.plan) return planHotspots(layout)
   const { ox, oy } = layout.origin
   const P = (x, y, z) => projectAt(ox, oy, x, y, z)
   const fit = (x0, y0, x1, y1) => {

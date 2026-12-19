@@ -76,3 +76,4 @@ export const PLAN_NIGHT_AMBIENT = Object.freeze([0.27, 0.3, 0.47])
 export const PLAN_DAY_AMBIENT = Object.freeze([1, 0.99, 0.965])
 /** The wash of the project filter (src/scene/draw.js WASH, the same). */
 export const PLAN_WASH = { day: [238, 240, 244], night: [16, 18, 26] }
+export const PLAN_WASH_ALPHA = 0.6

@@ -3,6 +3,9 @@
 import { E, hslc, mixc, mulc } from '../color.js'
 import { hash } from '../util.js'
 import { DESK_H, T, WALL_H } from './constants.js'
+import { FAMILY_METAL, TIER_METAL } from '../decor.js'
+import { hx } from '../color.js'
+import { achievementIds } from '../model.js'
 import { PLAN } from './palette.js'
 import { paint, pbox } from './raster.js'
 
@@ -268,6 +271,30 @@ function chairArt(px, p) {
   pbox(px, p.x, p.y + 0.22, 0, p.w, p.d - 0.22, 7, paint(base))
 }
 
+/** The trophy cabinet of the reception: the medals of the real achievements on three shelves, the glass in front (nothing in sober mode). */
+function trophyArt(px, p, ctx) {
+  const decor = ctx.decor || {}
+  pbox(px, p.x, p.y, 0, p.w, p.d, p.h, { t: PLAN.wood2, f: PLAN.wood2, o: O, hi: PLAN.oak })
+  const X0 = px8(px.ox + p.x * T)
+  const X1 = px8(px.ox + (p.x + p.w) * T)
+  const yb = px8(px.oy + (p.y + p.d) * T)
+  px.fill(X0 + 2, yb - p.h + 3, X1 - 2, yb - 2, mixc(PLAN.charcoal, [255, 255, 255], 0.1))
+  const medals = decor.sober ? [] : decor.medals?.length ? decor.medals : achievementIds(decor).map(id => ({ id, family: null, tier: null, pips: 0 }))
+  for (let k = 0; k < 3; k++) {
+    const sy = yb - p.h + 3 + (k + 1) * 11
+    px.fill(X0 + 2, sy, X1 - 2, sy + 1, PLAN.oak)
+    for (let c = 0; c < 4; c++) {
+      const m = medals[k * 4 + c]
+      if (!m) continue
+      const metal = hx(m.pips ? TIER_METAL[m.tier] || TIER_METAL.bronze : FAMILY_METAL[m.family] || '#c9d1d9')
+      const cx = X0 + 6 + c * Math.floor((X1 - X0 - 10) / 4)
+      px.fill(cx, sy - 5, cx + 4, sy - 1, metal)
+      px.fill(cx + 1, sy - 5, cx + 2, sy - 4, mixc(metal, [255, 255, 255], 0.5))
+    }
+  }
+  px.fill(X0 + 2, yb - p.h + 3, X1 - 2, yb - p.h + 4, PLAN.glassDay)   // the glass catches the light at its top
+}
+
 /** Paint one piece of furniture (not a wall, not a floor). `ctx`: { night, podOf(slug), stateAt(slug, seat) }. */
 export function paintProp(px, p, ctx) {
   const x = p.x
@@ -425,6 +452,16 @@ export function paintProp(px, p, ctx) {
       break
     }
     case 'plant': plantArt(px, p); break
+    case 'breaker': pbox(px, x, y, 0, w, d, h, { t: PLAN.steel, f: mulc(PLAN.steel, 0.82), o: O, hi: PLAN.white }); for (let k = 0; k < 3; k++) px.fill(px8(px.ox + x * T) + 3 + k * 5, px8(px.oy + (y + d) * T) - 8, px8(px.ox + x * T) + 6 + k * 5, px8(px.oy + (y + d) * T) - 5, PLAN.charcoal); break   // its LED is the gateway: drawn per frame
+    case 'cronboard': {
+      pbox(px, x, y, 0, w, d, h, { t: PLAN.charcoal, f: PLAN.charcoal, o: O, hi: PLAN.slate })
+      const X0 = px8(px.ox + x * T)
+      const yb = px8(px.oy + (y + d) * T)
+      for (let i = 0; i < 3; i++) px.fill(X0 + 3, yb - h + 4 + i * 6, X0 + 3 + 10 + ((i * 11) % 14), yb - h + 5 + i * 6, i % 2 ? PLAN.note.run : PLAN.note.todo)   // the night shift: a line per cron (the detail is in the tooltip)
+      break
+    }
+    case 'trophy': trophyArt(px, p, ctx); break
+    case 'tree': case 'pumpkin': case 'mascot': break   // standing pieces of the game layer: drawn per frame (src/scene/plan/decor.js)
     default: pbox(px, x, y, 0, w, d, h, paint(PLAN.steel))
   }
 }
