@@ -157,6 +157,10 @@ export const PAGE_CSS = `
 .ux-panel{container:uxp / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
 .ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE};overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .ux-tabs::-webkit-scrollbar{display:none}
+/* more tabs behind an edge: that edge fades (Panel sets data-more-left / data-more-right) */
+.ux-tabs[data-more-right]{-webkit-mask-image:linear-gradient(90deg,var(--foreground) calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,var(--foreground) calc(100% - 24px),transparent)}
+.ux-tabs[data-more-left]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px);mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px)}
+.ux-tabs[data-more-left][data-more-right]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px,var(--foreground) calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px,var(--foreground) calc(100% - 24px),transparent)}
 .ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;min-width:max-content;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T3};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
 .ux-tab:hover{color:var(--foreground);background:color-mix(in oklab, var(--foreground) 5%, transparent)}
 .ux-tab[aria-selected="true"]{color:var(--foreground)}

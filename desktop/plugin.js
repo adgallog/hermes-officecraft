@@ -22795,6 +22795,13 @@ function SoulStep({ n, draft, set, assist, from }) {
 // src/ui/SidePanel.jsx
 import { useEffect as useEffect17, useMemo as useMemo11, useRef as useRef22 } from "react";
 
+// src/core/tabScroll.js
+function tabScrollTarget(rowLeft, rowRight, scrollLeft, tabLeft, tabRight, pad = 16) {
+  if (tabLeft < rowLeft + pad) return scrollLeft + (tabLeft - rowLeft - pad);
+  if (tabRight > rowRight - pad) return scrollLeft + (tabRight - rowRight + pad);
+  return scrollLeft;
+}
+
 // src/core/queueText.js
 function factText(fact, t, formatSpan2, nowMs) {
   switch (fact?.kind) {
@@ -24437,10 +24444,37 @@ function SidePanel({
     const row = tabsRef.current;
     const el = row?.querySelector(`[data-tab="${tab}"]`);
     if (!row || !el) return;
-    const left2 = el.offsetLeft - 12, right = el.offsetLeft + el.offsetWidth + 12;
-    if (left2 < row.scrollLeft) row.scrollLeft = left2;
-    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+    const r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
+    const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16);
+    if (to === row.scrollLeft) return;
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!calm && typeof row.scrollTo === "function") row.scrollTo({ left: to, behavior: "smooth" });
+    else row.scrollLeft = to;
   }, [tab, TABS2.length]);
+  useEffect17(() => {
+    const row = tabsRef.current;
+    if (!row) return;
+    const mark = () => {
+      const max = row.scrollWidth - row.clientWidth;
+      row.toggleAttribute("data-more-left", max > 1 && row.scrollLeft > 1);
+      row.toggleAttribute("data-more-right", max > 1 && row.scrollLeft < max - 1);
+    };
+    const wheel = (e) => {
+      if (row.scrollWidth <= row.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    };
+    mark();
+    row.addEventListener("scroll", mark, { passive: true });
+    row.addEventListener("wheel", wheel, { passive: false });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(mark) : null;
+    ro?.observe(row);
+    return () => {
+      row.removeEventListener("scroll", mark);
+      row.removeEventListener("wheel", wheel);
+      ro?.disconnect();
+    };
+  }, [TABS2.length, designCount]);
   const agent = office.agents.find((a) => a.name === selected) ?? null;
   const sceneBy = useMemo11(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map((a) => [a.name, a])), [office, profiles, nowMs]);
   const sceneAgent = agent ? sceneBy.get(agent.name) ?? null : null;
@@ -26328,6 +26362,10 @@ var PAGE_CSS = `
 .ux-panel{container:uxp / inline-size;display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
 .ux-tabs{display:flex;gap:4px;flex:0 0 auto;padding:4px 12px 0;border-bottom:1px solid ${EDGE};overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .ux-tabs::-webkit-scrollbar{display:none}
+/* more tabs behind an edge: that edge fades (Panel sets data-more-left / data-more-right) */
+.ux-tabs[data-more-right]{-webkit-mask-image:linear-gradient(90deg,var(--foreground) calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,var(--foreground) calc(100% - 24px),transparent)}
+.ux-tabs[data-more-left]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px);mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px)}
+.ux-tabs[data-more-left][data-more-right]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px,var(--foreground) calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,var(--foreground) 24px,var(--foreground) calc(100% - 24px),transparent)}
 .ux-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;min-width:max-content;height:36px;padding:0 8px;border:0;border-radius:6px 6px 0 0;background:transparent;color:${T32};font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
 .ux-tab:hover{color:var(--foreground);background:color-mix(in oklab, var(--foreground) 5%, transparent)}
 .ux-tab[aria-selected="true"]{color:var(--foreground)}

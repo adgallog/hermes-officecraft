@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 
 import { designGateCount } from '../core/designs.js'
+import { tabScrollTarget } from '../core/tabScroll.js'
 import { tabForKey, tabsFor } from '../core/tabs.js'
 import { toSceneModel } from '../scene/index.js'
 import { AgentTab } from './AgentTab.jsx'
@@ -35,10 +36,38 @@ export function SidePanel({
     const row = tabsRef.current
     const el = row?.querySelector(`[data-tab="${tab}"]`)
     if (!row || !el) return
-    const left = el.offsetLeft - 12, right = el.offsetLeft + el.offsetWidth + 12
-    if (left < row.scrollLeft) row.scrollLeft = left
-    else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth
+    const r = row.getBoundingClientRect(), e = el.getBoundingClientRect()
+    const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16)
+    if (to === row.scrollLeft) return
+    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!calm && typeof row.scrollTo === 'function') row.scrollTo({ left: to, behavior: 'smooth' })
+    else row.scrollLeft = to
   }, [tab, TABS.length])
+  // fade the edge(s) with more tabs behind them, and let the wheel move the row when it overflows
+  useEffect(() => {
+    const row = tabsRef.current
+    if (!row) return
+    const mark = () => {
+      const max = row.scrollWidth - row.clientWidth
+      row.toggleAttribute('data-more-left', max > 1 && row.scrollLeft > 1)
+      row.toggleAttribute('data-more-right', max > 1 && row.scrollLeft < max - 1)
+    }
+    const wheel = e => {
+      if (row.scrollWidth <= row.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      e.preventDefault()
+      row.scrollLeft += e.deltaY
+    }
+    mark()
+    row.addEventListener('scroll', mark, { passive: true })
+    row.addEventListener('wheel', wheel, { passive: false })
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : null
+    ro?.observe(row)
+    return () => {
+      row.removeEventListener('scroll', mark)
+      row.removeEventListener('wheel', wheel)
+      ro?.disconnect()
+    }
+  }, [TABS.length, designCount])
   const agent = office.agents.find(a => a.name === selected) ?? null
   const sceneBy = useMemo(() => new Map(toSceneModel(office, { nowMs, profiles }).agents.map(a => [a.name, a])), [office, profiles, nowMs])
   const sceneAgent = agent ? sceneBy.get(agent.name) ?? null : null
