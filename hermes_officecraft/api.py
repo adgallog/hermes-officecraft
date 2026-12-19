@@ -33,6 +33,7 @@ office shows the roster only.
 
 import logging
 import re
+import sqlite3
 import time
 from typing import Optional
 
@@ -158,6 +159,8 @@ def get_design_file(slug: str = PathParam(..., pattern=orders.BOARD_RE), path: s
     except designs.Refused as exc:
         status = {"not_found": 404, "too_large": 413}.get(exc.reason, 400)
         raise HTTPException(status_code=status, detail=exc.reason)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="factory state unavailable")
     except OSError:
         raise HTTPException(status_code=404, detail="not_found")
 

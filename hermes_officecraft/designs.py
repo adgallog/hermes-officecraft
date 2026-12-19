@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import re
+import stat as statmod
 import threading
 import time
 from pathlib import Path
@@ -42,7 +43,10 @@ MAX_FILE = 2 * 1024 * 1024
 MAX_FILES = 500                  # files listed per product
 MAX_DEPTH = 6
 PATH_MAX = 300
-TTL_S = 5.0
+TTL_S = 20.0                     # longer than the page's 15 s poll, so the cache serves it
+MAX_ENTRIES = 5000              # directory entries visited per product
+SKIP_DIRS = ('node_modules',)    # and any folder that starts with a dot
+REPARSE = 0x400                 # FILE_ATTRIBUTE_REPARSE_POINT (a Windows junction or symlink)
 PLATFORMS = ("mobile", "desktop")
 GROUPS = ("mockups", "gallery", "wireframes", "assets", "docs")
 _MOCKUP_RE = re.compile(r"^(?P<screen>.+)-(?P<platform>mobile|desktop)$", re.IGNORECASE)
@@ -80,7 +84,10 @@ def _products(root: Path) -> list[dict]:
             return []
         extra = ", platforms" if "platforms" in have else ""
         out = []
+        from .orders import BOARD_RE
         for row in con.execute(f"SELECT slug, name, board, status{extra} FROM products ORDER BY created_at"):
+            if not isinstance(row[0], str) or not re.fullmatch(BOARD_RE, row[0]):
+                continue   # a slug is used as a folder name: never one that is a path
             out.append({"slug": row[0], "name": factory_view._text(row[1], 80), "board": row[2], "status": row[3], "platforms": parse_platforms(row[4] if extra else None)})
         return out
     finally:
@@ -204,53 +211,69 @@ def classify(rel: str) -> dict:
     return {"group": "docs"}
 
 
+def _is_link(st) -> bool:
+    """A symbolic link, or a Windows reparse point (junction, symlink, mount point), from an ``lstat``."""
+    return statmod.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & REPARSE)
+
+
 def _list_product(folder: Path) -> dict:
-    """The grouped files of one product folder (read-only walk that follows no link)."""
+    """The grouped files of one product folder: a read-only walk that follows no link (each entry is ``lstat``-ed; a link, a junction, a hard-linked
+    file, a dot folder and ``node_modules`` are skipped), bounded in entries, files and depth."""
     groups: dict[str, list] = {g: [] for g in GROUPS}
-    truncated = False
+    state = {"files": 0, "entries": 0, "truncated": False}
     real_folder = os.path.realpath(folder)
-    count = 0
+
+    def walk(directory: str, rel_parts: list[str], depth: int) -> None:
+        try:
+            entries = sorted(os.scandir(directory), key=lambda e: e.name)
+        except OSError:
+            return
+        for entry in entries:
+            if state["truncated"]:
+                return
+            state["entries"] += 1
+            if state["entries"] > MAX_ENTRIES:
+                state["truncated"] = True
+                return
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if _is_link(st):
+                continue
+            name = entry.name
+            if statmod.S_ISDIR(st.st_mode):
+                if depth < MAX_DEPTH and not name.startswith(".") and name not in SKIP_DIRS:
+                    walk(entry.path, rel_parts + [name], depth + 1)
+                continue
+            ext = os.path.splitext(name)[1].lower()
+            if ext in EXTENSIONS:
+                try:
+                    st = os.lstat(entry.path)   # a DirEntry on Windows does not carry st_nlink
+                except OSError:
+                    continue
+            if (not statmod.S_ISREG(st.st_mode) or st.st_nlink > 1 or ext not in EXTENSIONS or name != name.strip() or name.endswith(".")
+                    or _BAD_PART_RE.search(name) or st.st_size > MAX_FILE):
+                continue
+            if state["files"] >= MAX_FILES:
+                state["truncated"] = True
+                return
+            state["files"] += 1
+            rel = "/".join(rel_parts + [name])
+            info = classify(rel)
+            item = {"path": rel, "name": name, "size": st.st_size, "mtime": st.st_mtime}
+            if info["group"] == "mockups":
+                item.update(screen=info["screen"], platform=info["platform"])
+            groups[info["group"]].append(item)
+
     for sub in SUBDIRS:
         sub_parts = sub.split("/")
         base = folder.joinpath(*sub_parts)
-        if not base.is_dir() or not _is_plain(real_folder, sub_parts, base):
-            continue
-        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
-            here = Path(dirpath)
-            rel_parts = sub_parts + list(here.relative_to(base).parts)
-            if len(rel_parts) - len(sub_parts) >= MAX_DEPTH:
-                dirnames[:] = []
-            else:
-                dirnames[:] = sorted(d for d in dirnames if _is_plain(real_folder, rel_parts + [d], here / d))
-            for fname in sorted(filenames):
-                ext = os.path.splitext(fname)[1].lower()
-                if ext not in EXTENSIONS or fname != fname.strip() or fname.endswith(".") or _BAD_PART_RE.search(fname):
-                    continue
-                parts = rel_parts + [fname]
-                full = here / fname
-                if not _is_plain(real_folder, parts, full):
-                    continue
-                try:
-                    st = full.stat()
-                except OSError:
-                    continue
-                if not full.is_file() or st.st_size > MAX_FILE:
-                    continue
-                if count >= MAX_FILES:
-                    truncated = True
-                    break
-                count += 1
-                rel = "/".join(parts)
-                info = classify(rel)
-                entry = {"path": rel, "name": fname, "size": st.st_size, "mtime": st.st_mtime}
-                if info["group"] == "mockups":
-                    entry.update(screen=info["screen"], platform=info["platform"])
-                groups[info["group"]].append(entry)
-            if truncated:
-                break
+        if base.is_dir() and _is_plain(real_folder, sub_parts, base):
+            walk(str(base), sub_parts, 0)
     for g in GROUPS:
         groups[g].sort(key=lambda e: (e.get("screen") or "", e.get("platform") or "", e["path"]))
-    return {"files": groups, "truncated": truncated}
+    return {"files": groups, "truncated": state["truncated"]}
 
 
 def _cached_files(root: Path, slug: str, folder: Path, now: float) -> dict:
@@ -295,7 +318,7 @@ def _design_gate(root: Path, product: dict) -> Optional[dict]:
         found = []
         for tid, state in cards:
             row = bcon.execute("SELECT title, status, assignee FROM tasks WHERE id = ?", (tid,)).fetchone()
-            if row is None or factory.gate_name(row[0], row[2]) is None:
+            if row is None or factory.gate_name(row[0], row[2]) != "design":
                 continue
             found.append((tid, state, str(row[1])))
         if not found:
@@ -341,11 +364,25 @@ def read_file(root: Path, slug: str, rel: Any) -> dict:
     ``factory_view.UnknownProduct``."""
     real = resolve_file(root, slug, rel)
     ext = real.suffix.lower()
-    st = real.stat()
-    if st.st_size > MAX_FILE:
-        raise Refused("too_large")
-    with open(real, "rb") as f:
-        data = f.read(MAX_FILE + 1)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(real, flags)
+    except OSError:
+        raise Refused("not_found")
+    try:
+        # the file opened is the file checked: same device and inode as the resolved path, one name only (a hard link may lead out of the folder)
+        st = os.fstat(fd)
+        now = os.stat(real)
+        if (st.st_ino, st.st_dev) != (now.st_ino, now.st_dev) or not statmod.S_ISREG(st.st_mode):
+            raise Refused("link")
+        if st.st_nlink > 1:
+            raise Refused("link")
+        if st.st_size > MAX_FILE:
+            raise Refused("too_large")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            data = f.read(MAX_FILE + 1)
+    finally:
+        os.close(fd)
     if len(data) > MAX_FILE:
         raise Refused("too_large")
     mime = EXTENSIONS[ext]

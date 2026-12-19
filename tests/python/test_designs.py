@@ -330,3 +330,65 @@ def test_the_list_route_and_health_announce_designs_only_with_a_factory(world, t
     off = c.get(f"{BASE}/designs").json()
     assert (off["ok"], off["configured"], "products" in off) == (True, False, False)
     assert c.get(f"{BASE}/designs/cae-la-noche/file", params={"path": "design/index.html"}).status_code == 404
+
+
+# ------------------------------------------------------------------ the review's fixes
+
+def test_a_slug_of_the_factory_table_that_is_a_path_is_not_a_product(world, tmp_path):
+    con = sqlite3.connect(world / "state" / "factory.sqlite")
+    for bad in ("../../outside", str(tmp_path / "outside"), "a/b", "UP"):
+        con.execute("INSERT INTO products VALUES (?, 'x', 'cae', 'x', 1, 'active', '{}', 9, NULL)", (bad,))
+    con.commit()
+    con.close()
+    slugs = {p["slug"] for p in designs._products(world)}
+    assert slugs == {"cae-la-noche", "contador-agua", "vacio"}
+    put(tmp_path, "outside/design/index.html", "LEAK")
+    res = _client().get(f"{BASE}/designs/x/file", params={"path": "design/index.html"})
+    assert res.status_code in (404, 422) and "LEAK" not in res.text
+
+
+def test_a_hard_linked_file_is_not_listed_and_not_served(world, tmp_path):
+    cae = world / "products" / "cae-la-noche"
+    target = put(tmp_path, "outside/hard.md", "LEAK")
+    try:
+        os.link(target, cae / "docs" / "design" / "hard.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create a hard link here")
+    res = _client().get(f"{BASE}/designs/cae-la-noche/file", params={"path": "docs/design/hard.md"})
+    assert res.status_code == 400 and "LEAK" not in res.text
+    designs.reset()
+    assert "docs/design/hard.md" not in {e["path"] for p in designs.list_designs(world)["products"] for g in p["files"].values() for e in g}
+
+
+def test_dot_folders_and_node_modules_are_skipped_and_the_listing_is_bounded(world, monkeypatch):
+    cae = world / "products" / "cae-la-noche"
+    put(cae, "design/.git/x.md", "x")
+    put(cae, "design/node_modules/p/readme.md", "x")
+    designs.reset()
+    paths = {e["path"] for p in designs.list_designs(world)["products"] for g in p["files"].values() for e in g}
+    assert not any(".git" in p or "node_modules" in p for p in paths)
+    monkeypatch.setattr(designs, "MAX_ENTRIES", 3)
+    designs.reset()
+    cae_entry = next(p for p in designs.list_designs(world)["products"] if p["slug"] == "cae-la-noche")
+    assert cae_entry["truncated"] is True and cae_entry["total"] <= 3
+
+
+def test_the_cache_outlives_the_pages_poll():
+    assert designs.TTL_S >= 15
+
+
+def test_only_a_gate_named_design_is_the_design_gate(world):
+    con = sqlite3.connect(world.parent / "boards" / "cae.db")
+    con.execute("UPDATE tasks SET title = ?", (GATE.replace("design", "plan"),))
+    con.commit()
+    con.close()
+    assert next(p for p in designs.list_designs(world)["products"] if p["slug"] == "cae-la-noche")["gate"] is None
+
+
+def test_a_damaged_factory_state_on_the_file_route_is_503_not_500(world, monkeypatch):
+    def boom(root):
+        raise sqlite3.OperationalError("database is locked")
+    c = _client()
+    monkeypatch.setattr(_m("designs"), "_products", boom)
+    res = c.get(f"{BASE}/designs/cae-la-noche/file", params={"path": "design/index.html"})
+    assert res.status_code == 503 and "locked" not in res.text

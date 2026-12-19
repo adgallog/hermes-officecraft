@@ -134,12 +134,13 @@ const META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}
 const REFRESH = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi
 const BASE = /<base\b[^>]*>/gi
 
-/** The `srcdoc` of a mockup: its HTML with the policy as the first thing in `<head>` (the document keeps its own doctype, so it keeps standards mode). */
+/**
+ * The `srcdoc` of a mockup: OUR doctype and policy first, then the author's markup (its own doctype removed). Nothing of the author's comes before the
+ * policy, so a comment, an attribute or an element that closes the head early cannot hide it; a later `<html>` only merges attributes and a later `<head>` is ignored.
+ */
 export function previewDoc(html) {
-  const text = str(html).replace(REFRESH, '').replace(BASE, '')
-  if (/<head(?:\s[^>]*)?>/i.test(text)) return text.replace(/<head(?:\s[^>]*)?>/i, m => `${m}${META}`)
-  if (/<html(?:\s[^>]*)?>/i.test(text)) return text.replace(/<html(?:\s[^>]*)?>/i, m => `${m}<head>${META}</head>`)
-  return `<!doctype html><html><head>${META}</head><body>${text}</body></html>`
+  const text = str(html).replace(REFRESH, '').replace(BASE, '').replace(/^\uFEFF?\s*<!doctype[^>]*>/i, '')
+  return `<!doctype html>${META}${text}`
 }
 
 /**
@@ -150,6 +151,7 @@ export function frameProps(html, platform, scale, title) {
   const vp = viewportOf(platform)
   return {
     sandbox: '',
+    csp: PREVIEW_CSP,   // the frame's own policy (Chromium enforces it on a srcdoc frame, whatever the document says)
     srcDoc: previewDoc(html),
     title: str(title).slice(0, 120),
     referrerPolicy: 'no-referrer',

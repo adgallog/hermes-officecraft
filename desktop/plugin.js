@@ -12720,15 +12720,15 @@ var META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
 var REFRESH = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi;
 var BASE = /<base\b[^>]*>/gi;
 function previewDoc(html) {
-  const text4 = str2(html).replace(REFRESH, "").replace(BASE, "");
-  if (/<head(?:\s[^>]*)?>/i.test(text4)) return text4.replace(/<head(?:\s[^>]*)?>/i, (m) => `${m}${META}`);
-  if (/<html(?:\s[^>]*)?>/i.test(text4)) return text4.replace(/<html(?:\s[^>]*)?>/i, (m) => `${m}<head>${META}</head>`);
-  return `<!doctype html><html><head>${META}</head><body>${text4}</body></html>`;
+  const text4 = str2(html).replace(REFRESH, "").replace(BASE, "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
+  return `<!doctype html>${META}${text4}`;
 }
 function frameProps(html, platform, scale, title) {
   const vp = viewportOf(platform);
   return {
     sandbox: "",
+    csp: PREVIEW_CSP,
+    // the frame's own policy (Chromium enforces it on a srcdoc frame, whatever the document says)
     srcDoc: previewDoc(html),
     title: str2(title).slice(0, 120),
     referrerPolicy: "no-referrer",
@@ -23633,6 +23633,18 @@ function useVisible(ref) {
   }, [seen, ref]);
   return seen;
 }
+function useInView(ref) {
+  const [inView, setInView] = useState18(() => typeof IntersectionObserver === "undefined");
+  useEffect15(() => {
+    if (typeof IntersectionObserver === "undefined" || !ref.current) return void 0;
+    const watcher = new IntersectionObserver((entries) => {
+      for (const e of entries) setInView(e.isIntersecting);
+    }, { rootMargin: "240px" });
+    watcher.observe(ref.current);
+    return () => watcher.disconnect();
+  }, [ref]);
+  return inView;
+}
 function MockupFrame({ html, platform, width, title }) {
   const vp = viewportOf(platform);
   const scale = scaleFor(platform, width);
@@ -23650,13 +23662,14 @@ var labelOf2 = (file, t) => `${file.screen || file.name}${file.platform ? ` · $
 function MockupCard({ ctx, slug, file, onOpen, t }) {
   const ref = useRef19(null);
   const visible = useVisible(ref);
+  const inView = useInView(ref);
   const q = useDesignFile(ctx, slug, file, visible);
   const platform = file.platform ?? "desktop";
   const width = CARD_WIDTH[platform];
   const label = labelOf2(file, t);
   return /* @__PURE__ */ jsxs21("li", { className: "oc-ds-card", ref, "data-mockup": file.path, "data-platform": file.platform ?? "none", children: [
     /* @__PURE__ */ jsxs21("span", { className: "oc-ds-stage", children: [
-      q.data?.kind === "text" ? /* @__PURE__ */ jsx24(MockupFrame, { html: q.data.text, platform, width, title: label }) : /* @__PURE__ */ jsx24(MockupFrame, { html: null, platform, width, title: label }),
+      inView && q.data?.kind === "text" ? /* @__PURE__ */ jsx24(MockupFrame, { html: q.data.text, platform, width, title: label }) : /* @__PURE__ */ jsx24(MockupFrame, { html: null, platform, width, title: label }),
       /* @__PURE__ */ jsx24("button", { type: "button", className: "oc-ds-hit", "data-mockup-open": file.path, "aria-label": t("ux.des.open", label), onClick: () => onOpen(file) })
     ] }),
     /* @__PURE__ */ jsxs21("span", { className: "cap", children: [

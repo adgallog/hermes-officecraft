@@ -115,15 +115,28 @@ test('no source ever sets an iframe sandbox other than the empty one, nor puts a
   assert.match(src('src/ui/DesignMockups.jsx'), /<iframe \{\.\.\.frameProps\(/)
 })
 
-test('the preview document carries its own policy first, and drops a refresh and a base', () => {
-  const doc = previewDoc('<!doctype html><html><head><meta charset="utf-8"><base href="https://evil.example/"><meta http-equiv="refresh" content="0;url=https://evil.example/"><title>x</title></head><body>hi</body></html>')
-  assert.ok(doc.startsWith('<!doctype html>'), 'the author\'s doctype stays first')
-  assert.match(doc, /<head><meta http-equiv="Content-Security-Policy"/)
-  assert.doesNotMatch(doc, /evil\.example/)
+test('the preview document starts with our doctype and policy, before any markup of the file, whatever the file does', () => {
+  const META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`
+  const evil = [
+    '<!-- <head> --><html><head></head><body>x</body></html>',
+    '<img src="http://evil.example/b"><html><head><title>t</title></head><body>x</body></html>',
+    '<html><body title="<head>">x</body></html>',
+    '<!doctype html><html><head><meta charset="utf-8"><base href="https://evil.example/"><meta http-equiv="refresh" content="0;url=https://evil.example/"></head><body>hi</body></html>',
+    '\uFEFF  <!DOCTYPE html PUBLIC "x"><p>bare</p>',
+    '<p>bare</p>',
+    ''
+  ]
+  for (const html of evil) {
+    const doc = previewDoc(html)
+    assert.ok(doc.startsWith(`<!doctype html>${META}`), html)
+    assert.equal(doc.indexOf('Content-Security-Policy'), '<!doctype html><meta http-equiv="'.length, 'nothing of the file precedes the policy')
+    assert.doesNotMatch(doc.slice(`<!doctype html>${META}`.length), /<!doctype/i, 'one doctype only')
+    assert.doesNotMatch(doc, /http-equiv="?refresh|<base\b/i)
+  }
+  assert.match(previewDoc(evil[1]), /^<!doctype html><meta[^>]*><img src="http:\/\/evil\.example\/b">/)
   assert.match(PREVIEW_CSP, /default-src 'none'/)
   assert.doesNotMatch(PREVIEW_CSP, /script-src|connect-src|http/)
-  assert.match(previewDoc('<p>bare</p>'), /^<!doctype html><html><head><meta http-equiv="Content-Security-Policy"/)
-  assert.match(previewDoc('<html><body>b</body></html>'), /<html><head><meta http-equiv="Content-Security-Policy"[^>]*><\/head><body>/)
+  assert.equal(frameProps('<p>x</p>', 'mobile', 1).csp, PREVIEW_CSP, 'the frame carries the policy as its csp attribute too')
 })
 
 test('an SVG or a PNG is only ever a data URL for an <img>', () => {

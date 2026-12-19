@@ -17,6 +17,18 @@ export function useVisible(ref) {
   return seen
 }
 
+/** True while the element is near the screen (it goes back to false when it leaves): a frame is mounted only then, so dozens of 1280 x 800 pages do not all stay alive. */
+export function useInView(ref) {
+  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !ref.current) return undefined
+    const watcher = new IntersectionObserver(entries => { for (const e of entries) setInView(e.isIntersecting) }, { rootMargin: '240px' })
+    watcher.observe(ref.current)
+    return () => watcher.disconnect()
+  }, [ref])
+  return inView
+}
+
 /**
  * ONE mockup drawn as a live page: an `<iframe>` whose `sandbox` is the empty string (no scripts, no same-origin, no forms, no popups; see
  * `frameProps` in src/core/designs.js), sized to the viewport of its platform and scaled down to `width` CSS px. A mobile page sits in a phone
@@ -42,6 +54,7 @@ const labelOf = (file, t) => `${file.screen || file.name}${file.platform ? ` · 
 export function MockupCard({ ctx, slug, file, onOpen, t }) {
   const ref = useRef(null)
   const visible = useVisible(ref)
+  const inView = useInView(ref)
   const q = useDesignFile(ctx, slug, file, visible)
   const platform = file.platform ?? 'desktop'
   const width = CARD_WIDTH[platform]
@@ -49,7 +62,7 @@ export function MockupCard({ ctx, slug, file, onOpen, t }) {
   return (
     <li className="oc-ds-card" ref={ref} data-mockup={file.path} data-platform={file.platform ?? 'none'}>
       <span className="oc-ds-stage">
-        {q.data?.kind === 'text' ? <MockupFrame html={q.data.text} platform={platform} width={width} title={label} /> : <MockupFrame html={null} platform={platform} width={width} title={label} />}
+        {inView && q.data?.kind === 'text' ? <MockupFrame html={q.data.text} platform={platform} width={width} title={label} /> : <MockupFrame html={null} platform={platform} width={width} title={label} />}
         <button type="button" className="oc-ds-hit" data-mockup-open={file.path} aria-label={t('ux.des.open', label)} onClick={() => onOpen(file)} />
       </span>
       <span className="cap"><b>{file.screen || file.name}</b>{file.platform ? <span className="oc-ds-pl">{t(`ux.des.platform.${file.platform}`)}</span> : null}</span>
