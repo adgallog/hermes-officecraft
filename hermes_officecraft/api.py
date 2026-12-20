@@ -14,6 +14,8 @@
 - ``GET /factory[?product=]`` : the software factory's scorecard, outcomes and alerts (``factory_view.py``); announced in ``reads`` only when a factory is configured.
 - ``GET /designs`` / ``GET /designs/{slug}/file?path=`` : the design files of the factory's products (mockups, gallery, assets, docs) and the design gate,
   and ONE of those files (``designs.py``: confined to ``products/<slug>/design`` and ``docs/design``); announced in ``reads`` only when a factory is configured.
+- ``GET /models`` : the factory router's models, their status, quota countdowns and who used what (``models_view.py``); announced in ``reads`` only when a factory is configured.
+- ``GET /work`` : what each factory agent is doing now: card, slice, model, worktree files and commits, latest steps (``work_view.py``); same condition.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
 - ``GET /history`` : profiles (session aggregates, skills) + boards with runs
@@ -42,7 +44,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, designs, factory_view, llm, models_view, notify, orders, replay, sprites, usage
+from . import __version__, audit, campaign, designs, factory_view, llm, models_view, notify, orders, replay, sprites, usage, work_view
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -61,7 +63,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs", "models"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`: only when a factory is found (the page shows their tabs then)
+        "reads": [*READS, *(["factory", "designs", "models", "work"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -150,6 +152,13 @@ def get_models() -> dict:
     """The « Modelos » tab: which models the factory's agents use, which are available or out of quota and when each comes back
     (``models_view.py``: the router's ``/stats`` and its database, read-only). Cached 5 s; ``{ok: true, configured: false}`` with no factory."""
     return {"at": time.time(), **models_view.read()}
+
+
+@router.get("/work")
+def get_work() -> dict:
+    """The « En curso » page: what each agent of the factory is doing right now (card, slice, model, worktree, latest steps; ``work_view.py``).
+    Read-only; cached 5 s; ``{ok: true, configured: false}`` with no factory."""
+    return {"at": time.time(), **work_view.read()}
 
 
 @router.get("/designs/{slug}/file")

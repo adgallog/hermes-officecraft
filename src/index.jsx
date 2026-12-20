@@ -4,7 +4,7 @@
  */
 import { PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, host } from '@hermes/plugin-sdk'
 
-import { PANEL_ROUTE, PLUGIN_ID, ROUTE } from './constants.js'
+import { PANEL_ROUTE, PLUGIN_ID, ROUTE, WORK_ROUTE } from './constants.js'
 import { resolveLocale } from './core/locale.js'
 import { translate } from './core/translate.js'
 import { initApprovals } from './data/approvals.js'
@@ -16,6 +16,7 @@ import { OfficePage } from './ui/OfficePage.jsx'
 import { PanelPage } from './ui/PanelPage.jsx'
 import { SettingsPage } from './ui/SettingsPage.jsx'
 import { StatusChip } from './ui/StatusChip.jsx'
+import { WorkPage } from './ui/WorkPage.jsx'
 import { systemLocales } from './ui/useT.js'
 
 /** Outside React the app locale is read from <html lang>, which the app keeps in sync. */
@@ -39,6 +40,7 @@ export default {
     // Static surfaces: their content re-renders through useT().
     register({ id: 'page', area: ROUTES_AREA, data: { path: ROUTE }, render: () => <OfficePage ctx={ctx} /> })
     register({ id: 'panel', area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => <PanelPage ctx={ctx} /> })
+    register({ id: 'work', area: ROUTES_AREA, data: { path: WORK_ROUTE }, render: () => <WorkPage ctx={ctx} /> })
     register({ id: 'chip', area: STATUSBAR_AREAS?.right, order: 140, render: () => <StatusChip /> })
     if (typeof ctx.registerSettingsPage === 'function') {
       ctx.registerSettingsPage({ id: 'settings', title: 'Officecraft', icon: 'organization', render: () => <SettingsPage /> })
@@ -56,6 +58,7 @@ export default {
       const disposers = [
         register({ id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: t('nav'), codicon: 'organization' } }),
         register({ id: 'nav-panel', area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t('navPanel'), codicon: 'layout-panel' } }),
+        register({ id: 'nav-work', area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t('navWork'), codicon: 'pulse' } }),
         register({
           id: 'open',
           area: PALETTE_AREA,
@@ -74,6 +77,16 @@ export default {
             label: t('palettePanel'),
             keywords: ['officecraft', 'panel', 'decisions', 'team', 'projects', 'log', 'factory', 'designs', 'decisiones', 'equipo', 'proyectos', 'panneau'],
             run: () => host.navigate(PANEL_ROUTE)
+          }
+        }),
+        register({
+          id: 'open-work',
+          area: PALETTE_AREA,
+          data: {
+            id: `${PLUGIN_ID}.open-work`,
+            label: t('paletteWork'),
+            keywords: ['officecraft', 'work', 'in progress', 'agents', 'en curso', 'trabajando', 'agentes', 'en cours'],
+            run: () => host.navigate(WORK_ROUTE)
           }
         })
       ]

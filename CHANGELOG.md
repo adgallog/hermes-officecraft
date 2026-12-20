@@ -7,6 +7,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An **En curso** page in the sidebar (only useful while a factory is configured): one tab per factory agent, working agents first, showing the card, its slice, the model, the time left, the latest steps, the files touched and the commits ahead of `main`. Read-only (`GET /work`, announced in `reads` as `work`).
 - A **Modelos** tab on the Panel page (only while a factory is configured): which model each Fábrica agent used in the last 24 hours, which models are available, busy, out of quota or down, and a live countdown on each one until its quota or cooldown ends. Read-only, from the router's `/stats` and its database (`GET /models`, announced in `reads` as `models`).
 
 ### Changed

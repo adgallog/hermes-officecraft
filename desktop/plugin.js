@@ -7,6 +7,7 @@ import { PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, host as h
 var PLUGIN_ID = "hermes-officecraft";
 var ROUTE = "/officecraft";
 var PANEL_ROUTE = "/panel-officecraft";
+var WORK_ROUTE = "/en-curso-officecraft";
 
 // src/core/locale.js
 var SUPPORTED_LOCALES = Object.freeze(["en", "fr", "es"]);
@@ -503,7 +504,7 @@ function orderReducer(state2, action) {
 }
 var initialOrderState = (outcome = null) => ({ ...IDLE, outcome });
 var targetOf = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: item.code || item.id });
-var reviseTarget = (name4, description, id) => ({ id, verb: "revise", code: name4, board: "", task: "", description: String(description ?? ""), preconfirmed: true });
+var reviseTarget = (name5, description, id) => ({ id, verb: "revise", code: name5, board: "", task: "", description: String(description ?? ""), preconfirmed: true });
 var recruitTarget = (draft, id, held2 = null) => held2 ? { id, verb: "recruitModel", code: draft.name, board: "", task: "", draft: { name: draft.name }, model: held2.model, provider: held2.provider, message: held2.message } : { id, verb: "recruit", code: draft.name, board: "", task: "", draft: { ...draft, off: [...draft.off || []] } };
 var JOURNAL_VERBS = /* @__PURE__ */ new Set(["unblock", "comment", "approval", "recruit", "revise", "campaign", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert"]);
 var JOURNAL_RESULTS = /* @__PURE__ */ new Set(["done", "refused", "failed"]);
@@ -858,16 +859,16 @@ var SKIN_T = [["#f3d2b3", "#dcae8a"], ["#e3b48d", "#c8946c"], ["#c68e64", "#a872
 var HAIR_T = [["#2b211c", "#4a3a30"], ["#5a3b25", "#7a5235"], ["#a8673a", "#c4824f"], ["#d9b36a", "#ecd08f"], ["#7d7d82", "#a0a0a6"], ["#2d3a5c", "#45557e"], ["#9b3b2f", "#bf5a45"]];
 var SHIRT_T = [["#4f7cc9", "#3c63a6"], ["#d9644c", "#b84d38"], ["#45a37a", "#348462"], ["#8b62c9", "#6f4bab"], ["#e0a33a", "#c0862a"], ["#3e9fb5", "#2e8094"], ["#c9577f", "#a8436a"], ["#5b6b7f", "#48566a"]];
 var PANTS_T = ["#3b4458", "#4a3f36", "#2f3b4f", "#55555e"];
-function lookOf(name4) {
-  const p = (arr, s) => arr[hash(name4 + "#" + s) % arr.length];
+function lookOf(name5) {
+  const p = (arr, s) => arr[hash(name5 + "#" + s) % arr.length];
   return {
     skin: p(SKIN_T, 1).map(hx),
     hair: p(HAIR_T, 2).map(hx),
     shirt: p(SHIRT_T, 3).map(hx),
     pants: hx(p(PANTS_T, 4)),
-    style: hash(name4 + "h") % 5,
-    dual: hash(name4 + "m") % 2 === 0,
-    mug: hash(name4 + "c") % 3
+    style: hash(name5 + "h") % 5,
+    dual: hash(name5 + "m") % 2 === 0,
+    mug: hash(name5 + "c") % 3
   };
 }
 
@@ -1365,7 +1366,7 @@ function ownSkills(a) {
   const sk = a?.skills;
   if (Array.isArray(sk)) return sk;
   if (sk?.own) return sk.own;
-  return (sk?.names || []).map((name4) => ({ name: name4, category: "", tags: [] }));
+  return (sk?.names || []).map((name5) => ({ name: name5, category: "", tags: [] }));
 }
 var ROLE_MEMO = /* @__PURE__ */ new Map();
 var MEMO_MAX2 = 256;
@@ -1502,7 +1503,7 @@ var GARMENTS = {
 };
 var GARMENT_IDS = Object.keys(GARMENTS);
 Object.assign(GARMENTS, EXTRA_GARMENTS);
-var pickBy = (arr, name4, salt) => arr[hash(name4 + "#" + salt) % arr.length];
+var pickBy = (arr, name5, salt) => arr[hash(name5 + "#" + salt) % arr.length];
 function outfitOf(a) {
   const L2 = lookOf(a.name);
   const r = roleOf(a);
@@ -2142,8 +2143,8 @@ function toLlm(body) {
   const decor = fiches.decor && typeof fiches.decor === "object" && fiches.decor.fiche ? { fiche: fiches.decor.fiche, style: String(fiches.decor.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decor.at, 0), model: reportedName(fiches.decor.model) ?? "" } : null;
   const decorPending = fiches.decorPending && typeof fiches.decorPending === "object" && fiches.decorPending.fiche ? { fiche: fiches.decorPending.fiche, style: String(fiches.decorPending.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decorPending.at, 0) } : null;
   const outfits = dict();
-  for (const [name4, e] of Object.entries(fiches.outfits && typeof fiches.outfits === "object" ? fiches.outfits : {})) {
-    if (e && typeof e === "object" && typeof e.role === "string") outfits[name4] = { role: e.role, at: num(e.at, 0) };
+  for (const [name5, e] of Object.entries(fiches.outfits && typeof fiches.outfits === "object" ? fiches.outfits : {})) {
+    if (e && typeof e === "object" && typeof e.role === "string") outfits[name5] = { role: e.role, at: num(e.at, 0) };
   }
   const art = {};
   const HEX4 = /^#[0-9a-f]{6}$/;
@@ -2299,12 +2300,12 @@ function manualProfiles(agents) {
 function modelRoles(state2) {
   if (!state2 || !state2.settings.features.outfits) return dict();
   const out = dict();
-  for (const [name4, e] of Object.entries(state2.fiches.outfits)) if (validRole(e.role)) out[name4] = { modelRole: e.role, modelRoleAt: e.at > 0 ? e.at * 1e3 : null };
+  for (const [name5, e] of Object.entries(state2.fiches.outfits)) if (validRole(e.role)) out[name5] = { modelRole: e.role, modelRoleAt: e.at > 0 ? e.at * 1e3 : null };
   return out;
 }
 function withModelRoles(profiles, roles) {
   const out = dict(profiles || {});
-  for (const [name4, r] of Object.entries(roles || {})) out[name4] = { ...out[name4] || {}, ...r };
+  for (const [name5, r] of Object.entries(roles || {})) out[name5] = { ...out[name5] || {}, ...r };
   return out;
 }
 var REASONS2 = Object.freeze(["disabled", "unavailable", "cap_reached", "too_soon", "unchanged", "nothing_to_send", "invalid_output", "model_error", "timeout", "not_allowed", "busy", "unreachable", "bad_request", "too_large", "rejected"]);
@@ -2484,11 +2485,11 @@ function toggleParent(draft, id, parent) {
   if (!eligibleParents(draft, id).some((x) => x.id === parent)) return { draft, refused: "not_eligible" };
   return { draft: patchCard(draft, id, { parents: [...c.parents, parent] }), refused: null };
 }
-function addPhase(draft, name4, withGuard = true) {
+function addPhase(draft, name5, withGuard = true) {
   if (draft.phases.length >= MAX_PHASES) return draft;
   const phase = draft.phases.length;
   const cards = withGuard ? [...draft.cards, { id: guardRef(phase), kind: "guard", phase, parents: [] }] : draft.cards;
-  return { ...draft, phases: [...draft.phases, { name: name4 }], cards };
+  return { ...draft, phases: [...draft.phases, { name: name5 }], cards };
 }
 function addGuard(draft, phase) {
   if (phase < 1 || phase >= draft.phases.length || draft.cards.some((c) => isGuard(c) && c.phase === phase)) return draft;
@@ -2502,7 +2503,7 @@ function removeLastPhase(draft) {
   const cards = draft.cards.filter((c) => !gone.has(c.id)).map((c) => ({ ...c, parents: c.parents.filter((p) => !gone.has(p)) }));
   return { ...draft, phases: draft.phases.slice(0, last), cards, sel: gone.has(draft.sel) ? null : draft.sel };
 }
-var renamePhase = (draft, k, name4) => ({ ...draft, phases: draft.phases.map((p, i) => i === k ? { name: name4 } : p) });
+var renamePhase = (draft, k, name5) => ({ ...draft, phases: draft.phases.map((p, i) => i === k ? { name: name5 } : p) });
 function codes(draft) {
   const n = {};
   const out = {};
@@ -2801,8 +2802,8 @@ function applyTemplate(draft, id, params, mode = "append", L2 = EN) {
   const idMap = /* @__PURE__ */ new Map([[HEAD, HEAD]]);
   const shift = id === "phases" ? mode === "replace" ? 0 : phases.length : 0;
   if (id === "phases") {
-    if (mode === "replace") phases = [{ name: extra[0] }, ...extra.slice(1).map((name4) => ({ name: name4 }))];
-    else phases = [...phases, ...extra.map((name4) => ({ name: name4 }))];
+    if (mode === "replace") phases = [{ name: extra[0] }, ...extra.slice(1).map((name5) => ({ name: name5 }))];
+    else phases = [...phases, ...extra.map((name5) => ({ name: name5 }))];
     if (phases.length > MAX_PHASES) return { draft, refused: "too_many" };
     for (let p = 1; p < extra.length; p++) cards.push({ id: guardRef(shift + p), kind: "guard", phase: shift + p, parents: [] });
     if (mode !== "replace") cards.push({ id: guardRef(shift), kind: "guard", phase: shift, parents: [] });
@@ -2909,7 +2910,7 @@ function createdOf(outcome, draft) {
     cancelled: null
   };
 }
-var guardTitle = (goal, phase = 0, name4 = "") => phase > 0 ? `Guard phase ${letter(phase)} — ${name4}` : `Guard — ${goal}`;
+var guardTitle = (goal, phase = 0, name5 = "") => phase > 0 ? `Guard phase ${letter(phase)} — ${name5}` : `Guard — ${goal}`;
 var guardName = (title) => String(title ?? "").replace(/^(?:Guard|Garde)(?: phase [A-H])?\s+[—–-]\s+/, "").trim() || String(title ?? "");
 var guardTarget = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: guardName(item.fullTitle ?? item.title), head: item.head === true, size: item.campaignSize ?? null });
 var kept = null;
@@ -3044,21 +3045,21 @@ async function runRecruit(draft, request) {
   }
   return { ok: true, created: true, reason: null, failed, modelHeld };
 }
-async function runModel(name4, model, provider, request) {
-  const res = await request("profiles.configure", { name: name4, model: clip(model, 200), provider: clip(provider, 100), confirm_expensive_model: true });
+async function runModel(name5, model, provider, request) {
+  const res = await request("profiles.configure", { name: name5, model: clip(model, 200), provider: clip(provider, 100), confirm_expensive_model: true });
   if (!res.ok) return { ok: false, reason: createFailure(res.error) === "unknown_outcome" ? "unknown_outcome" : "hermes_error" };
   if (res.data?.confirm_required || res.data?.ok === false || res.data?.applied?.model === false) return { ok: false, reason: "hermes_error" };
   return { ok: true, reason: null };
 }
-async function readListed(name4, request) {
+async function readListed(name5, request) {
   const res = await request("profiles.list", { include_sessions: false });
   const rows = res.ok && Array.isArray(res.data?.profiles) ? res.data.profiles : null;
   if (!rows) return { listed: null, model: "", provider: "" };
-  const row = rows.find((r) => String(r?.name ?? "").toLowerCase() === name4);
+  const row = rows.find((r) => String(r?.name ?? "").toLowerCase() === name5);
   return { listed: Boolean(row), model: String(row?.model ?? ""), provider: String(row?.provider ?? "") };
 }
-async function readModel2(name4, request) {
-  const res = await request("profiles.describe", { name: name4 });
+async function readModel2(name5, request) {
+  const res = await request("profiles.describe", { name: name5 });
   const m = res.ok && res.data && typeof res.data.model === "object" ? res.data.model : null;
   if (!m) return { read: false, model: "", provider: "" };
   return { read: true, model: String(m.default ?? ""), provider: String(m.provider ?? "") };
@@ -3182,10 +3183,10 @@ function mergeRevise(currentDescription, rawFiche) {
   const before = String(currentDescription ?? "");
   return errors.length ? { ok: false, before, after: before, changes: [], errors } : { ok: true, before, after: fiche.description, changes: fiche.changes, errors: [] };
 }
-var reviseConfigure = (name4, description) => ["profiles.configure", { name: name4, description: String(description ?? "").trim().slice(0, DESCRIPTION_MAX2) }];
+var reviseConfigure = (name5, description) => ["profiles.configure", { name: name5, description: String(description ?? "").trim().slice(0, DESCRIPTION_MAX2) }];
 var GONE2 = /time(d)?[ -]?out|timeout|socket|closed|disconnect|network|abort|unavailable/i;
-async function runRevise(name4, description, request) {
-  const [method, params] = reviseConfigure(name4, description);
+async function runRevise(name5, description, request) {
+  const [method, params] = reviseConfigure(name5, description);
   const res = await request(method, params);
   if (!res?.ok) {
     const msg = String(res?.error?.message ?? res?.error ?? "");
@@ -3194,11 +3195,11 @@ async function runRevise(name4, description, request) {
   if (res.data?.ok === false || res.data?.applied?.description === false) return { ok: false, reason: "hermes_error" };
   return { ok: true, reason: null };
 }
-async function readDescriptionOf(name4, request) {
+async function readDescriptionOf(name5, request) {
   const res = await request("profiles.list", { include_sessions: false });
   const rows = res?.ok && Array.isArray(res.data?.profiles) ? res.data.profiles : null;
   if (!rows) return { listed: null, description: "" };
-  const row = rows.find((r) => String(r?.name ?? "").toLowerCase() === String(name4).toLowerCase());
+  const row = rows.find((r) => String(r?.name ?? "").toLowerCase() === String(name5).toLowerCase());
   return { listed: Boolean(row), description: typeof row?.description === "string" ? row.description.trim() : "" };
 }
 
@@ -3596,8 +3597,8 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
   }
   if (state2 === "approval") return w.approval;
   if (state2 === "degraded") {
-    const name4 = plain(f.title);
-    return fill(w.degraded, { name: NAME_RE2.test(name4) ? esc(inert(name4)) : "?" });
+    const name5 = plain(f.title);
+    return fill(w.degraded, { name: NAME_RE2.test(name5) ? esc(inert(name5)) : "?" });
   }
   if (state2 === "llm_90" || state2 === "llm_cap") {
     const calls = f.kind === "calls";
@@ -3607,7 +3608,7 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
   }
   let parts2;
   if (state2 === "camp_ready" || state2 === "camp_done") {
-    const name4 = cut2(inert(plain(f.name)), 40);
+    const name5 = cut2(inert(plain(f.name)), 40);
     const n = int(f.count);
     let what2;
     if (state2 === "camp_done") what2 = fill(w.camp_done, { n });
@@ -3615,13 +3616,13 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
       const pname = cut2(inert(plain(f.title)), 30);
       what2 = fill(w.camp_phase, { letter: String.fromCharCode(65 + f.phase), name: pname ? ` (${esc(pname)})` : "", n });
     } else what2 = fill(w.camp_ready, { n });
-    parts2 = [name4 ? style.bold(esc(name4)) : "", what2];
+    parts2 = [name5 ? style.bold(esc(name5)) : "", what2];
   } else if (state2 === "trophy") {
-    const name4 = cut2(inert(plain(f.name)), 40);
-    parts2 = [name4 ? style.bold(esc(name4)) : "", "tier" in f ? fill(w.tier, { tier: w[f.tier] }) : ""];
+    const name5 = cut2(inert(plain(f.name)), 40);
+    parts2 = [name5 ? style.bold(esc(name5)) : "", "tier" in f ? fill(w.tier, { tier: w[f.tier] }) : ""];
   } else if (state2 === "cron_failed") {
-    const name4 = cut2(inert(plain(f.title)), 40);
-    parts2 = [name4 ? style.bold(esc(name4)) : "", "agent" in f ? esc(inert(f.agent)) : "", ago !== null ? fill(w.ago, { span: span(ago, lang4) }) : ""];
+    const name5 = cut2(inert(plain(f.title)), 40);
+    parts2 = [name5 ? style.bold(esc(name5)) : "", "agent" in f ? esc(inert(f.agent)) : "", ago !== null ? fill(w.ago, { span: span(ago, lang4) }) : ""];
   } else {
     parts2 = [headText(f, style), "agent" in f ? esc(inert(f.agent)) : ""];
     if (state2 === "silent") {
@@ -3874,10 +3875,10 @@ function trophyPayload(announcement, game, nameOf) {
   if (announcement?.kind !== "new") return [];
   const by4 = new Map((game?.achievements || []).map((a) => [a.id, a]));
   return announcement.ids.slice(0, 12).flatMap((id) => {
-    const name4 = String(nameOf(id) ?? "").trim().slice(0, 60);
-    if (!TROPHY_ID.test(id) || !name4) return [];
+    const name5 = String(nameOf(id) ?? "").trim().slice(0, 60);
+    if (!TROPHY_ID.test(id) || !name5) return [];
     const tier = by4.get(id)?.tier;
-    return [{ id, name: name4, tier: ["bronze", "silver", "gold"].includes(tier) ? tier : null }];
+    return [{ id, name: name5, tier: ["bronze", "silver", "gold"].includes(tier) ? tier : null }];
   });
 }
 
@@ -4034,10 +4035,10 @@ var RECENT_SKILL_MS = 7 * 864e5;
 var OWN_SKILLS_MAX = 40;
 var DESCRIPTION_MAX3 = 280;
 function toSkill(raw) {
-  const name4 = str2(raw?.name).trim();
-  if (!name4) return null;
+  const name5 = str2(raw?.name).trim();
+  if (!name5) return null;
   return {
-    name: name4,
+    name: name5,
     category: str2(raw?.category).trim(),
     tags: (Array.isArray(raw?.tags) ? raw.tags : []).map(str2).map((x) => x.trim()).filter(Boolean).slice(0, 8)
   };
@@ -4054,14 +4055,14 @@ function toNonEmptySession(raw) {
   return { id, title: str2(raw.title).trim().slice(0, 300), lastActiveMs: toMs(raw.last_active), messages: Math.floor(messages2) };
 }
 function toHistoryProfile(raw) {
-  const name4 = str2(raw?.name).trim();
-  if (!name4) return null;
+  const name5 = str2(raw?.name).trim();
+  if (!name5) return null;
   const sk = raw?.skills && typeof raw.skills === "object" ? raw.skills : {};
-  const ownRaw = Array.isArray(sk.own) ? sk.own : (Array.isArray(sk.names) ? sk.names : []).map((name5) => ({ name: name5 }));
+  const ownRaw = Array.isArray(sk.own) ? sk.own : (Array.isArray(sk.names) ? sk.names : []).map((name6) => ({ name: name6 }));
   const own = ownRaw.map(toSkill).filter(Boolean).slice(0, OWN_SKILLS_MAX);
   const stats = raw?.stats && typeof raw.stats === "object" ? raw.stats : {};
   return {
-    name: name4,
+    name: name5,
     description: str2(raw.description).trim().slice(0, DESCRIPTION_MAX3),
     skills: {
       own,
@@ -4093,10 +4094,10 @@ function toHistoryBoard(raw) {
   };
 }
 function toCronRuns(raw) {
-  const name4 = str2(raw?.name).trim();
-  if (!name4) return null;
+  const name5 = str2(raw?.name).trim();
+  if (!name5) return null;
   const runs = (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => Array.isArray(r) && toMs(r[0]) != null).map((r) => [toMs(r[0]), r[1] ? 1 : 0]);
-  return { profile: str2(raw.profile), name: name4, runs };
+  return { profile: str2(raw.profile), name: name5, runs };
 }
 var PARTIAL_REASONS = Object.freeze(["unreadable", "locked", "schema", "missing"]);
 var PARTIAL_MAX = 60;
@@ -4331,12 +4332,12 @@ function holdsBack(index, board, id, team = null) {
   const { cards, capped } = behindOf(index, [start]);
   return { cards: cards.length, bots: namesOf(cards, start.assignee).filter((n) => !team || team.has(n)), capped };
 }
-function waitersOf(index, name4, team = null) {
+function waitersOf(index, name5, team = null) {
   const mine = [];
-  for (const c of index.cards.values()) if (c.assignee === name4 && !DONE.has(c.status) && !isWaiting(index, c) && index.children.has(c.key)) mine.push(c);
+  for (const c of index.cards.values()) if (c.assignee === name5 && !DONE.has(c.status) && !isWaiting(index, c) && index.children.has(c.key)) mine.push(c);
   if (!mine.length) return { bots: [], cards: 0, capped: false };
   const { cards, capped } = behindOf(index, mine.sort(byOldest));
-  return { bots: namesOf(cards, name4).filter((n) => !team || team.has(n)), cards: mine.length, capped };
+  return { bots: namesOf(cards, name5).filter((n) => !team || team.has(n)), cards: mine.length, capped };
 }
 var CARD_TITLE_MAX = 160;
 function queueView(office, agent, nowMs = 0, index = waitIndex(office?.boards)) {
@@ -4824,9 +4825,9 @@ function nightSummary(replay2, win) {
     empty: true
   };
   const by4 = /* @__PURE__ */ new Map();
-  const prof = (name4) => {
-    const key = name4 || "";
-    if (!by4.has(key)) by4.set(key, { profile: name4 || null, runs: 0, calls: null, input: null, output: null });
+  const prof = (name5) => {
+    const key = name5 || "";
+    if (!by4.has(key)) by4.set(key, { profile: name5 || null, runs: 0, calls: null, input: null, output: null });
     return by4.get(key);
   };
   const n = Math.max(1, Math.min(48, Math.ceil((to - from) / HOUR_MS)));
@@ -5126,7 +5127,9 @@ var en = {
   nav: "Officecraft",
   paletteOpen: "Open Officecraft",
   navPanel: "Panel",
+  navWork: "In progress",
   palettePanel: "Open Panel",
+  paletteWork: "Open In progress",
   title: "Officecraft",
   loading: "Loading your agents…",
   emptyTitle: "No agents yet",
@@ -5151,12 +5154,12 @@ var en = {
     partial: (list) => `Partial data: ${list}.`,
     more: (n) => `+${n}`,
     source: {
-      kanban: (name4) => name4 ? `project ${name4}` : "projects",
+      kanban: (name5) => name5 ? `project ${name5}` : "projects",
       profiles: "bots",
-      sessions: (name4) => name4 ? `${name4}’s sessions` : "sessions",
+      sessions: (name5) => name5 ? `${name5}’s sessions` : "sessions",
       gateway: "gateway",
       ops: "gateway and scheduled jobs",
-      cron: (name4) => name4 ? `${name4}’s scheduled jobs` : "scheduled jobs",
+      cron: (name5) => name5 ? `${name5}’s scheduled jobs` : "scheduled jobs",
       unknown: "one source"
     }
   },
@@ -5175,8 +5178,8 @@ var en = {
   },
   lastActivity: (when) => `Last activity ${when}`,
   noActivity: "No activity recorded",
-  openSession: (name4) => `Open ${name4}'s latest session`,
-  noSession: (name4) => `${name4} has no session to open`,
+  openSession: (name5) => `Open ${name5}'s latest session`,
+  noSession: (name5) => `${name5} has no session to open`,
   tagRunning: "running",
   tagSilent: (span3) => `silent · ${span3}`,
   tagWaitsRef: (ref) => `waiting · ${ref}`,
@@ -5188,7 +5191,7 @@ var en = {
   waitTip: (n) => n === 1 ? "a decision is waiting for you" : `${n} decisions are waiting for you`,
   narrowNote: "The window is too narrow for the office, so it is shown as a list. Widen the window to bring it back.",
   sceneLabel: "The office",
-  selected: (name4) => `${name4} selected`,
+  selected: (name5) => `${name5} selected`,
   legend: {
     button: "Legend",
     title: "What the halos under the desks mean",
@@ -5209,7 +5212,7 @@ var en = {
     more: (n) => `+${n}`,
     rank: (ord) => `${ord} behind`,
     noAssignee: "a card with no assignee",
-    outside: (name4) => `a card of ${name4}, who is not on the team`,
+    outside: (name5) => `a card of ${name5}, who is not on the team`,
     working: (span3) => `working for ${span3}`,
     workingNow: "working",
     waiting: "who needs you",
@@ -5230,11 +5233,11 @@ var en = {
     needsAgentHalf: "Officecraft cannot read the agents' data right now."
   },
   profile: {
-    title: (name4) => `Officecraft works with the ${name4} profile`,
-    body: (name4) => `Another profile is active right now, so I cannot read the decisions, the Factory or the designs. Go back to ${name4} to see everything.`,
-    back: (name4) => `Back to ${name4}`,
-    fallback: (name4) => `Open Profiles in the sidebar and pick ${name4}.`,
-    hint: (name4) => `Pick ${name4} in the profiles list.`
+    title: (name5) => `Officecraft works with the ${name5} profile`,
+    body: (name5) => `Another profile is active right now, so I cannot read the decisions, the Factory or the designs. Go back to ${name5} to see everything.`,
+    back: (name5) => `Back to ${name5}`,
+    fallback: (name5) => `Open Profiles in the sidebar and pick ${name5}.`,
+    hint: (name5) => `Pick ${name5} in the profiles list.`
   },
   insp: {
     title: "Selection",
@@ -5318,7 +5321,7 @@ var en = {
     view: "View",
     viewList: "Cards",
     viewGraph: "Preview",
-    phaseLabel: (l, name4) => name4 && String(name4).trim().toLowerCase() !== `phase ${l}`.toLowerCase() ? `Phase ${l} · ${name4}` : `Phase ${l}`,
+    phaseLabel: (l, name5) => name5 && String(name5).trim().toLowerCase() !== `phase ${l}`.toLowerCase() ? `Phase ${l} · ${name5}` : `Phase ${l}`,
     // the default name is not said twice
     phaseName: (l) => `Name of phase ${l}`,
     addCard: "Add a card",
@@ -5365,7 +5368,7 @@ var en = {
       headNote: "nothing starts until “Launch”",
       always: "always present",
       phase: (l) => `Guard · phase ${l}`,
-      phaseLong: (l, name4, prev = "") => `Guard · phase ${l}${name4 ? ` ${name4}` : ""} · to launch after phase ${prev}`,
+      phaseLong: (l, name5, prev = "") => `Guard · phase ${l}${name5 ? ` ${name5}` : ""} · to launch after phase ${prev}`,
       phaseNote: (prev) => `to launch after phase ${prev}`,
       none: (l) => `Phase ${l} has no guard, so it starts as soon as the cards it waits for are done.`,
       add: "Restore the guard",
@@ -5448,7 +5451,7 @@ var en = {
       title: "What will be created",
       project: "Project",
       existing: (n) => `existing · ${n} ${n === 1 ? "card" : "cards"} already`,
-      new: (name4) => `new · ${name4}`,
+      new: (name5) => `new · ${name5}`,
       newNote: "Created with the cards, archived if creation fails.",
       cards: "Cards",
       oneWrite: "in a single step",
@@ -5490,7 +5493,7 @@ var en = {
     newOne: "New campaign",
     decision: {
       head: (n) => `Start guard · campaign of ${n} ${n === 1 ? "card" : "cards"}`,
-      phase: (name4) => `Phase guard · ${name4}`
+      phase: (name5) => `Phase guard · ${name5}`
     }
   },
   inbox: {
@@ -5623,7 +5626,7 @@ var en = {
   dlg: {
     close: "Close",
     draftKept: "Closing keeps the draft.",
-    helpFor: (name4) => `Help: ${name4}`
+    helpFor: (name5) => `Help: ${name5}`
   },
   recruit: {
     open: "Recruit",
@@ -5635,12 +5638,12 @@ var en = {
     step3: "Model and provider",
     skillsSum: (total, from, own) => `${total} ${total === 1 ? "skill" : "skills"} copied from ${from}${own ? `, ${own} of them custom` : ""}`,
     modelInherited: "inherited from the main bot",
-    submitNamed: (name4) => `Recruit ${name4}`,
+    submitNamed: (name5) => `Recruit ${name5}`,
     newBot: "New bot",
     previewNote: "Like every bot, its outfit and desk items follow its name, description and skills.",
     name: "Identifier",
     namePh: "e.g. ui-designer",
-    nameHint: (name4) => `The Hermes profile name, also used for its folder and its command (${name4}). Lowercase letters, digits, - and _.`,
+    nameHint: (name5) => `The Hermes profile name, also used for its folder and its command (${name5}). Lowercase letters, digits, - and _.`,
     titleField: "Display title",
     titlePh: "e.g. UI designer",
     description: "Role description",
@@ -5710,17 +5713,17 @@ var en = {
       from_missing: "The bot to copy is not in the list."
     },
     target: "New bot:",
-    effect: (name4) => `Hermes creates the profile “${name4}” (a folder on this computer, its configuration and its command), then applies the settings from this form. The bot then appears in the common room. You can delete it afterwards in the Bots tab.`,
-    effectModel: (name4, model) => `The model ${model} is pinned to the profile “${name4}”. You can change it later in the Bots tab.`,
+    effect: (name5) => `Hermes creates the profile “${name5}” (a folder on this computer, its configuration and its command), then applies the settings from this form. The bot then appears in the common room. You can delete it afterwards in the Bots tab.`,
+    effectModel: (name5, model) => `The model ${model} is pinned to the profile “${name5}”. You can change it later in the Bots tab.`,
     hermesSays: "Hermes says:",
     applyModel: "Apply model",
     done: {
-      created: (name4) => `${name4} was created and appears in Hermes’ profile list (verified). It is in the common room.`,
-      createdUnread: (name4) => `Hermes created ${name4}, but the profile list could not be reloaded yet, so this is unconfirmed.`,
-      model: (name4) => `${name4}’s model is set (verified in its settings).`,
-      modelUnread: (name4) => `Hermes accepted the model for ${name4}, but its settings could not be reloaded, so this is unconfirmed.`
+      created: (name5) => `${name5} was created and appears in Hermes’ profile list (verified). It is in the common room.`,
+      createdUnread: (name5) => `Hermes created ${name5}, but the profile list could not be reloaded yet, so this is unconfirmed.`,
+      model: (name5) => `${name5}’s model is set (verified in its settings).`,
+      modelUnread: (name5) => `Hermes accepted the model for ${name5}, but its settings could not be reloaded, so this is unconfirmed.`
     },
-    createdNotListed: (name4) => `Check the Bots tab: ${name4} may exist without being listed.`,
+    createdNotListed: (name5) => `Check the Bots tab: ${name5} may exist without being listed.`,
     failedParts: (parts2) => `The bot exists, but these settings were not applied: ${parts2}.`,
     part: { skills: "skills to keep", meta: "displayed title", model: "model" },
     modelHeld: "Hermes asked for confirmation of the chosen model, so it was not applied. The bot inherits the main model.",
@@ -5796,13 +5799,13 @@ var en = {
     timed_out: "timed out"
   },
   announce: {
-    waiting: (name4) => `${name4} is waiting for you`,
-    stale: (name4) => `${name4} has gone silent`,
-    quiet: (name4, ref, span3 = "") => `${name4}: card ${ref} has gone silent${span3 ? ` (${span3})` : ""}`
+    waiting: (name5) => `${name5} is waiting for you`,
+    stale: (name5) => `${name5} has gone silent`,
+    quiet: (name5, ref, span3 = "") => `${name5}: card ${ref} has gone silent${span3 ? ` (${span3})` : ""}`
   },
   badge: {
     label: (code, model) => `card ${code} uses ${model}, not the bot’s default model`,
-    announce: (name4, code, model = "—") => `${name4} is working on card ${code} with ${model}, not its default model`
+    announce: (name5, code, model = "—") => `${name5} is working on card ${code} with ${model}, not its default model`
   },
   spot: {
     unknown: "Object",
@@ -5834,7 +5837,7 @@ var en = {
     clock: (at2) => `The clock shows ${at2}, the time of the last update.`,
     desk: (n) => n === 1 ? "1 decision is waiting for you (a blocked card)." : `${n} decisions are waiting for you (blocked cards).`,
     deskNone: "No decisions are waiting for you.",
-    badgeName: (name4) => `${name4}: model differs from the default`,
+    badgeName: (name5) => `${name5}: model differs from the default`,
     badge: (code, model, def = "") => def ? `Card ${code}: ${model} — the bot’s default model: ${def}` : `Card ${code}: ${model} — the bot’s default model is unknown`,
     badgeActual: (m) => `Model actually used: ${m}`,
     src: {
@@ -5868,13 +5871,13 @@ var en = {
     postcardTip: "Download a PNG of the drawing only: no names, no card titles, no text.",
     incident: (boards, fails) => `Incident on ${boards}: the last run crashed or timed out and none has succeeded since (${fails} failed ${fails === 1 ? "run" : "runs"}).`,
     postmortem: (min, fails) => `incident resolved in ${min} min, ${fails} ${fails === 1 ? "failure" : "failures"}`,
-    journalAch: (name4) => `trophy: ${name4}`,
+    journalAch: (name5) => `trophy: ${name5}`,
     toast: {
       first: (n) => `History analyzed: ${n} ${n === 1 ? "trophy" : "trophies"}`,
       new: (names) => `Trophy unlocked: ${names}`,
       many: (n) => `${n} ${n === 1 ? "new trophy" : "new trophies"} unlocked from your history`
     },
-    journalTier: (name4, tier) => `${tier} tier: ${name4}`,
+    journalTier: (name5, tier) => `${tier} tier: ${name5}`,
     near: (cur, goal) => `Progress ${cur}/${goal}`,
     nearPct: (cur, goal) => `Progress ${cur}%/${goal}%`,
     // families, tiers, hidden achievements and the collection
@@ -5889,7 +5892,7 @@ var en = {
     where: { medal: "a medal in the showcase" },
     collection: {
       summary: (got, total) => `${got} of ${total} unlocked`,
-      familyHead: (name4, summary2) => `${name4}: ${summary2}`,
+      familyHead: (name5, summary2) => `${name5}: ${summary2}`,
       // summary = « 3 of 5 unlocked »
       progress: (cur, goal, unit) => `${cur}${unit ? ` ${unit}` : ""} of ${goal}${unit ? ` ${unit}` : ""}`,
       tierReached: (tier) => `Tier reached: ${tier}`,
@@ -5972,7 +5975,7 @@ var en = {
       iron: (board, n) => `${n} ${n === 1 ? "day" : "days"} in a row on ${board}: finished runs, no crash, no timeout.`,
       ontime: (n) => `${n} ${n === 1 ? "finished run" : "finished runs"} in a row: no timeout, no second attempt at a card.`,
       firstpass: (n) => `${n} ${n === 1 ? "review card" : "review cards"} in a row done without changes requested.`,
-      swiss: (name4, n) => `Scheduled job ${name4}: ${n} ${n === 1 ? "successful run" : "successful runs"} in a row.`,
+      swiss: (name5, n) => `Scheduled job ${name5}: ${n} ${n === 1 ? "successful run" : "successful runs"} in a row.`,
       present: (n) => `${n} ${n === 1 ? "day" : "days"} in a row with at least one blocked card unblocked.`,
       noqueue: (n) => `${n} ${n === 1 ? "day" : "days"} in a row where no card stayed blocked for more than 24 hours.`,
       fullteam: (n) => `${n} ${n === 1 ? "different role" : "different roles"} each finished a card.`,
@@ -6000,7 +6003,7 @@ var en = {
     serverTip: "Kept on the Hermes server: the same in all your browsers and devices.",
     saved: "Saved on every change",
     close: "Close",
-    helpFor: (name4) => `Help: ${name4}`,
+    helpFor: (name5) => `Help: ${name5}`,
     language: "Language",
     languageHint: "Auto follows Hermes, then your system.",
     auto: (detected) => `Automatic (${detected})`,
@@ -6452,8 +6455,8 @@ var en = {
       doneHead: "Draft from the model",
       doneSub: "Read or edit each field.",
       redo: "Edit and ask again",
-      dup: (name4) => `${name4} already covers most of it.`,
-      dupSee: (name4) => `See ${name4}`,
+      dup: (name5) => `${name5} already covers most of it.`,
+      dupSee: (name5) => `See ${name5}`,
       pendingHead: "A draft is ready",
       pendingNote: (ago) => `Requested ${ago}. The call had already been sent, and its draft was waiting in Hermes.`,
       pendingUse: "Fill in the form",
@@ -6525,10 +6528,10 @@ var en = {
     },
     revise: {
       open: "Revise the description",
-      reading: (name4) => `The model is reading ${name4}…`,
+      reading: (name5) => `The model is reading ${name5}…`,
       reviewing: "being revised, below",
       title: "Proposed description",
-      region: (name4) => `Proposed description for ${name4}`,
+      region: (name5) => `Proposed description for ${name5}`,
       before: "Before",
       after: "After",
       why: "Why",
@@ -6536,8 +6539,8 @@ var en = {
       apply: "Apply",
       ignore: "Ignore",
       ignored: "Ignored: nothing changed.",
-      done: (name4) => `Description of ${name4} saved and verified in the bot list.`,
-      doneUnread: (name4) => `Description of ${name4} sent; the bot list could not be reloaded.`,
+      done: (name5) => `Description of ${name5} saved and verified in the bot list.`,
+      doneUnread: (name5) => `Description of ${name5} sent; the bot list could not be reloaded.`,
       check: "Check the bot’s description in the Team tab.",
       count: (n, max) => `${n}/${max}`
     },
@@ -6772,7 +6775,7 @@ var en = {
       running: "The model is choosing the posters…",
       none: "Every milestone already has its poster, or none is dated yet.",
       done: (n) => `${n} poster(s) created by the model.`,
-      spot: (name4) => `Poster: ${name4}`,
+      spot: (name5) => `Poster: ${name5}`,
       fact: (what2, date) => `${what2}: reached on ${date}`,
       drawn: "The milestone is a real event in your kanban history; the model only chose the picture and its colors.",
       source: (at2) => `Source: kanban history${at2 ? `, read at ${at2}` : ""}; poster by the LLM function “Wall art”`
@@ -6814,7 +6817,7 @@ var en = {
   vit: {
     heroLabel: "Office level and game state",
     stats: "Numbers",
-    toLevel: (name4) => `cards done · next level: ${name4}`,
+    toLevel: (name5) => `cards done · next level: ${name5}`,
     cards: "cards done · top level",
     trophies: "trophies",
     hidden: (n) => `${n} of them hidden`,
@@ -6875,7 +6878,7 @@ var en = {
     dec: {
       gateRejected: "Rejected: waiting for the factory's revision",
       gateCut: "Text cut: open it in the Kanban to read it whole.",
-      gateFor: (name4) => `Gate "${name4}" · waits for your approval`,
+      gateFor: (name5) => `Gate "${name5}" · waits for your approval`,
       gate: "Factory approval",
       alert: "Factory alert",
       gateBody: "What is being approved",
@@ -6910,7 +6913,7 @@ var en = {
       helpAge: "Orange: waiting for more than 24 h. Oldest first within each project.",
       helpApprovalProject: "An approval is listed under its agent’s project.",
       openKanban: (card) => `Open “${card}” in the kanban (no risk)`,
-      openSession: (name4) => `Open ${name4}'s session (no risk)`,
+      openSession: (name5) => `Open ${name5}'s session (no risk)`,
       moreChoices: "Other answers"
     },
     agent: {
@@ -6950,6 +6953,42 @@ var en = {
       kind: { crash: "Crash", timeout: "Timeout", protocol: "Protocol", gave_up: "Given up", blocked: "Blocked", alert: "Alert" },
       undoneKind: { gave_up: "Given up", blocked_long: "Blocked for more than 24 h", rejected_gate: "Rejected gate" }
     },
+    work: {
+      region: "In progress: what each factory agent is doing right now",
+      tabs: "Factory agents",
+      loading: "Reading what each agent is doing…",
+      error: "What the agents are doing could not be read. Trying again in a few seconds.",
+      stale: "Showing the last good read: the factory did not answer in time.",
+      noFactory: "No factory is configured, so there are no agents to show here.",
+      empty: "The factory has no agents on its roster yet.",
+      read: (ago) => `Updated ${ago}`,
+      working: "Working",
+      resting: "Resting",
+      restingBody: "It has no task in progress.",
+      lastDone: (title, ago) => `Last finished task: ${title} · ${ago}`,
+      noneDone: "It has not finished any task yet.",
+      slice: (i, n) => `Slice ${i}/${n}`,
+      model: "Model",
+      timeLabel: "Time used",
+      timeLeft: (when) => `${when} left`,
+      timeOver: "Out of time",
+      now: "Right now",
+      nowNone: "No activity recorded yet.",
+      activity: "Activity",
+      activityNone: "No recent steps.",
+      files: "Files touched",
+      filesNone: "It has not touched any file yet.",
+      filesMore: (n) => `and ${n} more`,
+      commits: "Saved",
+      commitsNone: "Nothing saved yet.",
+      noTree: "This task has no work folder of its own.",
+      copy: "Copy path",
+      copied: "Path copied",
+      copyFail: "Could not copy",
+      kind: { write: "Writes", terminal: "Terminal", read: "Reads", search: "Searches", message: "Says", thinking: "Thinks", tool: "Tool" },
+      thought: "Thinking…",
+      st: { A: "New", M: "Modified", D: "Deleted", R: "Renamed", C: "Copied", U: "Conflict", "?": "Not saved" }
+    },
     mod: {
       region: "The factory's models: which are used, which are left and when the quota comes back",
       refresh: "Refresh now",
@@ -6981,7 +7020,7 @@ var en = {
       countdownLabel: (when) => `Back in ${when}`,
       tip: { context: (n) => `Context: ${n} tokens`, lastOk: (ago) => `Last success: ${ago}`, never: "No successes in the last 24 h", lastError: (text4) => `Last error: ${text4}`, tools: "Supports tools", vision: "Supports images", free: "Free tier" },
       free: "free",
-      agent: { now: "now", idle: "No work in the last 24 h", none: "no recent model", pick: (name4) => `Highlight the models of ${name4}`, bar: "Models used in the last 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% of the work was done by the local model: check the quota of the cloud models`, segment: (name4, n) => `${name4}: ${n} ✓`, failSegment: (n) => `${n} failed attempts` },
+      agent: { now: "now", idle: "No work in the last 24 h", none: "no recent model", pick: (name5) => `Highlight the models of ${name5}`, bar: "Models used in the last 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% of the work was done by the local model: check the quota of the cloud models`, segment: (name5, n) => `${name5}: ${n} ✓`, failSegment: (n) => `${n} failed attempts` },
       unit: { d: "d", h: "h", min: "min", s: "s" },
       day: { today: "today", tomorrow: "tomorrow" }
     },
@@ -7007,7 +7046,7 @@ var en = {
       open: (label) => `Open ${label} large`,
       fileError: "This file could not be read.",
       loadingFile: "Loading…",
-      tokensFrom: (name4, n) => `${name4}: ${n} ${n === 1 ? "colour" : "colours"}`,
+      tokensFrom: (name5, n) => `${name5}: ${n} ${n === 1 ? "colour" : "colours"}`,
       viewer: { count: (i, n) => `${i} of ${n}`, prev: "Previous", next: "Next", zoom: "Zoom" },
       gate: {
         title: "Design approval",
@@ -7055,7 +7094,9 @@ var es = {
   nav: "Officecraft",
   paletteOpen: "Abrir Officecraft",
   navPanel: "Panel",
+  navWork: "En curso",
   palettePanel: "Abrir Panel",
+  paletteWork: "Abrir En curso",
   title: "Officecraft",
   loading: "Cargando los agentes…",
   emptyTitle: "Todavía no hay agentes",
@@ -7080,12 +7121,12 @@ var es = {
     partial: (list) => `Datos parciales: ${list}.`,
     more: (n) => `+${n}`,
     source: {
-      kanban: (name4) => name4 ? `proyecto ${name4}` : "proyectos",
+      kanban: (name5) => name5 ? `proyecto ${name5}` : "proyectos",
       profiles: "bots",
-      sessions: (name4) => name4 ? `sesiones de ${name4}` : "sesiones",
+      sessions: (name5) => name5 ? `sesiones de ${name5}` : "sesiones",
       gateway: "gateway",
       ops: "gateway y tareas programadas",
-      cron: (name4) => name4 ? `tareas programadas de ${name4}` : "tareas programadas",
+      cron: (name5) => name5 ? `tareas programadas de ${name5}` : "tareas programadas",
       unknown: "una fuente"
     }
   },
@@ -7104,8 +7145,8 @@ var es = {
   },
   lastActivity: (when) => `Última actividad ${when}`,
   noActivity: "Sin actividad registrada",
-  openSession: (name4) => `Abrir la última sesión de ${name4}`,
-  noSession: (name4) => `${name4} no tiene ninguna sesión que abrir`,
+  openSession: (name5) => `Abrir la última sesión de ${name5}`,
+  noSession: (name5) => `${name5} no tiene ninguna sesión que abrir`,
   tagRunning: "en curso",
   tagSilent: (span3) => `en silencio · ${span3}`,
   tagWaitsRef: (ref) => `espera · ${ref}`,
@@ -7117,7 +7158,7 @@ var es = {
   waitTip: (n) => n === 1 ? "una decisión te espera" : `${n} decisiones te esperan`,
   narrowNote: "Ventana estrecha: la oficina se muestra como lista. El dibujo vuelve si ensanchas la ventana.",
   sceneLabel: "La oficina",
-  selected: (name4) => `${name4} seleccionado`,
+  selected: (name5) => `${name5} seleccionado`,
   legend: {
     button: "Leyenda",
     title: "Qué significan los halos bajo los escritorios",
@@ -7138,7 +7179,7 @@ var es = {
     more: (n) => `+${n}`,
     rank: (ord) => `${ord} detrás`,
     noAssignee: "una tarjeta sin asignar",
-    outside: (name4) => `una tarjeta de ${name4}, que no está en el equipo`,
+    outside: (name5) => `una tarjeta de ${name5}, que no está en el equipo`,
     working: (span3) => `trabajando desde hace ${span3}`,
     workingNow: "trabajando",
     waiting: "que te espera",
@@ -7159,11 +7200,11 @@ var es = {
     needsAgentHalf: "Officecraft no puede leer los datos de los agentes ahora mismo."
   },
   profile: {
-    title: (name4) => `Officecraft funciona con el perfil ${name4}`,
-    body: (name4) => `Ahora mismo tienes activo otro perfil, así que no puedo leer las decisiones, la Fábrica ni los diseños. Vuelve a ${name4} para verlo todo.`,
-    back: (name4) => `Volver a ${name4}`,
-    fallback: (name4) => `Abre Perfiles en la barra lateral y elige ${name4}.`,
-    hint: (name4) => `Elige ${name4} en la lista de perfiles.`
+    title: (name5) => `Officecraft funciona con el perfil ${name5}`,
+    body: (name5) => `Ahora mismo tienes activo otro perfil, así que no puedo leer las decisiones, la Fábrica ni los diseños. Vuelve a ${name5} para verlo todo.`,
+    back: (name5) => `Volver a ${name5}`,
+    fallback: (name5) => `Abre Perfiles en la barra lateral y elige ${name5}.`,
+    hint: (name5) => `Elige ${name5} en la lista de perfiles.`
   },
   insp: {
     title: "Selección",
@@ -7247,7 +7288,7 @@ var es = {
     view: "Vista",
     viewList: "Tarjetas",
     viewGraph: "Vista previa",
-    phaseLabel: (l, name4) => name4 && String(name4).trim().toLowerCase() !== `fase ${l}`.toLowerCase() ? `Fase ${l} · ${name4}` : `Fase ${l}`,
+    phaseLabel: (l, name5) => name5 && String(name5).trim().toLowerCase() !== `fase ${l}`.toLowerCase() ? `Fase ${l} · ${name5}` : `Fase ${l}`,
     // the default name is not said twice
     phaseName: (l) => `Nombre de la fase ${l}`,
     addCard: "Añadir una tarjeta",
@@ -7294,7 +7335,7 @@ var es = {
       headNote: "nada empieza antes de «Lanzar»",
       always: "siempre presente",
       phase: (l) => `Barrera · fase ${l}`,
-      phaseLong: (l, name4, prev = "") => `Barrera · fase ${l}${name4 ? ` ${name4}` : ""} · se lanza tras la fase ${prev}`,
+      phaseLong: (l, name5, prev = "") => `Barrera · fase ${l}${name5 ? ` ${name5}` : ""} · se lanza tras la fase ${prev}`,
       phaseNote: (prev) => `se lanza tras la fase ${prev}`,
       none: (l) => `La fase ${l} no tiene barrera: empieza en cuanto termina lo que espera.`,
       add: "Volver a poner la barrera",
@@ -7377,7 +7418,7 @@ var es = {
       title: "Lo que se creará",
       project: "Proyecto",
       existing: (n) => `existente · ya tiene ${n} ${n === 1 ? "tarjeta" : "tarjetas"}`,
-      new: (name4) => `nuevo · ${name4}`,
+      new: (name5) => `nuevo · ${name5}`,
       newNote: "Se crea con las tarjetas y se archiva si la creación falla.",
       cards: "Tarjetas",
       oneWrite: "en una sola operación",
@@ -7419,7 +7460,7 @@ var es = {
     newOne: "Campaña nueva",
     decision: {
       head: (n) => `Barrera inicial · campaña de ${n} ${n === 1 ? "tarjeta" : "tarjetas"}`,
-      phase: (name4) => `Barrera de fase · ${name4}`
+      phase: (name5) => `Barrera de fase · ${name5}`
     }
   },
   inbox: {
@@ -7553,7 +7594,7 @@ var es = {
   dlg: {
     close: "Cerrar",
     draftKept: "Cerrar conserva el borrador.",
-    helpFor: (name4) => `Ayuda: ${name4}`
+    helpFor: (name5) => `Ayuda: ${name5}`
   },
   recruit: {
     open: "Reclutar",
@@ -7565,12 +7606,12 @@ var es = {
     step3: "Modelo y proveedor",
     skillsSum: (total, from, own) => `${total} ${total === 1 ? "skill copiado" : "skills copiados"} de ${from}${own ? `, ${own === 1 ? "1 propio" : `${own} propios`}` : ""}`,
     modelInherited: "heredado del bot principal",
-    submitNamed: (name4) => `Reclutar ${name4}`,
+    submitNamed: (name5) => `Reclutar ${name5}`,
     newBot: "Bot nuevo",
     previewNote: "La ropa y los objetos de escritorio siguen su nombre, su descripción y sus skills, como en todos los bots.",
     name: "Identificador",
     namePh: "p. ej. disenador-ui",
-    nameHint: (name4) => `Nombre del perfil de Hermes: su carpeta y su comando (${name4}). Minúsculas, cifras, - y _.`,
+    nameHint: (name5) => `Nombre del perfil de Hermes: su carpeta y su comando (${name5}). Minúsculas, cifras, - y _.`,
     titleField: "Título visible",
     titlePh: "p. ej. Diseñador UI",
     description: "Descripción del rol",
@@ -7640,17 +7681,17 @@ var es = {
       from_missing: "El bot de origen no está en la lista."
     },
     target: "Bot nuevo:",
-    effect: (name4) => `Hermes crea el perfil «${name4}» (una carpeta en este dispositivo, su configuración y su comando) y aplica los ajustes de este formulario. Después el bot llega a la sala común. Podrás borrarlo luego en la pestaña Bots.`,
-    effectModel: (name4, model) => `El modelo ${model} se fija en el perfil «${name4}». Se puede cambiar de nuevo en la pestaña Bots.`,
+    effect: (name5) => `Hermes crea el perfil «${name5}» (una carpeta en este dispositivo, su configuración y su comando) y aplica los ajustes de este formulario. Después el bot llega a la sala común. Podrás borrarlo luego en la pestaña Bots.`,
+    effectModel: (name5, model) => `El modelo ${model} se fija en el perfil «${name5}». Se puede cambiar de nuevo en la pestaña Bots.`,
     hermesSays: "Hermes dice:",
     applyModel: "Aplicar el modelo",
     done: {
-      created: (name4) => `${name4} se creó y aparece en la lista de perfiles de Hermes (verificado). Está en la sala común.`,
-      createdUnread: (name4) => `Hermes creó ${name4}, pero no se pudo verificar la lista de perfiles: aún sin confirmar.`,
-      model: (name4) => `El modelo de ${name4} está fijado (verificado en sus ajustes).`,
-      modelUnread: (name4) => `Hermes aceptó el modelo de ${name4}, pero no se pudieron verificar sus ajustes: aún sin confirmar.`
+      created: (name5) => `${name5} se creó y aparece en la lista de perfiles de Hermes (verificado). Está en la sala común.`,
+      createdUnread: (name5) => `Hermes creó ${name5}, pero no se pudo verificar la lista de perfiles: aún sin confirmar.`,
+      model: (name5) => `El modelo de ${name5} está fijado (verificado en sus ajustes).`,
+      modelUnread: (name5) => `Hermes aceptó el modelo de ${name5}, pero no se pudieron verificar sus ajustes: aún sin confirmar.`
     },
-    createdNotListed: (name4) => `Revisa la pestaña Bots: ${name4} puede existir sin aparecer en la lista.`,
+    createdNotListed: (name5) => `Revisa la pestaña Bots: ${name5} puede existir sin aparecer en la lista.`,
     failedParts: (parts2) => `El bot existe, pero estos ajustes no se aplicaron: ${parts2}.`,
     part: { skills: "skills conservados", meta: "título visible", model: "modelo" },
     modelHeld: "Hermes pidió una confirmación sobre el modelo elegido: no se aplicó, el bot hereda el modelo principal.",
@@ -7725,13 +7766,13 @@ var es = {
     timed_out: "tiempo agotado"
   },
   announce: {
-    waiting: (name4) => `${name4} te espera`,
-    stale: (name4) => `${name4} está en silencio`,
-    quiet: (name4, ref, span3 = "") => `${name4}: la tarjeta ${ref} está en silencio${span3 ? ` (${span3})` : ""}`
+    waiting: (name5) => `${name5} te espera`,
+    stale: (name5) => `${name5} está en silencio`,
+    quiet: (name5, ref, span3 = "") => `${name5}: la tarjeta ${ref} está en silencio${span3 ? ` (${span3})` : ""}`
   },
   badge: {
     label: (code, model) => `la tarjeta ${code} fija ${model}, no el modelo predeterminado del bot`,
-    announce: (name4, code, model = "—") => `${name4} trabaja en la tarjeta ${code} con ${model}, no con su modelo predeterminado`
+    announce: (name5, code, model = "—") => `${name5} trabaja en la tarjeta ${code} con ${model}, no con su modelo predeterminado`
   },
   spot: {
     unknown: "Objeto",
@@ -7763,7 +7804,7 @@ var es = {
     clock: (at2) => `El reloj marca ${at2}, la hora de la última lectura.`,
     desk: (n) => n === 1 ? "1 decisión te espera (una tarjeta bloqueada)." : `${n} decisiones te esperan (tarjetas bloqueadas).`,
     deskNone: "Ninguna decisión te espera.",
-    badgeName: (name4) => `${name4}: modelo distinto del predeterminado`,
+    badgeName: (name5) => `${name5}: modelo distinto del predeterminado`,
     badge: (code, model, def = "") => def ? `Tarjeta ${code}: ${model} — modelo predeterminado del bot: ${def}` : `Tarjeta ${code}: ${model} — modelo predeterminado del bot desconocido`,
     badgeActual: (m) => `Modelo realmente usado: ${m}`,
     src: {
@@ -7797,13 +7838,13 @@ var es = {
     postcardTip: "Descarga un PNG solo del dibujo: sin nombres, sin títulos de tarjetas, sin texto.",
     incident: (boards, fails) => `Incidente en ${boards}: la última ejecución falló o superó su plazo y ninguna ha salido bien desde entonces (${fails} ${fails === 1 ? "fallo" : "fallos"}).`,
     postmortem: (min, fails) => `incidente resuelto en ${min} min, ${fails} ${fails === 1 ? "fallo" : "fallos"}`,
-    journalAch: (name4) => `trofeo: ${name4}`,
+    journalAch: (name5) => `trofeo: ${name5}`,
     toast: {
       first: (n) => `Historial analizado: ${n} ${n === 1 ? "trofeo" : "trofeos"}`,
       new: (names) => `Trofeo desbloqueado: ${names}`,
       many: (n) => `${n} ${n === 1 ? "trofeo nuevo" : "trofeos nuevos"} desbloqueados por el historial`
     },
-    journalTier: (name4, tier) => `categoría ${tier}: ${name4}`,
+    journalTier: (name5, tier) => `categoría ${tier}: ${name5}`,
     near: (cur, goal) => `Progreso ${cur}/${goal}`,
     nearPct: (cur, goal) => `Progreso ${cur} %/${goal} %`,
     // familias, niveles, logros ocultos y colección
@@ -7818,7 +7859,7 @@ var es = {
     where: { medal: "una medalla en la vitrina" },
     collection: {
       summary: (got, total) => `${got} de ${total} ${got === 1 ? "desbloqueado" : "desbloqueados"}`,
-      familyHead: (name4, summary2) => `${name4}: ${summary2}`,
+      familyHead: (name5, summary2) => `${name5}: ${summary2}`,
       // summary = « 3 de 5 desbloqueados »
       progress: (cur, goal, unit) => `${cur}${unit ? ` ${unit}` : ""} de ${goal}${unit ? ` ${unit}` : ""}`,
       tierReached: (tier) => `Categoría alcanzada: ${tier}`,
@@ -7901,7 +7942,7 @@ var es = {
       iron: (board, n) => `${n} ${n === 1 ? "día" : "días"} seguidos en ${board}: ejecuciones terminadas, sin fallos ni plazos superados.`,
       ontime: (n) => `${n} ${n === 1 ? "ejecución" : "ejecuciones"} terminadas seguidas: sin plazo superado ni segundo intento de una tarjeta.`,
       firstpass: (n) => `${n} ${n === 1 ? "tarjeta" : "tarjetas"} de revisión seguidas terminadas sin cambios solicitados.`,
-      swiss: (name4, n) => `Tarea programada ${name4}: ${n} ${n === 1 ? "ejecución" : "ejecuciones"} correctas seguidas.`,
+      swiss: (name5, n) => `Tarea programada ${name5}: ${n} ${n === 1 ? "ejecución" : "ejecuciones"} correctas seguidas.`,
       present: (n) => `${n} ${n === 1 ? "día" : "días"} seguidos con al menos una tarjeta bloqueada desbloqueada.`,
       noqueue: (n) => `${n} ${n === 1 ? "día" : "días"} seguidos en los que ninguna tarjeta quedó bloqueada más de 24 horas.`,
       fullteam: (n) => `${n} ${n === 1 ? "rol" : "roles"} distintos terminaron una tarjeta cada uno.`,
@@ -7929,7 +7970,7 @@ var es = {
     serverTip: "Se guarda en el servidor Hermes: igual en todos tus navegadores y dispositivos.",
     saved: "Se guarda en cada cambio",
     close: "Cerrar",
-    helpFor: (name4) => `Ayuda: ${name4}`,
+    helpFor: (name5) => `Ayuda: ${name5}`,
     language: "Idioma",
     languageHint: "Auto: el idioma de Hermes; si no, el del sistema.",
     auto: (detected) => `Automático (${detected})`,
@@ -8381,8 +8422,8 @@ var es = {
       doneHead: "Borrador del modelo",
       doneSub: "Revisa o modifica cada campo.",
       redo: "Modificar y volver a pedir",
-      dup: (name4) => `${name4} ya cubre lo esencial.`,
-      dupSee: (name4) => `Ver ${name4}`,
+      dup: (name5) => `${name5} ya cubre lo esencial.`,
+      dupSee: (name5) => `Ver ${name5}`,
       pendingHead: "Hay un borrador listo",
       pendingNote: (ago) => `Pedido ${ago}: la llamada ya se había enviado y el borrador esperaba en Hermes.`,
       pendingUse: "Rellenar el formulario",
@@ -8454,10 +8495,10 @@ var es = {
     },
     revise: {
       open: "Revisar la descripción",
-      reading: (name4) => `El modelo está leyendo ${name4}…`,
+      reading: (name5) => `El modelo está leyendo ${name5}…`,
       reviewing: "en revisión, abajo",
       title: "Descripción propuesta",
-      region: (name4) => `Descripción propuesta para ${name4}`,
+      region: (name5) => `Descripción propuesta para ${name5}`,
       before: "Antes",
       after: "Después",
       why: "Por qué",
@@ -8465,8 +8506,8 @@ var es = {
       apply: "Aplicar",
       ignore: "Ignorar",
       ignored: "Ignorado: no ha cambiado nada.",
-      done: (name4) => `Descripción de ${name4} guardada y verificada en la lista de bots.`,
-      doneUnread: (name4) => `Descripción de ${name4} enviada; no se pudo verificar la lista de bots.`,
+      done: (name5) => `Descripción de ${name5} guardada y verificada en la lista de bots.`,
+      doneUnread: (name5) => `Descripción de ${name5} enviada; no se pudo verificar la lista de bots.`,
       check: "Lee la descripción del bot en la pestaña Equipo para comprobarlo.",
       count: (n, max) => `${n}/${max}`
     },
@@ -8701,7 +8742,7 @@ var es = {
       running: "El modelo está eligiendo los carteles…",
       none: "Cada hito ya tiene su cartel, o ninguno tiene fecha todavía.",
       done: (n) => `${n} cartel(es) compuesto(s) por el modelo.`,
-      spot: (name4) => `Cartel: ${name4}`,
+      spot: (name5) => `Cartel: ${name5}`,
       fact: (what2, date) => `${what2}: alcanzado el ${date}`,
       drawn: "El hito es un hecho real del historial de tu kanban; el modelo solo eligió la imagen y sus colores.",
       source: (at2) => `Fuente: historial del kanban${at2 ? `, leído a las ${at2}` : ""}; cartel de la función LLM «Obras murales»`
@@ -8743,7 +8784,7 @@ var es = {
   vit: {
     heroLabel: "Nivel de la oficina y estado del juego",
     stats: "Cifras",
-    toLevel: (name4) => `tarjetas terminadas · siguiente nivel: ${name4}`,
+    toLevel: (name5) => `tarjetas terminadas · siguiente nivel: ${name5}`,
     cards: "tarjetas terminadas · nivel máximo",
     trophies: "trofeos",
     hidden: (n) => `${n === 1 ? "de ellos 1 oculto" : `de ellos ${n} ocultos`}`,
@@ -8804,7 +8845,7 @@ var es = {
     dec: {
       gateRejected: "Rechazada: esperando la revisión de la fábrica",
       gateCut: "Texto recortado: ábrelo en el Kanban para leerlo entero.",
-      gateFor: (name4) => `Puerta «${name4}» · espera tu aprobación`,
+      gateFor: (name5) => `Puerta «${name5}» · espera tu aprobación`,
       gate: "Aprobación de la fábrica",
       alert: "Alerta de la fábrica",
       gateBody: "Qué se aprueba",
@@ -8839,7 +8880,7 @@ var es = {
       helpAge: "Naranja: lleva más de 24 h esperando. Las más antiguas primero dentro de cada proyecto.",
       helpApprovalProject: "Una aprobación va bajo el proyecto de su agente.",
       openKanban: (card) => `Abrir «${card}» en el kanban (sin riesgo)`,
-      openSession: (name4) => `Abrir la sesión de ${name4} (sin riesgo)`,
+      openSession: (name5) => `Abrir la sesión de ${name5} (sin riesgo)`,
       moreChoices: "Otras respuestas"
     },
     agent: {
@@ -8879,6 +8920,42 @@ var es = {
       kind: { crash: "Caída", timeout: "Tiempo agotado", protocol: "Protocolo", gave_up: "Abandonada", blocked: "Bloqueada", alert: "Alerta" },
       undoneKind: { gave_up: "Abandonada", blocked_long: "Bloqueada más de 24 h", rejected_gate: "Puerta rechazada" }
     },
+    work: {
+      region: "En curso: lo que hace cada agente de la fábrica ahora mismo",
+      tabs: "Agentes de la fábrica",
+      loading: "Leyendo lo que hace cada agente…",
+      error: "No se pudo leer lo que hacen los agentes. Se volverá a intentar en unos segundos.",
+      stale: "Mostrando la última lectura buena: la fábrica no respondió a tiempo.",
+      noFactory: "No hay ninguna fábrica configurada, así que aquí no hay agentes que mostrar.",
+      empty: "La fábrica todavía no tiene agentes en su plantilla.",
+      read: (ago) => `Actualizado ${ago}`,
+      working: "Trabajando",
+      resting: "Descansando",
+      restingBody: "No tiene ninguna tarea en marcha.",
+      lastDone: (title, ago) => `Última tarea terminada: ${title} · ${ago}`,
+      noneDone: "Todavía no ha terminado ninguna tarea.",
+      slice: (i, n) => `Trozo ${i}/${n}`,
+      model: "Modelo",
+      timeLabel: "Tiempo usado",
+      timeLeft: (when) => `quedan ${when}`,
+      timeOver: "Tiempo agotado",
+      now: "Ahora mismo",
+      nowNone: "Todavía no hay actividad registrada.",
+      activity: "Actividad",
+      activityNone: "Sin pasos recientes.",
+      files: "Archivos tocados",
+      filesNone: "Todavía no ha tocado ningún archivo.",
+      filesMore: (n) => `y ${n} más`,
+      commits: "Guardados",
+      commitsNone: "Todavía no ha guardado nada.",
+      noTree: "Esta tarea no tiene carpeta de trabajo propia.",
+      copy: "Copiar ruta",
+      copied: "Ruta copiada",
+      copyFail: "No se pudo copiar",
+      kind: { write: "Escribe", terminal: "Terminal", read: "Lee", search: "Busca", message: "Dice", thinking: "Piensa", tool: "Herramienta" },
+      thought: "Pensando…",
+      st: { A: "Nuevo", M: "Modificado", D: "Borrado", R: "Renombrado", C: "Copiado", U: "Conflicto", "?": "Sin guardar" }
+    },
     mod: {
       region: "Modelos de la fábrica: cuáles se usan, cuáles quedan y cuándo vuelve la cuota",
       refresh: "Actualizar ahora",
@@ -8910,7 +8987,7 @@ var es = {
       countdownLabel: (when) => `Vuelve en ${when}`,
       tip: { context: (n) => `Contexto: ${n} tokens`, lastOk: (ago) => `Último acierto: ${ago}`, never: "Sin aciertos en las últimas 24 h", lastError: (text4) => `Último error: ${text4}`, tools: "Admite herramientas", vision: "Admite imágenes", free: "Nivel gratuito" },
       free: "gratis",
-      agent: { now: "ahora", idle: "Sin trabajo en las últimas 24 h", none: "sin modelo reciente", pick: (name4) => `Resaltar los modelos de ${name4}`, bar: "Modelos usados en las últimas 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% del trabajo lo hizo el modelo local: revisa la cuota de los modelos de la nube`, segment: (name4, n) => `${name4}: ${n} ✓`, failSegment: (n) => `${n} intentos fallidos` },
+      agent: { now: "ahora", idle: "Sin trabajo en las últimas 24 h", none: "sin modelo reciente", pick: (name5) => `Resaltar los modelos de ${name5}`, bar: "Modelos usados en las últimas 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% del trabajo lo hizo el modelo local: revisa la cuota de los modelos de la nube`, segment: (name5, n) => `${name5}: ${n} ✓`, failSegment: (n) => `${n} intentos fallidos` },
       unit: { d: "d", h: "h", min: "min", s: "s" },
       day: { today: "hoy", tomorrow: "mañana" }
     },
@@ -8936,7 +9013,7 @@ var es = {
       open: (label) => `Ver ${label} en grande`,
       fileError: "No se pudo leer este archivo.",
       loadingFile: "Cargando…",
-      tokensFrom: (name4, n) => `${name4}: ${n} ${n === 1 ? "color" : "colores"}`,
+      tokensFrom: (name5, n) => `${name5}: ${n} ${n === 1 ? "color" : "colores"}`,
       viewer: { count: (i, n) => `${i} de ${n}`, prev: "Anterior", next: "Siguiente", zoom: "Zoom" },
       gate: {
         title: "Aprobación del diseño",
@@ -8980,12 +9057,14 @@ var es = {
 };
 
 // src/i18n/fr.js
-var de = (name4) => /^[aeiouyàâäéèêëîïôöùûü]/i.test(String(name4)) ? `d’${name4}` : `de ${name4}`;
+var de = (name5) => /^[aeiouyàâäéèêëîïôöùûü]/i.test(String(name5)) ? `d’${name5}` : `de ${name5}`;
 var fr = {
   nav: "Officecraft",
   paletteOpen: "Ouvrir Officecraft",
   navPanel: "Panneau",
+  navWork: "En cours",
   palettePanel: "Ouvrir le Panneau",
+  paletteWork: "Ouvrir En cours",
   title: "Officecraft",
   loading: "Chargement des agents…",
   emptyTitle: "Aucun agent pour l’instant",
@@ -9010,12 +9089,12 @@ var fr = {
     partial: (list) => `Données partielles : ${list}.`,
     more: (n) => `+${n}`,
     source: {
-      kanban: (name4) => name4 ? `projet ${name4}` : "projets",
+      kanban: (name5) => name5 ? `projet ${name5}` : "projets",
       profiles: "bots",
-      sessions: (name4) => name4 ? `sessions ${de(name4)}` : "sessions",
+      sessions: (name5) => name5 ? `sessions ${de(name5)}` : "sessions",
       gateway: "gateway",
       ops: "gateway et tâches planifiées",
-      cron: (name4) => name4 ? `tâches planifiées ${de(name4)}` : "tâches planifiées",
+      cron: (name5) => name5 ? `tâches planifiées ${de(name5)}` : "tâches planifiées",
       unknown: "une source"
     }
   },
@@ -9034,8 +9113,8 @@ var fr = {
   },
   lastActivity: (when) => `Dernière activité ${when}`,
   noActivity: "Aucune activité enregistrée",
-  openSession: (name4) => `Ouvrir la dernière session ${de(name4)}`,
-  noSession: (name4) => `${name4} n’a aucune session à ouvrir`,
+  openSession: (name5) => `Ouvrir la dernière session ${de(name5)}`,
+  noSession: (name5) => `${name5} n’a aucune session à ouvrir`,
   tagRunning: "en cours",
   tagSilent: (span3) => `silencieux · ${span3}`,
   tagWaitsRef: (ref) => `attend · ${ref}`,
@@ -9047,7 +9126,7 @@ var fr = {
   waitTip: (n) => n === 1 ? "une décision vous attend" : `${n} décisions vous attendent`,
   narrowNote: "Fenêtre étroite : le bureau s’affiche en liste. Élargissez-la pour retrouver la vue du bureau.",
   sceneLabel: "Le bureau",
-  selected: (name4) => `${name4} sélectionné`,
+  selected: (name5) => `${name5} sélectionné`,
   legend: {
     button: "Légende",
     title: "Ce que signifient les halos sous les bureaux",
@@ -9068,7 +9147,7 @@ var fr = {
     more: (n) => `+${n}`,
     rank: (ord) => `${ord} derrière`,
     noAssignee: "une carte sans assigné",
-    outside: (name4) => `une carte de ${name4}, hors de l’équipe`,
+    outside: (name5) => `une carte de ${name5}, hors de l’équipe`,
     working: (span3) => `au travail depuis ${span3}`,
     workingNow: "au travail",
     waiting: "qui vous attend",
@@ -9089,11 +9168,11 @@ var fr = {
     needsAgentHalf: "Officecraft ne peut pas lire les données des agents pour l'instant."
   },
   profile: {
-    title: (name4) => `Officecraft fonctionne avec le profil ${name4}`,
-    body: (name4) => `Un autre profil est actif pour l'instant : je ne peux lire ni les décisions, ni l'Usine, ni les designs. Revenez à ${name4} pour tout voir.`,
-    back: (name4) => `Revenir à ${name4}`,
-    fallback: (name4) => `Ouvrez Profils dans la barre latérale et choisissez ${name4}.`,
-    hint: (name4) => `Choisissez ${name4} dans la liste des profils.`
+    title: (name5) => `Officecraft fonctionne avec le profil ${name5}`,
+    body: (name5) => `Un autre profil est actif pour l'instant : je ne peux lire ni les décisions, ni l'Usine, ni les designs. Revenez à ${name5} pour tout voir.`,
+    back: (name5) => `Revenir à ${name5}`,
+    fallback: (name5) => `Ouvrez Profils dans la barre latérale et choisissez ${name5}.`,
+    hint: (name5) => `Choisissez ${name5} dans la liste des profils.`
   },
   insp: {
     title: "Sélection",
@@ -9177,7 +9256,7 @@ var fr = {
     view: "Vue",
     viewList: "Cartes",
     viewGraph: "Aperçu",
-    phaseLabel: (l, name4) => name4 && String(name4).trim().toLowerCase() !== `phase ${l}`.toLowerCase() ? `Phase ${l} · ${name4}` : `Phase ${l}`,
+    phaseLabel: (l, name5) => name5 && String(name5).trim().toLowerCase() !== `phase ${l}`.toLowerCase() ? `Phase ${l} · ${name5}` : `Phase ${l}`,
     // the default name is not said twice
     phaseName: (l) => `Nom de la phase ${l}`,
     addCard: "Ajouter une carte",
@@ -9224,7 +9303,7 @@ var fr = {
       headNote: "rien ne démarre avant « Lancer »",
       always: "toujours présent",
       phase: (l) => `Verrou · phase ${l}`,
-      phaseLong: (l, name4, prev = "") => `Verrou · phase ${l}${name4 ? ` ${name4}` : ""} · à lancer après la phase ${prev}`,
+      phaseLong: (l, name5, prev = "") => `Verrou · phase ${l}${name5 ? ` ${name5}` : ""} · à lancer après la phase ${prev}`,
       phaseNote: (prev) => `à lancer après la phase ${prev}`,
       none: (l) => `La phase ${l} n’a pas de verrou : elle démarre dès que les cartes dont elle dépend sont terminées.`,
       add: "Remettre le verrou",
@@ -9307,7 +9386,7 @@ var fr = {
       title: "Ce qui sera créé",
       project: "Projet",
       existing: (n) => `existant · ${n} ${n === 1 ? "carte" : "cartes"} déjà`,
-      new: (name4) => `nouveau · ${name4}`,
+      new: (name5) => `nouveau · ${name5}`,
       newNote: "Créé avec les cartes, archivé si la création échoue.",
       cards: "Cartes",
       oneWrite: "en une seule opération",
@@ -9349,7 +9428,7 @@ var fr = {
     newOne: "Nouvelle campagne",
     decision: {
       head: (n) => `Verrou de départ · campagne de ${n} ${n === 1 ? "carte" : "cartes"}`,
-      phase: (name4) => `Verrou de phase · ${name4}`
+      phase: (name5) => `Verrou de phase · ${name5}`
     }
   },
   inbox: {
@@ -9483,7 +9562,7 @@ var fr = {
   dlg: {
     close: "Fermer",
     draftKept: "Fermer garde le brouillon.",
-    helpFor: (name4) => `Aide : ${name4}`
+    helpFor: (name5) => `Aide : ${name5}`
   },
   recruit: {
     open: "Recruter",
@@ -9495,12 +9574,12 @@ var fr = {
     step3: "Modèle et fournisseur",
     skillsSum: (total, from, own) => `${total} ${total === 1 ? "compétence copiée" : "compétences copiées"} ${de(from)}${own ? `, dont ${own} ${own === 1 ? "propre" : "propres"}` : ""}`,
     modelInherited: "hérité du bot principal",
-    submitNamed: (name4) => `Recruter ${name4}`,
+    submitNamed: (name5) => `Recruter ${name5}`,
     newBot: "Nouveau bot",
     previewNote: "La tenue et les objets de bureau suivent son nom, sa description et ses skills, comme pour tous les bots.",
     name: "Identifiant",
     namePh: "ex. designer-ui",
-    nameHint: (name4) => `Nom du profil Hermes : son dossier et sa commande (${name4}). Minuscules, chiffres, - et _.`,
+    nameHint: (name5) => `Nom du profil Hermes : son dossier et sa commande (${name5}). Minuscules, chiffres, - et _.`,
     titleField: "Titre affiché",
     titlePh: "ex. Designer UI",
     description: "Description du rôle",
@@ -9570,17 +9649,17 @@ var fr = {
       from_missing: "Le bot à copier n’est pas dans la liste."
     },
     target: "Nouveau bot :",
-    effect: (name4) => `Hermes crée le profil « ${name4} » (un dossier sur cet ordinateur, sa configuration et sa commande), puis applique les réglages de ce formulaire. Le bot arrive alors dans la salle commune. Vous pourrez le supprimer plus tard dans l’onglet Bots.`,
-    effectModel: (name4, model) => `Le modèle ${model} est imposé au profil « ${name4} ». Vous pourrez le changer dans l’onglet Bots.`,
+    effect: (name5) => `Hermes crée le profil « ${name5} » (un dossier sur cet ordinateur, sa configuration et sa commande), puis applique les réglages de ce formulaire. Le bot arrive alors dans la salle commune. Vous pourrez le supprimer plus tard dans l’onglet Bots.`,
+    effectModel: (name5, model) => `Le modèle ${model} est imposé au profil « ${name5} ». Vous pourrez le changer dans l’onglet Bots.`,
     hermesSays: "Hermes dit :",
     applyModel: "Appliquer le modèle",
     done: {
-      created: (name4) => `${name4} est créé et figure dans les profils de Hermes (vérifié). Il est dans la salle commune.`,
-      createdUnread: (name4) => `Hermes a créé ${name4}, mais la liste des profils n’a pas pu être vérifiée : pas encore confirmé.`,
-      model: (name4) => `Le modèle ${de(name4)} est appliqué (vérifié dans ses réglages).`,
-      modelUnread: (name4) => `Hermes a accepté le modèle ${de(name4)}, mais ses réglages n’ont pas pu être vérifiés : pas encore confirmé.`
+      created: (name5) => `${name5} est créé et figure dans les profils de Hermes (vérifié). Il est dans la salle commune.`,
+      createdUnread: (name5) => `Hermes a créé ${name5}, mais la liste des profils n’a pas pu être vérifiée : pas encore confirmé.`,
+      model: (name5) => `Le modèle ${de(name5)} est appliqué (vérifié dans ses réglages).`,
+      modelUnread: (name5) => `Hermes a accepté le modèle ${de(name5)}, mais ses réglages n’ont pas pu être vérifiés : pas encore confirmé.`
     },
-    createdNotListed: (name4) => `Vérifiez l’onglet Bots : ${name4} existe peut-être sans figurer dans la liste.`,
+    createdNotListed: (name5) => `Vérifiez l’onglet Bots : ${name5} existe peut-être sans figurer dans la liste.`,
     failedParts: (parts2) => `Le bot existe, mais ces réglages n’ont pas été appliqués : ${parts2}.`,
     part: { skills: "skills à conserver", meta: "titre affiché", model: "modèle" },
     modelHeld: "Hermes a demandé une confirmation pour le modèle choisi : il n’a pas été appliqué, le bot hérite du modèle principal.",
@@ -9655,13 +9734,13 @@ var fr = {
     timed_out: "délai dépassé"
   },
   announce: {
-    waiting: (name4) => `${name4} vous attend`,
-    stale: (name4) => `${name4} est silencieux`,
-    quiet: (name4, ref, span3 = "") => `${name4} : la carte ${ref} est silencieuse${span3 ? ` (${span3})` : ""}`
+    waiting: (name5) => `${name5} vous attend`,
+    stale: (name5) => `${name5} est silencieux`,
+    quiet: (name5, ref, span3 = "") => `${name5} : la carte ${ref} est silencieuse${span3 ? ` (${span3})` : ""}`
   },
   badge: {
     label: (code, model) => `la carte ${code} impose ${model}, pas le modèle par défaut du bot`,
-    announce: (name4, code, model = "—") => `${name4} travaille sur la carte ${code} avec ${model}, pas son modèle par défaut`
+    announce: (name5, code, model = "—") => `${name5} travaille sur la carte ${code} avec ${model}, pas son modèle par défaut`
   },
   spot: {
     unknown: "Objet",
@@ -9693,7 +9772,7 @@ var fr = {
     clock: (at2) => `L’horloge indique ${at2}, l’heure de la dernière lecture.`,
     desk: (n) => n === 1 ? "1 décision vous attend (une carte bloquée)." : `${n} décisions vous attendent (cartes bloquées).`,
     deskNone: "Aucune décision ne vous attend.",
-    badgeName: (name4) => `${name4} : pas son modèle par défaut`,
+    badgeName: (name5) => `${name5} : pas son modèle par défaut`,
     badge: (code, model, def = "") => def ? `Carte ${code} : ${model} — modèle par défaut du bot : ${def}` : `Carte ${code} : ${model} — modèle par défaut du bot inconnu`,
     badgeActual: (m) => `Modèle réellement utilisé : ${m}`,
     src: {
@@ -9727,13 +9806,13 @@ var fr = {
     postcardTip: "Télécharge un PNG du dessin seul : ni noms, ni titres de cartes, aucun texte.",
     incident: (boards, fails) => `Incident sur ${boards} : la dernière exécution a planté ou dépassé son délai, sans succès depuis (${fails} ${fails === 1 ? "échec" : "échecs"}).`,
     postmortem: (min, fails) => `incident résolu en ${min} min, ${fails} ${fails === 1 ? "échec" : "échecs"}`,
-    journalAch: (name4) => `trophée : ${name4}`,
+    journalAch: (name5) => `trophée : ${name5}`,
     toast: {
       first: (n) => `Historique analysé : ${n} ${n === 1 ? "trophée" : "trophées"}`,
       new: (names) => `Trophée débloqué : ${names}`,
       many: (n) => `${n} ${n === 1 ? "nouveau trophée" : "nouveaux trophées"} débloqués par l’historique`
     },
-    journalTier: (name4, tier) => `palier ${tier} : ${name4}`,
+    journalTier: (name5, tier) => `palier ${tier} : ${name5}`,
     near: (cur, goal) => `Progression ${cur}/${goal}`,
     nearPct: (cur, goal) => `Progression ${cur} %/${goal} %`,
     // familles, paliers, succès cachés et collection
@@ -9748,7 +9827,7 @@ var fr = {
     where: { medal: "une médaille dans la vitrine" },
     collection: {
       summary: (got, total) => `${got} sur ${total} ${got === 1 ? "débloqué" : "débloqués"}`,
-      familyHead: (name4, summary2) => `${name4} : ${summary2}`,
+      familyHead: (name5, summary2) => `${name5} : ${summary2}`,
       // summary = « 3 sur 5 débloqués »
       progress: (cur, goal, unit) => `${cur}${unit ? ` ${unit}` : ""} sur ${goal}${unit ? ` ${unit}` : ""}`,
       tierReached: (tier) => `Palier atteint : ${tier}`,
@@ -9831,7 +9910,7 @@ var fr = {
       iron: (board, n) => `${n} ${n === 1 ? "jour" : "jours"} d’affilée sur ${board} : exécutions terminées, aucun plantage, aucun délai dépassé.`,
       ontime: (n) => `${n} ${n === 1 ? "exécution" : "exécutions"} terminées d’affilée : aucun délai dépassé, aucune seconde tentative d’une carte.`,
       firstpass: (n) => `${n} ${n === 1 ? "carte" : "cartes"} de revue d’affilée terminées sans modifications demandées.`,
-      swiss: (name4, n) => `Tâche planifiée ${name4} : ${n} ${n === 1 ? "exécution" : "exécutions"} réussies d’affilée.`,
+      swiss: (name5, n) => `Tâche planifiée ${name5} : ${n} ${n === 1 ? "exécution" : "exécutions"} réussies d’affilée.`,
       present: (n) => `${n} ${n === 1 ? "jour" : "jours"} d’affilée avec au moins une carte bloquée débloquée.`,
       noqueue: (n) => `${n} ${n === 1 ? "jour" : "jours"} d’affilée où aucune carte n’est restée bloquée plus de 24 heures.`,
       fullteam: (n) => `${n} ${n === 1 ? "rôle" : "rôles"} différents ont chacun terminé une carte.`,
@@ -9859,7 +9938,7 @@ var fr = {
     serverTip: "Gardé sur le serveur Hermes : le même dans tous vos navigateurs et appareils.",
     saved: "Enregistré à chaque changement",
     close: "Fermer",
-    helpFor: (name4) => `Aide : ${name4}`,
+    helpFor: (name5) => `Aide : ${name5}`,
     language: "Langue",
     languageHint: "Auto suit Hermes, puis votre système.",
     auto: (detected) => `Automatique (${detected})`,
@@ -10311,8 +10390,8 @@ var fr = {
       doneHead: "Brouillon du modèle",
       doneSub: "Relisez ou modifiez chaque champ.",
       redo: "Modifier et redemander",
-      dup: (name4) => `${name4} couvre déjà l’essentiel.`,
-      dupSee: (name4) => `Voir ${name4}`,
+      dup: (name5) => `${name5} couvre déjà l’essentiel.`,
+      dupSee: (name5) => `Voir ${name5}`,
       pendingHead: "Un brouillon est prêt",
       pendingNote: (ago) => `Demandé ${ago} : l’appel était lancé, le brouillon vous attendait côté Hermes.`,
       pendingUse: "Remplir le formulaire",
@@ -10384,10 +10463,10 @@ var fr = {
     },
     revise: {
       open: "Réviser la description",
-      reading: (name4) => `Le modèle relit ${name4}…`,
+      reading: (name5) => `Le modèle relit ${name5}…`,
       reviewing: "en cours de révision, ci-dessous",
       title: "Description proposée",
-      region: (name4) => `Description proposée pour ${name4}`,
+      region: (name5) => `Description proposée pour ${name5}`,
       before: "Avant",
       after: "Après",
       why: "Pourquoi",
@@ -10395,8 +10474,8 @@ var fr = {
       apply: "Appliquer",
       ignore: "Ignorer",
       ignored: "Ignoré : rien n’a changé.",
-      done: (name4) => `Description de ${name4} enregistrée et vérifiée dans la liste des bots.`,
-      doneUnread: (name4) => `Description de ${name4} envoyée ; la liste des bots n’a pas pu être vérifiée.`,
+      done: (name5) => `Description de ${name5} enregistrée et vérifiée dans la liste des bots.`,
+      doneUnread: (name5) => `Description de ${name5} envoyée ; la liste des bots n’a pas pu être vérifiée.`,
       check: "Relisez la description du bot dans l’onglet Équipe pour vérifier.",
       count: (n, max) => `${n}/${max}`
     },
@@ -10631,7 +10710,7 @@ var fr = {
       running: "Le modèle choisit les affiches…",
       none: "Chaque jalon a déjà son affiche, ou aucun n’est encore daté.",
       done: (n) => `${n} affiche(s) composée(s) par le modèle.`,
-      spot: (name4) => `Affiche : ${name4}`,
+      spot: (name5) => `Affiche : ${name5}`,
       fact: (what2, date) => `${what2} : atteint le ${date}`,
       drawn: "Le jalon est un fait réel de l’historique de votre kanban ; le modèle n’a choisi que l’image et ses couleurs.",
       source: (at2) => `Source : historique du kanban${at2 ? `, lu à ${at2}` : ""} ; affiche de la fonction LLM « Œuvres murales »`
@@ -10673,7 +10752,7 @@ var fr = {
   vit: {
     heroLabel: "Niveau du bureau et état du jeu",
     stats: "Chiffres",
-    toLevel: (name4) => `cartes terminées · prochain niveau : ${name4}`,
+    toLevel: (name5) => `cartes terminées · prochain niveau : ${name5}`,
     cards: "cartes terminées · niveau maximal",
     trophies: "trophées",
     hidden: (n) => `dont ${n} ${n === 1 ? "caché" : "cachés"}`,
@@ -10734,7 +10813,7 @@ var fr = {
     dec: {
       gateRejected: "Rejetée : en attente de la révision de la fabrique",
       gateCut: "Texte coupé : ouvrez-la dans le Kanban pour la lire en entier.",
-      gateFor: (name4) => `Porte « ${name4} » · attend votre approbation`,
+      gateFor: (name5) => `Porte « ${name5} » · attend votre approbation`,
       gate: "Approbation de la fabrique",
       alert: "Alerte de la fabrique",
       gateBody: "Ce qui est approuvé",
@@ -10769,7 +10848,7 @@ var fr = {
       helpAge: "Orange : en attente depuis plus de 24 h. Les plus anciennes d’abord dans chaque projet.",
       helpApprovalProject: "Une approbation est rangée sous le projet de son agent.",
       openKanban: (card) => `Ouvrir « ${card} » dans le kanban (sans risque)`,
-      openSession: (name4) => `Ouvrir la session ${de(name4)} (sans risque)`,
+      openSession: (name5) => `Ouvrir la session ${de(name5)} (sans risque)`,
       moreChoices: "Autres réponses"
     },
     agent: {
@@ -10809,6 +10888,42 @@ var fr = {
       kind: { crash: "Plantage", timeout: "Délai dépassé", protocol: "Protocole", gave_up: "Abandonnée", blocked: "Bloquée", alert: "Alerte" },
       undoneKind: { gave_up: "Abandonnée", blocked_long: "Bloquée depuis plus de 24 h", rejected_gate: "Porte rejetée" }
     },
+    work: {
+      region: "En cours : ce que fait chaque agent de l'usine en ce moment",
+      tabs: "Agents de l'usine",
+      loading: "Lecture de ce que fait chaque agent…",
+      error: "Impossible de lire ce que font les agents. Nouvel essai dans quelques secondes.",
+      stale: "Dernière bonne lecture affichée : l'usine n'a pas répondu à temps.",
+      noFactory: "Aucune usine n'est configurée : il n'y a donc aucun agent à afficher ici.",
+      empty: "L'usine n'a pas encore d'agents dans son effectif.",
+      read: (ago) => `Mis à jour ${ago}`,
+      working: "Au travail",
+      resting: "Au repos",
+      restingBody: "Aucune tâche en cours.",
+      lastDone: (title, ago) => `Dernière tâche terminée : ${title} · ${ago}`,
+      noneDone: "Aucune tâche terminée pour l'instant.",
+      slice: (i, n) => `Tranche ${i}/${n}`,
+      model: "Modèle",
+      timeLabel: "Temps utilisé",
+      timeLeft: (when) => `il reste ${when}`,
+      timeOver: "Temps écoulé",
+      now: "En ce moment",
+      nowNone: "Aucune activité enregistrée pour l'instant.",
+      activity: "Activité",
+      activityNone: "Aucune étape récente.",
+      files: "Fichiers touchés",
+      filesNone: "Aucun fichier touché pour l'instant.",
+      filesMore: (n) => `et ${n} de plus`,
+      commits: "Enregistrés",
+      commitsNone: "Rien d'enregistré pour l'instant.",
+      noTree: "Cette tâche n'a pas de dossier de travail propre.",
+      copy: "Copier le chemin",
+      copied: "Chemin copié",
+      copyFail: "Copie impossible",
+      kind: { write: "Écrit", terminal: "Terminal", read: "Lit", search: "Cherche", message: "Dit", thinking: "Réfléchit", tool: "Outil" },
+      thought: "Réflexion…",
+      st: { A: "Nouveau", M: "Modifié", D: "Supprimé", R: "Renommé", C: "Copié", U: "Conflit", "?": "Non enregistré" }
+    },
     mod: {
       region: "Les modèles de l'usine : lesquels servent, lesquels restent et quand le quota revient",
       refresh: "Actualiser maintenant",
@@ -10840,7 +10955,7 @@ var fr = {
       countdownLabel: (when) => `De retour dans ${when}`,
       tip: { context: (n) => `Contexte : ${n} jetons`, lastOk: (ago) => `Dernier succès : ${ago}`, never: "Aucun succès ces dernières 24 h", lastError: (text4) => `Dernière erreur : ${text4}`, tools: "Gère les outils", vision: "Gère les images", free: "Offre gratuite" },
       free: "gratuit",
-      agent: { now: "maintenant", idle: "Aucun travail ces dernières 24 h", none: "aucun modèle récent", pick: (name4) => `Mettre en avant les modèles de ${name4}`, bar: "Modèles utilisés ces dernières 24 h", share: (pct) => `${pct} % local`, shareWarn: (pct) => `${pct} % du travail a été fait par le modèle local : vérifiez le quota des modèles cloud`, segment: (name4, n) => `${name4} : ${n} ✓`, failSegment: (n) => `${n} tentatives échouées` },
+      agent: { now: "maintenant", idle: "Aucun travail ces dernières 24 h", none: "aucun modèle récent", pick: (name5) => `Mettre en avant les modèles de ${name5}`, bar: "Modèles utilisés ces dernières 24 h", share: (pct) => `${pct} % local`, shareWarn: (pct) => `${pct} % du travail a été fait par le modèle local : vérifiez le quota des modèles cloud`, segment: (name5, n) => `${name5} : ${n} ✓`, failSegment: (n) => `${n} tentatives échouées` },
       unit: { d: "j", h: "h", min: "min", s: "s" },
       day: { today: "aujourd'hui", tomorrow: "demain" }
     },
@@ -10866,7 +10981,7 @@ var fr = {
       open: (label) => `Voir ${label} en grand`,
       fileError: "Ce fichier n'a pas pu être lu.",
       loadingFile: "Chargement…",
-      tokensFrom: (name4, n) => `${name4} : ${n} ${n === 1 ? "couleur" : "couleurs"}`,
+      tokensFrom: (name5, n) => `${name5} : ${n} ${n === 1 ? "couleur" : "couleurs"}`,
       viewer: { count: (i, n) => `${i} sur ${n}`, prev: "Précédent", next: "Suivant", zoom: "Zoom" },
       gate: {
         title: "Validation du design",
@@ -11003,15 +11118,15 @@ function buildContext({ history, office, nowMs, runs, events, incidents = [] }) 
   }
   cards.sort((a, b) => a.completedMs - b.completedMs);
   const roleMemo = /* @__PURE__ */ new Map();
-  const roleFor = (name4) => {
-    if (!name4) return null;
-    if (!roleMemo.has(name4)) {
-      const a = agents.find((x) => x.name === name4);
-      const hp = hist?.profiles?.[name4];
-      const r = roleOf({ name: name4, description: a?.description || hp?.description || "", skills: hp?.skills, roleOverride: a?.roleOverride ?? (typeof a?.officeMeta?.role === "string" ? a.officeMeta.role : null) });
-      roleMemo.set(name4, r.role);
+  const roleFor = (name5) => {
+    if (!name5) return null;
+    if (!roleMemo.has(name5)) {
+      const a = agents.find((x) => x.name === name5);
+      const hp = hist?.profiles?.[name5];
+      const r = roleOf({ name: name5, description: a?.description || hp?.description || "", skills: hp?.skills, roleOverride: a?.roleOverride ?? (typeof a?.officeMeta?.role === "string" ? a.officeMeta.role : null) });
+      roleMemo.set(name5, r.role);
     }
-    return roleMemo.get(name4);
+    return roleMemo.get(name5);
   };
   const hbBoards = hist?.boards || [];
   return {
@@ -11825,7 +11940,7 @@ function computeGame(history, office, nowMs, prefs = {}, extraDefs = []) {
   for (const r of runs) if (r.outcome === "completed" && r.profile) finished[r.profile] = (finished[r.profile] || 0) + 1;
   const grades = dict();
   for (const a of office?.agents || []) grades[a.name] = gradeOf(finished[a.name] || 0);
-  for (const name4 of Object.keys(finished)) if (!grades[name4]) grades[name4] = gradeOf(finished[name4]);
+  for (const name5 of Object.keys(finished)) if (!grades[name5]) grades[name5] = gradeOf(finished[name5]);
   const cardsDone = boards.reduce((n, b) => n + liveTasks2(b).filter((t) => t.status === "done").length, 0);
   const unblockDays = new Set(events.filter((e) => e.kind === "unblocked").map((e) => localDay(e.ms)));
   let streakDays = 0;
@@ -12679,14 +12794,14 @@ function sessionRef(raw, kind) {
 }
 function toDesk(row, nowMs = Date.now()) {
   if (!row || typeof row !== "object") return null;
-  const name4 = text2(row.name);
-  if (!name4) return null;
+  const name5 = text2(row.name);
+  if (!name5) return null;
   const hasSessionFields = "last_session" in row || "worker_session" in row;
   const lastSession = sessionRef(row.last_session, "human");
   const workerSession = sessionRef(row.worker_session, "worker");
   return {
-    name: name4,
-    label: text2(row.display_name) || name4,
+    name: name5,
+    label: text2(row.display_name) || name5,
     isDefault: Boolean(row.is_default),
     model: text2(row.model),
     provider: text2(row.provider),
@@ -13018,10 +13133,27 @@ var PATHS = {
   ] }),
   trash: /* @__PURE__ */ jsx("path", { d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" }),
   play: /* @__PURE__ */ jsx("path", { d: "M7 4v16l13-8z" }),
-  pause: /* @__PURE__ */ jsx("path", { d: "M8 5v14M16 5v14" })
+  pause: /* @__PURE__ */ jsx("path", { d: "M8 5v14M16 5v14" }),
+  edit: /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("path", { d: "M4 20h4L19 9l-4-4L4 16z" }),
+    /* @__PURE__ */ jsx("path", { d: "m13.5 6.5 4 4" })
+  ] }),
+  terminal: /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }),
+    /* @__PURE__ */ jsx("path", { d: "m7 10 3 2-3 2M12 15h5" })
+  ] }),
+  eye: /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("path", { d: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" }),
+    /* @__PURE__ */ jsx("circle", { cx: "12", cy: "12", r: "3" })
+  ] }),
+  search: /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("circle", { cx: "11", cy: "11", r: "6" }),
+    /* @__PURE__ */ jsx("path", { d: "m20 20-4.5-4.5" })
+  ] }),
+  pulse: /* @__PURE__ */ jsx("path", { d: "M3 12h4l3-7 4 14 3-7h4" })
 };
-function Icon({ name: name4, size = 16, className = "" }) {
-  return /* @__PURE__ */ jsx("svg", { className: `ux-i${className ? ` ${className}` : ""}`, viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", focusable: "false", children: PATHS[name4] ?? null });
+function Icon({ name: name5, size = 16, className = "" }) {
+  return /* @__PURE__ */ jsx("svg", { className: `ux-i${className ? ` ${className}` : ""}`, viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", focusable: "false", children: PATHS[name5] ?? null });
 }
 function Ring({ done: done2, total, r = 7, box: box2 = 20, stroke = 3.2, className = "ux-ring" }) {
   const len = 2 * Math.PI * r;
@@ -13245,17 +13377,17 @@ async function openProfiles(ctx) {
 }
 function ProfileNotice({ ctx, t }) {
   const [opened, setOpened] = useState4(null);
-  const name4 = HOME_PROFILE_LABEL;
+  const name5 = HOME_PROFILE_LABEL;
   const go = async () => setOpened(await openProfiles(ctx));
   return /* @__PURE__ */ jsxs4("div", { className: "ux-pn", role: "status", "data-profile-notice": true, children: [
     /* @__PURE__ */ jsx4(Icon, { name: "info", size: 16 }),
     /* @__PURE__ */ jsxs4("div", { className: "ux-pn-txt", children: [
-      /* @__PURE__ */ jsx4("b", { children: t("profile.title", name4) }),
-      /* @__PURE__ */ jsx4("span", { children: t("profile.body", name4) }),
-      opened === true ? /* @__PURE__ */ jsx4("span", { "data-profile-hint": true, children: t("profile.hint", name4) }) : null,
-      opened === false ? /* @__PURE__ */ jsx4("span", { "data-profile-fallback": true, children: t("profile.fallback", name4) }) : null
+      /* @__PURE__ */ jsx4("b", { children: t("profile.title", name5) }),
+      /* @__PURE__ */ jsx4("span", { children: t("profile.body", name5) }),
+      opened === true ? /* @__PURE__ */ jsx4("span", { "data-profile-hint": true, children: t("profile.hint", name5) }) : null,
+      opened === false ? /* @__PURE__ */ jsx4("span", { "data-profile-fallback": true, children: t("profile.fallback", name5) }) : null
     ] }),
-    /* @__PURE__ */ jsx4("button", { type: "button", className: "oc-rp-exit", "data-profile-back": true, onClick: go, children: t("profile.back", name4) })
+    /* @__PURE__ */ jsx4("button", { type: "button", className: "oc-rp-exit", "data-profile-back": true, onClick: go, children: t("profile.back", name5) })
   ] });
 }
 
@@ -13512,7 +13644,7 @@ function headOf(pose, frame) {
   }
 }
 var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
-function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name4 = "" }) {
+function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name5 = "" }) {
   const arms = new Lay();
   const hands = new Lay();
   const held2 = new Lay();
@@ -13568,7 +13700,7 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name4 = "" }) {
       break;
     }
     case "read": {
-      const cover = coverOf(name4);
+      const cover = coverOf(name5);
       if (!front) {
         A(-6, -14, -5, -11);
         A(4, -14, 5, -11);
@@ -13642,17 +13774,17 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name: name4 = "" }) {
   }
   return { arms, hands, held: held2 };
 }
-var coverOf = (name4) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name4) % 5];
-function lapBook(name4) {
-  const c = coverOf(name4);
+var coverOf = (name5) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name5) % 5];
+function lapBook(name5) {
+  const c = coverOf(name5);
   const l = new Lay().rect(-4, -8, 3, -6, c);
   l.rect(-1, -8, 0, -6, mulc(c, 0.7));
   l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
   return l;
 }
-function blanket(name4, facing = "front") {
+function blanket(name5, facing = "front") {
   if (facing === "back") return null;
-  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name4}|b`) % 4];
+  const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name5}|b`) % 4];
   const l = new Lay().rect(-6, -8, 5, -3, c);
   l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
   return l;
@@ -13847,15 +13979,15 @@ var bump = () => {
     }
   }
 };
-function setPack(name4, pack) {
-  PACKS.set(name4, pack);
+function setPack(name5, pack) {
+  PACKS.set(name5, pack);
   bump();
 }
-function removePack(name4) {
-  if (PACKS.delete(name4)) bump();
+function removePack(name5) {
+  if (PACKS.delete(name5)) bump();
 }
-var getPack = (name4) => PACKS.size ? PACKS.get(name4) || null : null;
-var packRev = (name4) => PACKS.size ? PACKS.get(name4)?.rev || "" : "";
+var getPack = (name5) => PACKS.size ? PACKS.get(name5) || null : null;
+var packRev = (name5) => PACKS.size ? PACKS.get(name5)?.rev || "" : "";
 function packAnimatesFor(a) {
   const pack = PACKS.size ? PACKS.get(a.name) : null;
   if (!pack || !pack.animated) return false;
@@ -14291,7 +14423,7 @@ function glassPane(px, a, y0, b, y1, anchor, night, axis) {
   px.fill(a, y1 - 1, b, y1, E(PLAN.mullion));
 }
 var wood = paint(PLAN.wood2);
-var tone = (name4) => PLAN.tone[name4] || PLAN.tone.slate;
+var tone = (name5) => PLAN.tone[name5] || PLAN.tone.slate;
 function books(px, x0, y0, x1, y1, seed, rows) {
   const rh = (y1 - y0) / rows;
   for (let r = 0; r < rows; r++) {
@@ -14913,11 +15045,11 @@ function slotsByZone(names, spots) {
   spots.forEach((s, i) => free.get(s.zone || "rest").push(i));
   const out = /* @__PURE__ */ new Map();
   const order2 = [...rank.entries()].sort((p, q) => p[1] - q[1]);
-  order2.forEach(([name4], i) => {
+  order2.forEach(([name5], i) => {
     for (let k = 0; k < ZONE_IDS.length; k++) {
       const list = free.get(ZONE_IDS[(i + k) % ZONE_IDS.length]);
       if (list.length) {
-        out.set(name4, list.shift());
+        out.set(name5, list.shift());
         break;
       }
     }
@@ -14925,9 +15057,9 @@ function slotsByZone(names, spots) {
   return out;
 }
 var zoneOfSpot = (sp) => sp && sp.zone || "rest";
-function zoneLiking(name4, zone, { night = false, hour = 12, epoch = 0 } = {}) {
+function zoneLiking(name5, zone, { night = false, hour = 12, epoch = 0 } = {}) {
   let k = 0;
-  if (hash(`${name4}|zone|${epoch}`) % ZONE_IDS.length === ZONE_IDS.indexOf(zone)) k += 0.45;
+  if (hash(`${name5}|zone|${epoch}`) % ZONE_IDS.length === ZONE_IDS.indexOf(zone)) k += 0.45;
   if (night && zone === "rest") k += 0.5;
   if (!night && hour >= 12 && hour < 14 && zone === "cafe") k += 0.4;
   return k;
@@ -15007,9 +15139,9 @@ function projectColors(boards) {
 var BOT_HUES = Object.freeze([[212, 70, 52], [145, 55, 42], [275, 55, 58], [355, 70, 55], [185, 70, 40], [75, 60, 40], [305, 60, 48], [230, 35, 40], [165, 45, 30], [0, 0, 50]]);
 function botColors(names) {
   const out = /* @__PURE__ */ new Map();
-  [...names || []].forEach((name4, i) => {
+  [...names || []].forEach((name5, i) => {
     const [h, s, l] = BOT_HUES[i % BOT_HUES.length];
-    out.set(name4, `hsl(${h} ${s}% ${l}%)`);
+    out.set(name5, `hsl(${h} ${s}% ${l}%)`);
   });
   return out;
 }
@@ -16532,8 +16664,8 @@ var ACTIVITY = Object.freeze({ sofa: null, console: "console", table: "eat", bea
 var POSES = Object.freeze(["walk", "console", "eat", "read", "board", "foosball", "coffee", "nap", "doze"]);
 var SLEEPING = Object.freeze(/* @__PURE__ */ new Set(["nap", "doze"]));
 var LIVELY = /* @__PURE__ */ new Set(["idle", "queued"]);
-function activityOf(name4, kind, night, epoch = 0) {
-  const r = hash(`${name4}|act|${kind}|${epoch}`) % 100;
+function activityOf(name5, kind, night, epoch = 0) {
+  const r = hash(`${name5}|act|${kind}|${epoch}`) % 100;
   if (kind === "sofa") return r < (night ? 60 : 28) ? "nap" : null;
   if (night && r < 30 && kind !== "foosball" && kind !== "coffee") return "doze";
   return ACTIVITY[kind] ?? null;
@@ -16952,9 +17084,9 @@ function quiet2(ctx, before, nowMs, night, j, ep) {
   }
   return true;
 }
-function byLiking(free, name4, j, nowMs, night, ep) {
+function byLiking(free, name5, j, nowMs, night, ep) {
   const hour = new Date(nowMs).getHours();
-  const key = (s) => hash(`${name4}|to|${j}|${s.id}`) / 4294967296 - zoneLiking(name4, zoneOfSpot(s), { night, hour, epoch: ep });
+  const key = (s) => hash(`${name5}|to|${j}|${s.id}`) / 4294967296 - zoneLiking(name5, zoneOfSpot(s), { night, hour, epoch: ep });
   return free.map((s) => ({ s, k: key(s) })).sort((p, q) => p.k - q.k).map((e) => e.s);
 }
 function advance(ctx, before, nowMs, night) {
@@ -16969,14 +17101,14 @@ function advance(ctx, before, nowMs, night) {
   const hardBy = /* @__PURE__ */ new Map();
   const soft = /* @__PURE__ */ new Set();
   const reserved = /* @__PURE__ */ new Map();
-  const claim = (name4, spot) => {
-    if (spot) occ.set(spot, name4);
+  const claim = (name5, spot) => {
+    if (spot) occ.set(spot, name5);
   };
-  const block = (name4, x, y) => {
+  const block = (name5, x, y) => {
     const c = accessOf(g, x, y);
     if (c < 0) return;
     if (!hardBy.has(c)) hardBy.set(c, /* @__PURE__ */ new Set());
-    hardBy.get(c).add(name4);
+    hardBy.get(c).add(name5);
     for (const [di, dj] of AROUND) soft.add(c + dj * g.nx + di);
   };
   for (const a of list) {
@@ -17006,8 +17138,8 @@ function advance(ctx, before, nowMs, night) {
   }
   const recall = /* @__PURE__ */ new Set();
   const hardSets = /* @__PURE__ */ new Map();
-  const dynFor = (name4, mode, dest) => {
-    const memo2 = `${name4}|${mode}`;
+  const dynFor = (name5, mode, dest) => {
+    const memo2 = `${name5}|${mode}`;
     let m = hardSets.get(memo2);
     if (!m) {
       const h = /* @__PURE__ */ new Set();
@@ -17020,13 +17152,13 @@ function advance(ctx, before, nowMs, night) {
         }
       };
       for (const [c, who] of hardBy) {
-        if (mode === "walkers" || who.has(name4)) continue;
+        if (mode === "walkers" || who.has(name5)) continue;
         h.add(c);
         if (wide2) near(c, AROUND, 8);
       }
       if (mode !== "bots" && mode !== "room") {
         for (const [n, cells] of reserved) {
-          if (n === name4) continue;
+          if (n === name5) continue;
           for (const c of cells) {
             h.add(c);
             if (mode === "wide") near(c, AROUND.slice(0, 4), 8);
@@ -17036,10 +17168,10 @@ function advance(ctx, before, nowMs, night) {
       m = { hard: h, soft: s };
       hardSets.set(memo2, m);
     }
-    return { hard: m.hard, soft: m.soft, keep: othersOf(name4, dest).map((o) => [o.x, o.y]) };
+    return { hard: m.hard, soft: m.soft, keep: othersOf(name5, dest).map((o) => [o.x, o.y]) };
   };
-  const othersOf = (name4, dest) => resting.filter((o) => o.name !== name4 && !(dest && Math.hypot(o.x - dest[0], o.y - dest[1]) < 0.05));
-  const clearOfBots = (name4, route, dest) => {
+  const othersOf = (name5, dest) => resting.filter((o) => o.name !== name5 && !(dest && Math.hypot(o.x - dest[0], o.y - dest[1]) < 0.05));
+  const clearOfBots = (name5, route, dest) => {
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -17050,7 +17182,7 @@ function advance(ctx, before, nowMs, night) {
       x1 = Math.max(x1, x);
       y1 = Math.max(y1, y);
     }
-    const others = othersOf(name4, dest).filter((o) => o.x > x0 - CLEAR && o.x < x1 + CLEAR && o.y > y0 - CLEAR && o.y < y1 + CLEAR);
+    const others = othersOf(name5, dest).filter((o) => o.x > x0 - CLEAR && o.x < x1 + CLEAR && o.y > y0 - CLEAR && o.y < y1 + CLEAR);
     if (!others.length) return true;
     for (let i = 1; i < route.length; i++) {
       const [ax, ay] = route[i - 1];
@@ -17064,17 +17196,17 @@ function advance(ctx, before, nowMs, night) {
     }
     return true;
   };
-  const walkerNear = (name4, x, y) => {
+  const walkerNear = (name5, x, y) => {
     for (const [n, b] of before) {
-      if (n === name4 || !b.walk) continue;
+      if (n === name5 || !b.walk) continue;
       const p = at(b.walk, nowMs);
       if (Math.hypot(p.x - x, p.y - y) < 1.2) return true;
     }
     return false;
   };
-  const walkerPasses = (name4, x, y) => {
+  const walkerPasses = (name5, x, y) => {
     for (const [n, b] of before) {
-      if (n === name4 || !b.walk) continue;
+      if (n === name5 || !b.walk) continue;
       const { pts } = b.walk;
       for (let i = 1; i < pts.length; i++) {
         const [x0, y0] = pts[i - 1];
@@ -17668,7 +17800,7 @@ function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size
     islandsSeen.add(got.rect);
     out.islands.set(it.key, { rect: got.rect, edge: got.edge, kind: got.kind, mode: got.mode, w: got.w, cut: got.cut, clear: got.clear });
   }
-  for (const [name4, d] of dots) {
+  for (const [name5, d] of dots) {
     let r = d;
     if (placed.some((p) => hits(d, p, 1))) {
       const step = DOT + 2;
@@ -17681,7 +17813,7 @@ function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size
         }
       }
     }
-    dots.set(name4, r);
+    dots.set(name5, r);
     placed.push(r);
   }
   const leadOf = (r, s, cx) => {
@@ -18029,16 +18161,16 @@ function drawMonitor(px, x, y, w, faceCam, a, frame, night) {
   const Y0 = y + 0.07;
   const map = onY(px, Y0);
   const scr = { working: hx("#bfe4ff"), active: hx("#a9bfdc"), waiting: hx("#ffe1a8"), idle: hx("#1d2433"), stale: hx("#3a4150"), new: hx("#161a22"), off: hx("#161a22"), unknown: hx("#161a22") }[st] || hx("#161a22");
-  const ink8 = { working: hx("#2f6fc0"), active: hx("#4b6585"), waiting: hx("#c06a12") }[st];
+  const ink9 = { working: hx("#2f6fc0"), active: hx("#4b6585"), waiting: hx("#c06a12") }[st];
   px.poly([px.P(x + 0.06, Y0, z + 1.5), px.P(x + w - 0.06, Y0, z + 1.5), px.P(x + w - 0.06, Y0, z + h - 1.5), px.P(x + 0.06, Y0, z + h - 1.5)], (sx, sy) => {
     const [wx, wz] = map(sx, sy);
     const u = (wx - x) * TW2;
     const v = z + h - wz;
-    if (!ink8) return E(scr);
-    if (st === "waiting") return E(Math.abs(v - 4.5) < 2.2 && u > 3 && u < w * TW2 - 3 ? u < 6 ? ink8 : hx("#fff6e6") : scr);
+    if (!ink9) return E(scr);
+    if (st === "waiting") return E(Math.abs(v - 4.5) < 2.2 && u > 3 && u < w * TW2 - 3 ? u < 6 ? ink9 : hx("#fff6e6") : scr);
     const line = Math.floor(v + (st === "working" ? frame : 0)) % 3 === 0;
     const len = 3 + hash("l" + Math.floor((v + (st === "working" ? frame : 0)) / 3) + (a?.name || "")) % Math.max(2, Math.floor(w * TW2 - 5));
-    return E(line && u > 2 && u < len ? ink8 : scr);
+    return E(line && u > 2 && u < len ? ink9 : scr);
   });
   if (night && st !== "off") px.line(px.P(x, Y0, z + h), px.P(x + w, Y0, z + h), E(mulc(scr, 0.6)));
 }
@@ -18932,10 +19064,10 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       if (rimmed && !toUs) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush);
       if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, "back", void 0, washHall(a));
     };
-    const prop = (b, name4) => {
+    const prop = (b, name5) => {
       const X0 = b.x;
       const Y0 = b.y;
-      switch (name4) {
+      switch (name5) {
         case "tv":
           tvCorner(px, X0, Y0, frame, night);
           break;
@@ -19097,11 +19229,11 @@ function geometrySig(layout2, season = null) {
 function carryOver(prev, layout2) {
   const have = new Set((layout2.lounge.spots || []).map((s) => s.id));
   const bots = /* @__PURE__ */ new Map();
-  for (const [name4, b] of prev.bots) {
+  for (const [name5, b] of prev.bots) {
     if (b.walk) {
-      if (b.walk.to === "desk") bots.set(name4, { at: "desk", spot: null, block: b.block, face: b.face });
-      else if (have.has(b.walk.to)) bots.set(name4, { ...b, at: "lounge", spot: b.walk.to, walk: void 0 });
-    } else if (b.at === "desk" || b.spot && have.has(b.spot)) bots.set(name4, b);
+      if (b.walk.to === "desk") bots.set(name5, { at: "desk", spot: null, block: b.block, face: b.face });
+      else if (have.has(b.walk.to)) bots.set(name5, { ...b, at: "lounge", spot: b.walk.to, walk: void 0 });
+    } else if (b.at === "desk" || b.spot && have.has(b.spot)) bots.set(name5, b);
   }
   return { ...prev, bots };
 }
@@ -20059,7 +20191,7 @@ function DlgChip({ risk }) {
   const t = useT();
   return /* @__PURE__ */ jsx5("span", { className: `oc-dg-chip oc-dg-${risk}`, title: t(`orders.riskTip.${risk}`), children: t(`orders.risk.${risk}`) });
 }
-function DlgTip({ name: name4, children }) {
+function DlgTip({ name: name5, children }) {
   const t = useT();
   const [open, setOpen] = useState5(false);
   const [place, setPlace] = useState5({ up: false, dx: 0 });
@@ -20100,7 +20232,7 @@ function DlgTip({ name: name4, children }) {
     btn.current?.focus();
   };
   return /* @__PURE__ */ jsxs5("span", { ref: wrap, className: "oc-dg-tipw", onKeyDown, children: [
-    /* @__PURE__ */ jsx5("button", { ref: btn, type: "button", className: "oc-dg-help", "data-help": true, "aria-expanded": open, "aria-controls": open ? id : void 0, "aria-label": t("dlg.helpFor", name4), onClick: () => setOpen((v) => !v), children: "?" }),
+    /* @__PURE__ */ jsx5("button", { ref: btn, type: "button", className: "oc-dg-help", "data-help": true, "aria-expanded": open, "aria-controls": open ? id : void 0, "aria-label": t("dlg.helpFor", name5), onClick: () => setOpen((v) => !v), children: "?" }),
     open ? /* @__PURE__ */ jsx5("span", { id, ref: note, className: `oc-dg-tip${place.up ? " up" : ""}`, style: place.dx ? { transform: `translateX(${Math.round(place.dx)}px)` } : void 0, role: "note", "data-help-note": true, children }) : null
   ] });
 }
@@ -20717,7 +20849,7 @@ function applyCampaign(draft, rawFiche, { mode = "replace", bots = [], boards = 
   const shift = base.phases.length;
   if (shift + fiche.phases.length > MAX_PHASES) return refused(draft, ["too_many_phases"]);
   if (workCards(base).length + fiche.cards.length > MAX_WORK_CARDS) return refused(draft, ["too_many_cards"]);
-  const phases = [...base.phases, ...fiche.phases.map((name4) => ({ name: name4 }))];
+  const phases = [...base.phases, ...fiche.phases.map((name5) => ({ name: name5 }))];
   const guards = fiche.phases.map((_, k) => shift + k).filter((p) => p >= 1).map((p) => ({ id: guardRef(p), kind: "guard", phase: p, parents: [] }));
   let seq = base.seq;
   const ids = new Map(fiche.cards.map((c) => [c.ref, `k${++seq}`]));
@@ -20743,8 +20875,8 @@ function applyCampaign(draft, rawFiche, { mode = "replace", bots = [], boards = 
   const why = validateRequest(toRequest(probe(next), "preview"));
   if (why && (replace || !validateRequest(toRequest(probe(draft), "preview")))) return refused(draft, [`graph:${why}`]);
   const marks = emptyMarks();
-  fiche.phases.forEach((name4, k) => {
-    marks.phases[shift + k] = name4;
+  fiche.phases.forEach((name5, k) => {
+    marks.phases[shift + k] = name5;
   });
   for (const c of made) marks.cards[c.id] = { title: c.title, who: c.who, parents: [...c.parents], body: c.body };
   return { ok: true, draft: next, marks, errors: [], refused: null };
@@ -21885,12 +22017,12 @@ function CampaignGraph({ cards, info, colors, sceneBy, phases, selected = null, 
 function BotLegend({ list, colors, sceneBy, label, marked = 0 }) {
   const t = useT();
   return /* @__PURE__ */ jsxs8("ul", { className: "oc-cgl", "aria-label": label, children: [
-    list.map(([name4, n]) => /* @__PURE__ */ jsxs8("li", { style: { "--bc": colors.get(name4) }, children: [
+    list.map(([name5, n]) => /* @__PURE__ */ jsxs8("li", { style: { "--bc": colors.get(name5) }, children: [
       /* @__PURE__ */ jsx9("i", { "aria-hidden": "true" }),
-      sceneBy?.get(name4) ? /* @__PURE__ */ jsx9(Portrait, { agent: sceneBy.get(name4) }) : null,
-      /* @__PURE__ */ jsx9("b", { children: name4 }),
+      sceneBy?.get(name5) ? /* @__PURE__ */ jsx9(Portrait, { agent: sceneBy.get(name5) }) : null,
+      /* @__PURE__ */ jsx9("b", { children: name5 }),
       /* @__PURE__ */ jsx9("span", { className: "oc-mono", children: n })
-    ] }, name4)),
+    ] }, name5)),
     marked ? /* @__PURE__ */ jsxs8("li", { className: "oc-cglm", "data-lm-legend": true, children: [
       /* @__PURE__ */ jsx9("i", { "aria-hidden": "true" }),
       t("llm.cgmark.legend")
@@ -22958,7 +23090,7 @@ function CampaignDialog({ open, onClose, desks, boards, sceneBy, orders, writes,
   const bots = useMemo4(() => desks.map((d) => d.name).sort((a, b) => a.localeCompare(b, "en")), [desks]);
   const colors = useMemo4(() => botColors(bots), [bots]);
   const defOf = useMemo4(() => new Map(desks.map((d) => [d.name, d.model || ""])), [desks]);
-  const defModel = useCallback3((name4) => defOf.get(name4) || "", [defOf]);
+  const defModel = useCallback3((name5) => defOf.get(name5) || "", [defOf]);
   const slugs = useMemo4(() => boards.map((b) => b.slug), [boards]);
   const lang4 = t.lang;
   const llmState = useLlm({ enabled: false }).data ?? null;
@@ -24249,15 +24381,15 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
   const [said, setSaid] = useState14("");
   const token = useRef15(0);
   const openRef = useRef15(null);
-  const name4 = agent;
-  const bot = { name: name4, description, isDefault };
+  const name5 = agent;
+  const bot = { name: name5, description, isDefault };
   const offered = canRevise(state2, bot);
   const busy = orders ? isBusy(orders.state) : true;
   const o = orders?.state?.order;
-  const mine = o?.verb === "revise" && o.code === name4;
+  const mine = o?.verb === "revise" && o.code === name5;
   const outcome = orders?.state?.outcome;
   useEffect12(() => {
-    if (outcome?.verb === "revise" && outcome.code === name4 && !outcome.cancelled && phase === "review") {
+    if (outcome?.verb === "revise" && outcome.code === name5 && !outcome.cancelled && phase === "review") {
       setPhase("idle");
       setRev(null);
       setAfter("");
@@ -24270,9 +24402,9 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
     setRev(null);
     setAfter("");
     setSaid("");
-  }, [name4]);
+  }, [name5]);
   const offer = offered && phase === "idle" ? pendingOffer(state2, "revise", Date.now()) : null;
-  const offerHere = offer && offer.target === name4 ? offer : null;
+  const offerHere = offer && offer.target === name5 ? offer : null;
   const show = (answer, did) => {
     const m = mergeRevise(description, answer.fiche);
     if (!m.ok) {
@@ -24295,7 +24427,7 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
     setRefusal(null);
     setPhase("wait");
     setSaid("wait");
-    const answer = await actions.revise(did, name4, t.lang);
+    const answer = await actions.revise(did, name5, t.lang);
     if (mine2 !== token.current) return;
     if (answer.kind === "done" && answer.fiche) show(answer, did);
     else {
@@ -24325,7 +24457,7 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
     setSaid("ignored");
   };
   const apply = () => {
-    if (reviseApplicable(rev?.before, after) && !busy) orders.requestRevise(name4, after.trim());
+    if (reviseApplicable(rev?.before, after) && !busy) orders.requestRevise(name5, after.trim());
   };
   const reviewing = phase === "review" && rev;
   const ok = reviseApplicable(rev?.before, after);
@@ -24347,11 +24479,11 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
           children: [
             /* @__PURE__ */ jsx17(Icon, { name: "spark", size: 12 }),
             " ",
-            phase === "wait" ? t("llm.revise.reading", name4) : t("llm.revise.open")
+            phase === "wait" ? t("llm.revise.reading", name5) : t("llm.revise.open")
           ]
         }
       ) : null,
-      /* @__PURE__ */ jsx17("span", { className: "oc-lm-sr", id: `${id}-live`, role: "status", "aria-live": "polite", children: said === "wait" ? t("llm.revise.reading", name4) : said === "ignored" ? t("llm.revise.ignored") : "" }),
+      /* @__PURE__ */ jsx17("span", { className: "oc-lm-sr", id: `${id}-live`, role: "status", "aria-live": "polite", children: said === "wait" ? t("llm.revise.reading", name5) : said === "ignored" ? t("llm.revise.ignored") : "" }),
       phase === "refused" && refusal ? /* @__PURE__ */ jsxs15("span", { className: "oc-lm-ref", role: "alert", "data-lm-refusal": refusal.code, children: [
         /* @__PURE__ */ jsx17(Icon, { name: "warn", size: 14 }),
         /* @__PURE__ */ jsxs15("span", { children: [
@@ -24365,7 +24497,7 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
         /* @__PURE__ */ jsx17("button", { type: "button", className: "ux-b sm", onClick: () => actions.forgetDraft("revise", offerHere.id), children: t("llm.revise.ignore") })
       ] }) : null
     ] }),
-    reviewing ? /* @__PURE__ */ jsx17("dd", { className: "oc-lm-rvwrap", style: { gridColumn: "1 / -1" }, children: /* @__PURE__ */ jsxs15("section", { className: "oc-lm-rv", role: "region", "aria-label": t("llm.revise.region", name4), "data-revise-box": true, children: [
+    reviewing ? /* @__PURE__ */ jsx17("dd", { className: "oc-lm-rvwrap", style: { gridColumn: "1 / -1" }, children: /* @__PURE__ */ jsxs15("section", { className: "oc-lm-rv", role: "region", "aria-label": t("llm.revise.region", name5), "data-revise-box": true, children: [
       /* @__PURE__ */ jsxs15("div", { className: "oc-lm-ah", children: [
         /* @__PURE__ */ jsx17(Icon, { name: "spark", size: 14 }),
         /* @__PURE__ */ jsx17("b", { children: t("llm.revise.title") })
@@ -24515,7 +24647,7 @@ function StateTag({ state: state2, t }) {
   ] });
 }
 function Roster({ office, sceneBy, project: project2, selected, onPick, t }) {
-  const labelBy = (name4) => office.agents.find((x) => x.name === name4)?.label || name4;
+  const labelBy = (name5) => office.agents.find((x) => x.name === name5)?.label || name5;
   const list = office.agents.filter((a) => !project2 || a.home === project2).sort((a, b) => (ORDER2[a.state] ?? 8) - (ORDER2[b.state] ?? 8) || a.name.localeCompare(b.name, "en"));
   return /* @__PURE__ */ jsxs17(Fragment12, { children: [
     /* @__PURE__ */ jsx19("div", { className: "ux-pbar", children: /* @__PURE__ */ jsxs17("span", { className: "lbl", children: [
@@ -24549,7 +24681,7 @@ function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, onOpen, 
   const i = inspectorOf(agent, { nowMs, history, roleId: dressed.role, grade });
   const qv = queueView(office, agent, nowMs);
   const queued = qv?.kind === "queued" ? queueLines(qv, t, nowMs, formatSpan) : null;
-  const labelOf3 = (name4) => office.agents.find((a) => a.name === name4)?.label || name4;
+  const labelOf3 = (name5) => office.agents.find((a) => a.name === name5)?.label || name5;
   const waited = qv?.kind === "waited" ? waitedLine(qv, t, labelOf3) : null;
   const why = canOpen ? t("openSession", i.label) : t("noSession", i.label);
   const bot = bots?.get(agent.name) ?? null;
@@ -24977,7 +25109,7 @@ function DecisionsTab({ office, history, orders, writes, openCard, approvals = [
   const shown = useMemo6(() => onlyProject(rows, project2), [rows, project2]);
   const waits = useMemo6(() => waitIndex(office.boards), [office]);
   const team = useMemo6(() => new Set(office.agents.map((a) => a.name)), [office]);
-  const labelOf3 = (name4) => office.agents.find((a) => a.name === name4)?.label || name4;
+  const labelOf3 = (name5) => office.agents.find((a) => a.name === name5)?.label || name5;
   const o = orders && isBusy(orders.state) ? orders.state.order : null;
   const targeted = (c) => Boolean(o && o.board === c.board && o.task === c.id);
   const grouped = sort === "project" && !project2;
@@ -26151,7 +26283,7 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
               selected: sel?.kind === "agent" && sel.id === a.name,
               picked: sel?.kind === "model" ? sel.id : null,
               dim: hl.on && !hl.agents.has(a.name),
-              onAgent: (name4) => toggle("agent", name4),
+              onAgent: (name5) => toggle("agent", name5),
               onModel: (id) => toggle("model", id),
               nowMs,
               scene: scenes.get(a.name) ?? null,
@@ -26520,7 +26652,7 @@ function HireDialog({ open, onClose, profiles, orders, onSeeBot = null }) {
     if (hireErrors(draft, profiles).length) return;
     orders.requestRecruit(draft);
   };
-  const toggleSkill = (name4, on) => set({ off: on ? draft.off.filter((x) => x !== name4) : [...draft.off, name4] });
+  const toggleSkill = (name5, on) => set({ off: on ? draft.off.filter((x) => x !== name5) : [...draft.off, name5] });
   const notice = orders.state.notice === "busy" ? t("orders.refused.busy") : "";
   const nameOk = Boolean(draft.name) && !errors.some((e) => e.startsWith("name_"));
   const baseSkills = Math.max(0, (src?.skills?.enabled || 0) - own.length);
@@ -26768,7 +26900,7 @@ var postcardName = (nowMs) => {
   const two = (n) => String(n).padStart(2, "0");
   return `officecraft-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.png`;
 };
-function savePostcard(buffer, name4) {
+function savePostcard(buffer, name5) {
   return new Promise((resolve) => {
     try {
       const cv = document.createElement("canvas");
@@ -26783,14 +26915,14 @@ function savePostcard(buffer, name4) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = name4;
+        a.download = name5;
         a.rel = "noopener";
         a.style.display = "none";
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1e4);
-        resolve(name4);
+        resolve(name5);
       }, "image/png");
     } catch {
       resolve(null);
@@ -27250,7 +27382,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const zoomCtx = useRef24(null);
   zoomCtx.current = { zv, fitS: fitted.scale, fitScene: fitted.mode === "scene", geo, layout: layout2, scene: asScene, setZoom };
   const byName3 = useMemo14(() => new Map(office.agents.map((a) => [a.name, a])), [office]);
-  const labelBy = (name4) => byName3.get(name4)?.label || name4;
+  const labelBy = (name5) => byName3.get(name5)?.label || name5;
   const upstream = useMemo14(() => {
     const sel = selected ? byName3.get(selected) : null;
     const v = sel?.state === "queued" ? queueView(office, sel, nowMs) : null;
@@ -27618,13 +27750,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const fitOnFloor = (e) => {
     if (zoomed && !e.target.closest?.("button, [data-zone], [data-tip]")) setZoom(null);
   };
-  const fire = (fn, name4) => () => {
-    if (typeof fn === "function") fn(name4);
+  const fire = (fn, name5) => () => {
+    if (typeof fn === "function") fn(name5);
   };
   const badgeBy = useMemo14(() => new Map(badges.map((b) => [b.name, b])), [badges]);
   const sceneBy = useMemo14(() => new Map(model.agents.map((a) => [a.name, a])), [model]);
-  const outfitTip = (name4) => {
-    const sa = sceneBy.get(name4);
+  const outfitTip = (name5) => {
+    const sa = sceneBy.get(name5);
     const src = sa ? outfitSource(roleOf(sa).why) : null;
     return src?.kind === "model" ? `${t("llm.outfits.tip")}. ${t("llm.outfits.source", src.at ? t.ago(src.at) : "")}` : void 0;
   };
@@ -27966,8 +28098,8 @@ function GameBadge({ game, onOpen, t }) {
   const total = game.achievements.length;
   const pct = lvl.next ? Math.min(100, Math.round(lvl.done / lvl.next * 1e3) / 10) : 100;
   const streak = game.quests?.streakDays ?? 0;
-  const name4 = t(`game.levelName.${lvl.name}`);
-  return /* @__PURE__ */ jsxs33("button", { type: "button", className: "ux-game", "data-game": true, "data-badge": true, "aria-haspopup": "dialog", title: t("ux.badge.tip"), "aria-label": t("ux.badge.open", [`${name4}, ${t("ux.badge.level", lvl.level)}`, t("ux.badge.trophiesTip", got, total), streak > 0 ? t("ux.badge.streakLabel", streak) : ""].filter(Boolean).join(", ")), onClick: onOpen, children: [
+  const name5 = t(`game.levelName.${lvl.name}`);
+  return /* @__PURE__ */ jsxs33("button", { type: "button", className: "ux-game", "data-game": true, "data-badge": true, "aria-haspopup": "dialog", title: t("ux.badge.tip"), "aria-label": t("ux.badge.open", [`${name5}, ${t("ux.badge.level", lvl.level)}`, t("ux.badge.trophiesTip", got, total), streak > 0 ? t("ux.badge.streakLabel", streak) : ""].filter(Boolean).join(", ")), onClick: onOpen, children: [
     /* @__PURE__ */ jsxs33("span", { className: "ux-gs cmp", "data-game": true, "data-badge-compact": true, title: `${t("ux.badge.levelTip", lvl.done, lvl.next)} · ${t("ux.badge.trophiesTip", got, total)}`, children: [
       /* @__PURE__ */ jsx37(PixelIcon, { id: "chain", size: 20 }),
       /* @__PURE__ */ jsxs33("b", { className: "ux-mono", children: [
@@ -27982,7 +28114,7 @@ function GameBadge({ game, onOpen, t }) {
       /* @__PURE__ */ jsx37(PixelIcon, { id: "office", size: 20 }),
       /* @__PURE__ */ jsxs33("span", { className: "ux-g2", children: [
         /* @__PURE__ */ jsxs33("b", { children: [
-          name4,
+          name5,
           " · ",
           t("ux.badge.level", lvl.level)
         ] }),
@@ -29298,12 +29430,12 @@ import { jsx as jsx42, jsxs as jsxs38 } from "react/jsx-runtime";
 function GameBar({ game, view, t, onPostcard }) {
   const { level: lvl } = view;
   const streak = game.quests?.streakDays ?? 0;
-  const name4 = t(`game.levelName.${lvl.name}`);
+  const name5 = t(`game.levelName.${lvl.name}`);
   return /* @__PURE__ */ jsxs38("section", { className: "oc-vh", "data-game": true, "data-gamebar": true, "aria-label": t("vit.heroLabel"), children: [
     /* @__PURE__ */ jsx42("span", { className: "oc-vh-lvl", "aria-hidden": "true", children: /* @__PURE__ */ jsx42(PixelIcon, { id: "office", size: 40 }) }),
     /* @__PURE__ */ jsxs38("div", { className: "oc-vh-main", children: [
       /* @__PURE__ */ jsxs38("h3", { "data-level": lvl.level, "data-level-name": lvl.name, children: [
-        name4,
+        name5,
         " ",
         /* @__PURE__ */ jsx42("small", { children: t("game.level", lvl.level) })
       ] }),
@@ -30847,7 +30979,7 @@ var ICONS2 = {
 function SettingsIcon({ id, size = 18 }) {
   return /* @__PURE__ */ jsx46("svg", { viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ jsx46("path", { d: ICONS2[id] ?? ICONS2.spark }) });
 }
-function HelpTip({ name: name4, children }) {
+function HelpTip({ name: name5, children }) {
   const t = useT();
   const [open, setOpen] = useState31(false);
   const id = useId22();
@@ -30885,7 +31017,7 @@ function HelpTip({ name: name4, children }) {
     btn.current?.focus();
   };
   return /* @__PURE__ */ jsxs42("span", { ref: wrap, onKeyDown, children: [
-    /* @__PURE__ */ jsx46("button", { ref: btn, type: "button", className: "oc-sx-help", "data-help": true, "aria-expanded": open, "aria-controls": open ? id : void 0, "aria-label": t("settings.helpFor", name4), onClick: () => setOpen((v) => !v), children: "?" }),
+    /* @__PURE__ */ jsx46("button", { ref: btn, type: "button", className: "oc-sx-help", "data-help": true, "aria-expanded": open, "aria-controls": open ? id : void 0, "aria-label": t("settings.helpFor", name5), onClick: () => setOpen((v) => !v), children: "?" }),
     open ? /* @__PURE__ */ jsx46("span", { id, ref: note, className: `oc-sx-tip${up ? " oc-sx-tip-up" : ""}`, role: "note", "data-help-note": true, children }) : null
   ] });
 }
@@ -30902,7 +31034,7 @@ function SettingsRow({ id, label, help = null, helpRole = void 0, tip = null, gr
     /* @__PURE__ */ jsx46("div", { className: "oc-sx-ctl", children: control({ id, describedBy: help ? hid : void 0 }) })
   ] });
 }
-function WhereLine({ where, tip = null, name: name4 }) {
+function WhereLine({ where, tip = null, name: name5 }) {
   const t = useT();
   const note = t(where === "server" ? "settings.serverTip" : "settings.localTip");
   return /* @__PURE__ */ jsxs42("div", { className: "oc-sf-wl", children: [
@@ -30910,7 +31042,7 @@ function WhereLine({ where, tip = null, name: name4 }) {
       t(where === "server" ? "settings.server" : "settings.local"),
       /* @__PURE__ */ jsx46("span", { className: "oc-sx-vh", children: `. ${note}` })
     ] }),
-    tip ? /* @__PURE__ */ jsx46(HelpTip, { name: name4, children: tip }) : null
+    tip ? /* @__PURE__ */ jsx46(HelpTip, { name: name5, children: tip }) : null
   ] });
 }
 function Switch({ id, checked, onChange, disabled = false, describedBy, labelledBy, ...rest3 }) {
@@ -30931,9 +31063,9 @@ function Switch({ id, checked, onChange, disabled = false, describedBy, labelled
   );
 }
 function Segmented({ label, value, options, onChange, describedBy }) {
-  const name4 = useId22();
+  const name5 = useId22();
   return /* @__PURE__ */ jsx46("span", { className: "oc-sx-seg", role: "radiogroup", "aria-label": label, "aria-describedby": describedBy, children: options.map(([code, text4]) => /* @__PURE__ */ jsxs42("label", { children: [
-    /* @__PURE__ */ jsx46("input", { type: "radio", name: name4, value: code, checked: value === code, onChange: () => onChange(code) }),
+    /* @__PURE__ */ jsx46("input", { type: "radio", name: name5, value: code, checked: value === code, onChange: () => onChange(code) }),
     /* @__PURE__ */ jsx46("span", { children: text4 })
   ] }, code)) });
 }
@@ -31105,7 +31237,7 @@ function SettingsFormLlm({ actions = null }) {
     const hit = row.cap;
     const last = lastLine(state2, f, t);
     const done2 = outcome?.feature === f ? outcome.answer : null;
-    const name4 = t(`llm.f.${f}.name`);
+    const name5 = t(`llm.f.${f}.name`);
     let action = null;
     if (f === "decor" && actions?.onDecorate && st === "ready") action = /* @__PURE__ */ jsx47("button", { type: "button", className: "oc-sx-btn", "data-llm-open-decor": true, onClick: actions.onDecorate, children: t("llm.decor.open") });
     else if (f === "outfits" && actions && st === "ready") action = /* @__PURE__ */ jsx47("button", { type: "button", className: "oc-sx-btn", "data-llm-run-outfits": true, "aria-disabled": running ? true : void 0, onClick: () => {
@@ -31120,10 +31252,10 @@ function SettingsFormLlm({ actions = null }) {
     const cost = done2 && costKind(done2) === "known" ? ` ${t("llm.decor.costKnown", formatUsd(done2.costUsd, t.lang))}` : done2 && costKind(done2) === "unknown" ? ` ${t("llm.decor.costUnknown")}` : "";
     const warn2 = st === "cap" && hit ? t(`llm.capReached.${hit}`) : st === "error" && !done2 ? t("llm.lastError") : "";
     const pill = st !== "off" && !row.quiet;
-    return /* @__PURE__ */ jsxs43("div", { className: "oc-lm-row", role: "group", "aria-label": name4, "data-llm-feature": f, "data-state": st, "data-on": row.on ? "true" : "false", "data-quiet": row.quiet ? "true" : void 0, children: [
+    return /* @__PURE__ */ jsxs43("div", { className: "oc-lm-row", role: "group", "aria-label": name5, "data-llm-feature": f, "data-state": st, "data-on": row.on ? "true" : "false", "data-quiet": row.quiet ? "true" : void 0, children: [
       /* @__PURE__ */ jsxs43("span", { className: "oc-lm-mc", children: [
         /* @__PURE__ */ jsxs43("span", { className: "oc-sx-name", children: [
-          /* @__PURE__ */ jsx47("label", { htmlFor: `${id}-${f}`, id: `${id}-${f}-n`, children: name4 }),
+          /* @__PURE__ */ jsx47("label", { htmlFor: `${id}-${f}`, id: `${id}-${f}-n`, children: name5 }),
           pill ? /* @__PURE__ */ jsx47("span", { className: "oc-sx-state", "data-tone": STATE_TONE[st], "data-llm-state": true, id: `${id}-${f}-s`, children: t(`llm.state.${st}`) }) : null
         ] }),
         /* @__PURE__ */ jsxs43("small", { id: `${id}-${f}-d`, "data-llm-sends": true, children: [
@@ -31137,7 +31269,7 @@ function SettingsFormLlm({ actions = null }) {
       /* @__PURE__ */ jsx47("span", { className: "oc-lm-lc", children: row.chip ? /* @__PURE__ */ jsx47(LaneChip, { row, t }) : null }),
       /* @__PURE__ */ jsx47("span", { className: "oc-lm-ac", children: action }),
       /* @__PURE__ */ jsxs43("span", { className: "oc-lm-ctl", children: [
-        /* @__PURE__ */ jsxs43(HelpTip, { name: name4, children: [
+        /* @__PURE__ */ jsxs43(HelpTip, { name: name5, children: [
           /* @__PURE__ */ jsx47("p", { children: t(`llm.f.${f}.what`) }),
           /* @__PURE__ */ jsx47("p", { children: t("llm.sendsLine", t(`llm.f.${f}.detail`)) }),
           /* @__PURE__ */ jsxs43("p", { "data-llm-cost": true, children: [
@@ -32362,8 +32494,8 @@ function gameInputsKey(office, nowMs, history = null) {
 // src/core/uistate.js
 var remembered = null;
 var rememberedSelection = () => remembered;
-function rememberSelection(name4) {
-  remembered = typeof name4 === "string" && name4 ? name4 : null;
+function rememberSelection(name5) {
+  remembered = typeof name5 === "string" && name5 ? name5 : null;
   return remembered;
 }
 function recallSelection(names) {
@@ -32597,7 +32729,7 @@ function useOrders(ctx, { audit: auditOn = false, replay: replay2 = false } = {}
   const request = useCallback8((verb, item) => ask(targetOf(verb, item, newId())), [ask]);
   const requestApproval = useCallback8((req, choice) => ask(approvalTarget(req, newId(), choice)), [ask]);
   const requestRecruit = useCallback8((draft, held2 = null) => ask(recruitTarget(draft, newId(), held2)), [ask]);
-  const requestRevise = useCallback8((name4, description) => ask(reviseTarget(name4, description, newId())), [ask]);
+  const requestRevise = useCallback8((name5, description) => ask(reviseTarget(name5, description, newId())), [ask]);
   const requestGuard = useCallback8((verb, item, extra = {}) => ask({ ...guardTarget(verb, item, newId()), ...extra }), [ask]);
   const requestCampaign = useCallback8((draft, names) => {
     const id = newId();
@@ -32672,28 +32804,28 @@ async function packFromBody(body, decode = decodePng) {
 }
 async function syncPacks(rest3, list, decode = decodePng) {
   const packs = list?.packs && typeof list.packs === "object" ? list.packs : {};
-  for (const name4 of packNames()) if (!(name4 in packs)) {
-    removePack(name4);
-    loaded.delete(name4);
+  for (const name5 of packNames()) if (!(name5 in packs)) {
+    removePack(name5);
+    loaded.delete(name5);
   }
-  for (const [name4, info] of Object.entries(packs)) {
+  for (const [name5, info] of Object.entries(packs)) {
     const rev = String(info?.rev || "");
-    if (loaded.get(name4) === rev) continue;
-    loaded.set(name4, rev);
+    if (loaded.get(name5) === rev) continue;
+    loaded.set(name5, rev);
     try {
       if (!info?.files?.length) {
-        removePack(name4);
-        warn(name4, rev, info?.errors || []);
+        removePack(name5);
+        warn(name5, rev, info?.errors || []);
         continue;
       }
-      const body = await rest3(`/sprites/${encodeURIComponent(name4)}`, { timeoutMs: 2e4 });
+      const body = await rest3(`/sprites/${encodeURIComponent(name5)}`, { timeoutMs: 2e4 });
       const pack = await packFromBody(body, decode);
-      if (body?.manifest && pack.anims.size) setPack(name4, pack);
-      else removePack(name4);
-      warn(name4, rev, pack.errors);
+      if (body?.manifest && pack.anims.size) setPack(name5, pack);
+      else removePack(name5);
+      warn(name5, rev, pack.errors);
     } catch (e) {
-      loaded.delete(name4);
-      console.warn(`hermes-officecraft: sprite pack "${name4}" could not be read:`, e?.message || e);
+      loaded.delete(name5);
+      console.warn(`hermes-officecraft: sprite pack "${name5}" could not be read:`, e?.message || e);
     }
   }
 }
@@ -32789,8 +32921,8 @@ function useOfficeData(ctx, { replayOn = false } = {}) {
   const orderJournal = useOrderJournal(ctx, served, livePollMs(replayOn, JOURNAL_POLL_MS));
   const gameOn = useValue5($gameMode);
   const [selected, setSelectedState] = useState37(() => rememberedSelection());
-  const setSelected = useCallback9((name4) => {
-    setSelectedState(rememberSelection(name4));
+  const setSelected = useCallback9((name5) => {
+    setSelectedState(rememberSelection(name5));
   }, []);
   const desks = roster.data?.desks ?? [];
   useEffect33(() => {
@@ -33083,8 +33215,8 @@ function OfficePage({ ctx }) {
   const replayCounts = useMemo21(() => replayOn && replayOffice ? summarizeOffice(replayOffice) : null, [replayOn, replayOffice]);
   const replayStatus = replayRead.isError ? "error" : !replayServed ? "unavailable" : "loading";
   const replayAt = cursorNow != null ? clockLabel(cursorNow, t.lang, { day: replayData ? replayData.toMs - replayData.fromMs > 20 * 36e5 : false }) : "…";
-  const open = (name4) => {
-    const desk2 = office.agents.find((a) => a.name === name4);
+  const open = (name5) => {
+    const desk2 = office.agents.find((a) => a.name === name5);
     if (desk2) openDeskSession(desk2);
   };
   const closeReplayPanel = () => {
@@ -33262,9 +33394,9 @@ function OfficePage({ ctx }) {
     health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx53(ProfileNotice, { ctx, t }) : null,
     /* @__PURE__ */ jsx53(AlertRail, { alerts, narrow, t, failingNames }),
     body,
-    roster.data ? /* @__PURE__ */ jsx53(HireDialog, { open: hireOpen, onClose: closeHire, profiles: hireList, orders, onSeeBot: (name4) => {
+    roster.data ? /* @__PURE__ */ jsx53(HireDialog, { open: hireOpen, onClose: closeHire, profiles: hireList, orders, onSeeBot: (name5) => {
       setHireOpen(false);
-      goPanel("agent", name4);
+      goPanel("agent", name5);
     } }) : null,
     roster.data && writes.includes("campaign") ? /* @__PURE__ */ jsx53(CampaignDialog, { open: campaignOpen, onClose: closeCampaign, desks, boards: liveOffice.boards, sceneBy: sceneByName, orders, writes, replay: replayOn }) : null,
     usageOpen ? /* @__PURE__ */ jsx53(UsageDialog, { open: usageOpen, onClose: closeUsage, ctx, usageServed: reads.includes("usage"), replayServed }) : null,
@@ -33480,8 +33612,8 @@ function PanelPage({ ctx }) {
     return { summary: nightSum, onShow: (group) => toReplay2(group), onReplay: () => toReplay2(null) };
   }, [nightSum]);
   const picked = office.agents.find((a) => a.name === selected) ?? null;
-  const open = (name4) => {
-    const desk2 = office.agents.find((a) => a.name === name4);
+  const open = (name5) => {
+    const desk2 = office.agents.find((a) => a.name === name5);
     if (desk2) openDeskSession(desk2);
   };
   const stats = topStats(office);
@@ -33503,8 +33635,8 @@ function PanelPage({ ctx }) {
     orders.requestRecruit({ name: out.code }, out.detail.modelHeld);
     setHireOpen(true);
   };
-  const pickAgent = (name4) => {
-    setSelected(name4);
+  const pickAgent = (name5) => {
+    setSelected(name5);
     setTab("agent");
   };
   const hireList = useMemo22(() => hireProfiles(desks, profiles), [desks, profiles]);
@@ -33565,9 +33697,9 @@ function PanelPage({ ctx }) {
     /* @__PURE__ */ jsx54(PageHeader, { t, title: t("navPanel"), counts, decisionCount: desks.length ? decisionCount : null, onGo: setTab }),
     health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx54(ProfileNotice, { ctx, t }) : null,
     body,
-    roster.data ? /* @__PURE__ */ jsx54(HireDialog, { open: hireOpen, onClose: () => setHireOpen(false), profiles: hireList, orders, onSeeBot: (name4) => {
+    roster.data ? /* @__PURE__ */ jsx54(HireDialog, { open: hireOpen, onClose: () => setHireOpen(false), profiles: hireList, orders, onSeeBot: (name5) => {
       setHireOpen(false);
-      pickAgent(name4);
+      pickAgent(name5);
     } }) : null
   ] }) });
 }
@@ -33611,8 +33743,369 @@ function StatusChip() {
   return typeof Tip2 === "function" ? /* @__PURE__ */ jsx56(Tip2, { label: t("chipTip"), children: button }) : button;
 }
 
+// src/ui/WorkPage.jsx
+import { EmptyState as EmptyState3 } from "@hermes/plugin-sdk";
+import { useCallback as useCallback12, useEffect as useEffect36, useMemo as useMemo23, useRef as useRef41, useState as useState41 } from "react";
+
+// src/core/work.js
+var WORK_POLL_MS = 5e3;
+var WARN_LEFT_MS = 20 * 6e4;
+var workOn = (health) => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes("work");
+var name4 = (v, n = 80) => oneLine2(v).slice(0, n) || null;
+var KINDS = ["tool", "message", "thinking"];
+var toCard = (c) => c && typeof c === "object" && name4(c.task_id, 40) ? {
+  board: name4(c.board, 64),
+  taskId: name4(c.task_id, 40),
+  title: name4(c.title, 200) || name4(c.task_id, 40),
+  stage: name4(c.stage, 40),
+  slice: c.slice && count(c.slice.index) && count(c.slice.count) ? { index: c.slice.index, count: c.slice.count, title: name4(c.slice.title, 60) } : null,
+  startedMs: toMsIso(c.started_at),
+  maxRuntimeS: count(c.max_runtime_s) || null,
+  model: name4(c.model, 160),
+  modelLabel: name4(c.model_label, 60)
+} : null;
+var toTree = (w) => w && typeof w === "object" ? {
+  path: name4(w.path, 400),
+  branch: name4(w.branch, 80),
+  changed: (Array.isArray(w.changed) ? w.changed : []).filter((f) => f && name4(f.path, 160)).slice(0, 50).map((f) => ({ path: name4(f.path, 160), status: ["A", "M", "D", "R", "C", "U", "?"].includes(f.status) ? f.status : "M" })),
+  commits: (Array.isArray(w.commits) ? w.commits : []).filter((c) => c && name4(c.message, 120)).slice(0, 8).map((c) => ({ sha: name4(c.sha, 12), message: name4(c.message, 120), atMs: toMsIso(c.at) })),
+  lastWriteMs: toMsIso(w.last_write_at)
+} : null;
+var toStep = (s) => ({ atMs: toMsIso(s?.at), kind: KINDS.includes(s?.kind) ? s.kind : "tool", tool: name4(s?.tool, 40), summary: name4(s?.summary, 160) || "" });
+var toAgent3 = (a) => ({
+  name: name4(a?.name, 64),
+  animal: name4(a?.animal, 40),
+  role: name4(a?.role, 24),
+  working: a?.working === true && toCard(a.card) != null,
+  card: toCard(a?.card),
+  worktree: toTree(a?.worktree),
+  activity: (Array.isArray(a?.activity) ? a.activity : []).filter((s) => s && typeof s === "object").slice(0, 20).map(toStep),
+  lastDone: a?.last_done && name4(a.last_done.title, 160) ? { title: name4(a.last_done.title, 160), finishedMs: toMsIso(a.last_done.finished_at) } : null
+});
+var orderAgents = (agents) => [...agents].sort((x, y) => Number(y.working) - Number(x.working) || x.name.localeCompare(y.name));
+function toWork(raw) {
+  if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
+  if (raw.configured === false) return { ok: true, configured: false, stale: false, atMs: null, agents: [] };
+  if (raw.ok !== true) return { ok: false, configured: raw.configured === true, reason: oneLine2(raw.reason).slice(0, 40) || "unknown" };
+  return {
+    ok: true,
+    configured: true,
+    stale: raw.stale === true,
+    atMs: toMsIso(raw.generated_at) ?? null,
+    agents: orderAgents((Array.isArray(raw.agents) ? raw.agents : []).filter((a) => a && typeof a === "object").map(toAgent3).filter((a) => a.name))
+  };
+}
+function pickTab(agents, chosen) {
+  if (!agents.length) return null;
+  if (chosen && agents.some((a) => a.name === chosen)) return chosen;
+  return (agents.find((a) => a.working) ?? agents[0]).name;
+}
+function timeUsed(card, nowMs) {
+  if (!card || !Number.isFinite(card.startedMs) || !card.maxRuntimeS) return null;
+  const total = card.maxRuntimeS * 1e3;
+  const usedMs = Math.max(0, nowMs - card.startedMs);
+  const leftMs = total - usedMs;
+  return { usedMs, leftMs: Math.max(0, leftMs), frac: Math.min(1, usedMs / total), over: leftMs <= 0, warn: leftMs < WARN_LEFT_MS };
+}
+function stepKind(step) {
+  if (step.kind === "message") return "message";
+  if (step.kind === "thinking") return "thinking";
+  const t = (step.tool || "").toLowerCase();
+  if (/write|patch|edit|create|save|replace/.test(t)) return "write";
+  if (/terminal|shell|bash|exec|command|run/.test(t)) return "terminal";
+  if (/search|grep|find|glob|query/.test(t)) return "search";
+  if (/read|view|cat|open|list|ls|get/.test(t)) return "read";
+  return "tool";
+}
+var nowStep = (activity) => activity.find((s) => s.summary) ?? activity[0] ?? null;
+
+// src/data/work.js
+import { useQuery as useQuery13 } from "@hermes/plugin-sdk";
+var WORK_KEY = [PLUGIN_ID, "work"];
+function useWork(ctx, { enabled }) {
+  return useQuery13({
+    queryKey: WORK_KEY,
+    queryFn: async () => {
+      const body = toWork(await ctx.rest("/work", { timeoutMs: 1e4 }));
+      if (!body.ok) throw new Error(`work read failed (${body.reason ?? "unknown"})`);
+      return body;
+    },
+    enabled: Boolean(enabled) && typeof ctx?.rest === "function",
+    refetchInterval: WORK_POLL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnReconnect: false,
+    staleTime: 3e3,
+    retry: 1,
+    retryDelay: 3e3
+  });
+}
+
+// src/ui/workStyles.js
+var T25 = "var(--ui-text-secondary)";
+var T35 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
+var ORANGE11 = "var(--ui-orange, var(--ui-accent))";
+var GREEN10 = "var(--ui-green, var(--ui-accent))";
+var RED9 = "var(--ui-red, var(--destructive, var(--ui-orange)))";
+var ink8 = (hue) => `color-mix(in oklab, ${hue} 55%, var(--foreground))`;
+var WORK_CSS = `
+.oc-wk{flex:1 1 auto}
+.oc-wk .fine,.ux .fine.oc-wk-read{font-size:12px;color:${T35}}
+.oc-wk .note{margin:0 0 12px;color:${T25}}
+.oc-wk-tab{gap:8px;height:44px;padding:0 12px}
+.oc-wk-tab .oc-portrait{width:24px;height:auto;border:0;image-rendering:pixelated}
+.oc-wk-tab[data-working] .nm{color:var(--foreground)}
+.oc-wk-dot{background:${GREEN10};animation-name:ux-pulse-green}
+@keyframes ux-pulse-green{0%{box-shadow:0 0 0 0 color-mix(in oklab, ${GREEN10} 55%, transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.oc-wk-body{display:flex;flex-direction:column;gap:16px}
+.oc-wk-head h2{margin:0 0 8px;font-size:17px;line-height:24px;font-weight:700;overflow-wrap:anywhere}
+.oc-wk-chips{display:flex;flex-wrap:wrap;gap:8px}
+.oc-wk-chip{padding:0 12px;border-radius:12px;font-size:12px;line-height:24px;color:${T25};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
+.oc-wk-chip[data-chip="stage"]{color:${ink8("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
+.oc-wk-chip[data-chip="slice"]{color:${ink8(COOL)};background:color-mix(in oklab, ${COOL} 16%, ${CARD})}
+.oc-wk-time{display:flex;flex-wrap:wrap;align-items:center;gap:12px;--tone:${GREEN10}}
+.oc-wk-time[data-warn]{--tone:${ORANGE11}}
+.oc-wk-bar{flex:1 1 160px;height:12px;border-radius:6px;overflow:hidden;background:color-mix(in oklab, var(--foreground) 10%, transparent)}
+.oc-wk-bar i{display:block;height:100%;border-radius:6px;background:var(--tone);transition:width .6s linear}
+.oc-wk-time .lb{font-size:13px;font-weight:600;color:${ink8("var(--tone)")}}
+.oc-wk h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:600}
+.oc-wk h3 .n{font-size:11.5px;font-weight:400;color:${T35}}
+.oc-wk-now{padding:16px;border:1px solid ${EDGE};border-radius:12px;background:color-mix(in oklab, ${GREEN10} 6%, ${CARD});box-shadow:inset 4px 0 0 ${GREEN10}}
+.oc-wk-now .big{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;margin:0;font-size:15px;line-height:24px}
+.oc-wk-now .big .tx{overflow-wrap:anywhere}
+.oc-wk-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+.oc-wk-tl,.oc-wk-files,.oc-wk-commits{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.oc-wk-tl li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:32px;padding:4px 0;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent);font-size:12.5px}
+.oc-wk .ic{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:${T25};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
+.oc-wk .ic[data-step="write"]{color:${ink8(GREEN10)};background:color-mix(in oklab, ${GREEN10} 16%, ${CARD})}
+.oc-wk .ic[data-step="terminal"]{color:${ink8("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
+.oc-wk .ic[data-step="message"]{color:${ink8(ORANGE11)};background:color-mix(in oklab, ${ORANGE11} 16%, ${CARD})}
+.oc-wk .tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-wk-tl .tx{white-space:normal;overflow-wrap:anywhere}
+.oc-wk time{font-size:11.5px;color:${T35};white-space:nowrap}
+.oc-wk-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.oc-wk-files li,.oc-wk-commits li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center;min-height:28px;font-size:12px}
+.oc-wk-commits li{grid-template-columns:64px minmax(0,1fr) auto}
+.oc-wk-files .st{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;font-size:11px;background:color-mix(in oklab, var(--foreground) 8%, transparent)}
+.oc-wk-files .st[data-st="A"],.oc-wk-files .st[data-st="?"]{color:${ink8(GREEN10)};background:color-mix(in oklab, ${GREEN10} 18%, ${CARD})}
+.oc-wk-files .st[data-st="M"]{color:${ink8(ORANGE11)};background:color-mix(in oklab, ${ORANGE11} 18%, ${CARD})}
+.oc-wk-files .st[data-st="D"],.oc-wk-files .st[data-st="U"]{color:${ink8(RED9)};background:color-mix(in oklab, ${RED9} 16%, ${CARD})}
+.oc-wk-commits code{font-size:11.5px;color:${T25}}
+.oc-wk-copy{display:flex;align-items:center;gap:8px}
+.oc-wk-rest{align-items:flex-start;gap:8px;padding:24px 0}
+.oc-wk-rest h2{margin:0;font-size:17px}
+.oc-wk-rest p{margin:0}
+.oc-wk .oc-wk-read{margin:16px 0 0}
+@container uxp (max-width: 640px){
+  .oc-wk-cols{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion: reduce){
+  .oc-wk-bar i{transition:none}
+  .oc-wk-dot{animation:none}
+}
+`;
+
+// src/ui/WorkPage.jsx
+import { Fragment as Fragment30, jsx as jsx57, jsxs as jsxs51 } from "react/jsx-runtime";
+var STEP_ICON = { write: "edit", terminal: "terminal", read: "eye", search: "search", message: "msg", thinking: "spark", tool: "gear" };
+function useNow3(stepMs = 1e3) {
+  const [now, setNow] = useState41(() => Date.now());
+  useEffect36(() => {
+    const id = setInterval(() => setNow(Date.now()), stepMs);
+    return () => clearInterval(id);
+  }, [stepMs]);
+  return now;
+}
+var unitsOf2 = (t) => ({ d: t("ux.mod.unit.d"), h: t("ux.mod.unit.h"), min: t("ux.mod.unit.min"), s: t("ux.mod.unit.s") });
+function Step2({ step, t }) {
+  const kind = stepKind(step);
+  const text4 = step.summary || (step.kind === "thinking" ? t("ux.work.thought") : "");
+  return /* @__PURE__ */ jsxs51(Fragment30, { children: [
+    /* @__PURE__ */ jsx57("span", { className: "ic", "data-step": kind, title: t(`ux.work.kind.${kind}`), children: /* @__PURE__ */ jsx57(Icon, { name: STEP_ICON[kind], size: 14 }) }),
+    /* @__PURE__ */ jsx57("span", { className: "tx", title: text4, children: text4 }),
+    /* @__PURE__ */ jsx57("time", { className: "ux-mono", title: step.atMs ? new Date(step.atMs).toLocaleTimeString(t.lang) : void 0, children: step.atMs ? t.ago(step.atMs) : "" })
+  ] });
+}
+function CopyPath({ path, t }) {
+  const [state2, setState] = useState41(null);
+  const timer = useRef41(0);
+  useEffect36(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setState("copied");
+    } catch {
+      setState("copyFail");
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(null), 2500);
+  };
+  return /* @__PURE__ */ jsxs51("span", { className: "oc-wk-copy", children: [
+    /* @__PURE__ */ jsxs51("button", { type: "button", className: "ux-b sm", "data-wk-copy": true, onClick: copy, children: [
+      /* @__PURE__ */ jsx57(Icon, { name: "copy", size: 14 }),
+      t("ux.work.copy")
+    ] }),
+    /* @__PURE__ */ jsx57("span", { className: "fine", role: "status", children: state2 ? t(`ux.work.${state2}`) : "" })
+  ] });
+}
+function Working({ a, nowMs, t }) {
+  const c = a.card;
+  const time = timeUsed(c, nowMs);
+  const now = nowStep(a.activity);
+  const u = unitsOf2(t);
+  const w = a.worktree;
+  return /* @__PURE__ */ jsxs51("div", { className: "oc-wk-body", "data-wk-working": true, children: [
+    /* @__PURE__ */ jsxs51("header", { className: "oc-wk-head", children: [
+      /* @__PURE__ */ jsx57("h2", { children: c.title }),
+      /* @__PURE__ */ jsxs51("span", { className: "oc-wk-chips", children: [
+        c.stage ? /* @__PURE__ */ jsx57("span", { className: "oc-wk-chip", "data-chip": "stage", children: c.stage }) : null,
+        c.slice ? /* @__PURE__ */ jsxs51("span", { className: "oc-wk-chip", "data-chip": "slice", children: [
+          t("ux.work.slice", c.slice.index, c.slice.count),
+          c.slice.title ? ` · ${c.slice.title}` : ""
+        ] }) : null,
+        c.modelLabel ? /* @__PURE__ */ jsxs51("span", { className: "oc-wk-chip", "data-chip": "model", title: c.model, children: [
+          t("ux.work.model"),
+          ": ",
+          c.modelLabel
+        ] }) : null
+      ] })
+    ] }),
+    time ? /* @__PURE__ */ jsxs51("div", { className: "oc-wk-time", "data-warn": time.warn ? "" : void 0, children: [
+      /* @__PURE__ */ jsx57("span", { className: "oc-wk-bar", role: "progressbar", "aria-label": t("ux.work.timeLabel"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(time.frac * 100), children: /* @__PURE__ */ jsx57("i", { style: { width: `${Math.round(time.frac * 100)}%` } }) }),
+      /* @__PURE__ */ jsx57("span", { className: "lb ux-mono", role: "timer", "aria-live": "off", "aria-label": time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", coarseText(time.leftMs, u)), children: /* @__PURE__ */ jsx57("span", { "aria-hidden": "true", children: time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", remainingText(time.leftMs, u)) }) })
+    ] }) : null,
+    /* @__PURE__ */ jsxs51("section", { className: "oc-wk-now", "aria-label": t("ux.work.now"), "data-wk-now": true, children: [
+      /* @__PURE__ */ jsx57("h3", { children: t("ux.work.now") }),
+      now ? /* @__PURE__ */ jsx57("p", { className: "big", children: /* @__PURE__ */ jsx57(Step2, { step: now, t }) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.nowNone") })
+    ] }),
+    /* @__PURE__ */ jsxs51("div", { className: "oc-wk-cols", children: [
+      /* @__PURE__ */ jsxs51("section", { "aria-label": t("ux.work.activity"), children: [
+        /* @__PURE__ */ jsxs51("h3", { children: [
+          t("ux.work.activity"),
+          /* @__PURE__ */ jsx57("span", { className: "n ux-mono", children: a.activity.length || "" })
+        ] }),
+        a.activity.length ? /* @__PURE__ */ jsx57("ol", { className: "oc-wk-tl", "data-wk-activity": true, children: a.activity.map((st, i) => /* @__PURE__ */ jsx57("li", { children: /* @__PURE__ */ jsx57(Step2, { step: st, t }) }, `${st.atMs}-${i}`)) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.activityNone") })
+      ] }),
+      /* @__PURE__ */ jsx57("div", { className: "oc-wk-side", children: w ? /* @__PURE__ */ jsxs51(Fragment30, { children: [
+        /* @__PURE__ */ jsxs51("section", { "aria-label": t("ux.work.files"), children: [
+          /* @__PURE__ */ jsxs51("h3", { children: [
+            t("ux.work.files"),
+            /* @__PURE__ */ jsx57("span", { className: "n ux-mono", children: w.changed.length || "" })
+          ] }),
+          w.changed.length ? /* @__PURE__ */ jsx57("ul", { className: "oc-wk-files", "data-wk-files": true, children: w.changed.map((f) => /* @__PURE__ */ jsxs51("li", { children: [
+            /* @__PURE__ */ jsx57("b", { className: "st ux-mono", "data-st": f.status, title: t(`ux.work.st.${f.status}`), children: f.status }),
+            /* @__PURE__ */ jsx57("span", { className: "tx", title: f.path, children: f.path })
+          ] }, f.path)) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.filesNone") })
+        ] }),
+        /* @__PURE__ */ jsxs51("section", { "aria-label": t("ux.work.commits"), children: [
+          /* @__PURE__ */ jsxs51("h3", { children: [
+            t("ux.work.commits"),
+            /* @__PURE__ */ jsx57("span", { className: "n ux-mono", children: w.commits.length || "" })
+          ] }),
+          w.commits.length ? /* @__PURE__ */ jsx57("ul", { className: "oc-wk-commits", "data-wk-commits": true, children: w.commits.map((k) => /* @__PURE__ */ jsxs51("li", { children: [
+            /* @__PURE__ */ jsx57("code", { className: "ux-mono", children: k.sha }),
+            /* @__PURE__ */ jsx57("span", { className: "tx", title: k.message, children: k.message }),
+            /* @__PURE__ */ jsx57("time", { className: "ux-mono", children: k.atMs ? t.ago(k.atMs) : "" })
+          ] }, k.sha + k.message)) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.commitsNone") })
+        ] }),
+        w.path ? /* @__PURE__ */ jsx57(CopyPath, { path: w.path, t }) : null
+      ] }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.noTree") }) })
+    ] })
+  ] });
+}
+function Resting({ a, t }) {
+  return /* @__PURE__ */ jsxs51("div", { className: "oc-wk-body oc-wk-rest", "data-wk-resting": true, children: [
+    /* @__PURE__ */ jsx57("h2", { children: t("ux.work.resting") }),
+    /* @__PURE__ */ jsx57("p", { children: t("ux.work.restingBody") }),
+    /* @__PURE__ */ jsx57("p", { className: "fine", children: a.lastDone ? t("ux.work.lastDone", a.lastDone.title, a.lastDone.finishedMs ? t.ago(a.lastDone.finishedMs) : "—") : t("ux.work.noneDone") })
+  ] });
+}
+function WorkPage({ ctx }) {
+  const t = useT();
+  const { roster, health, liveOffice: office, profiles, liveNow: nowOffice } = useOfficeData(ctx);
+  const query = useWork(ctx, { enabled: workOn(health.data) });
+  const data = query.data ?? null;
+  const nowMs = useNow3();
+  const [chosen, setChosen] = useState41(null);
+  const agents = data?.agents ?? [];
+  const tab = pickTab(agents, chosen);
+  const rowRef = useRef41(null);
+  const sceneBy = useMemo23(() => new Map(toSceneModel(office, { nowMs: nowOffice, profiles }).agents.map((a) => [a.name, a])), [office, profiles, nowOffice]);
+  const minimal = useMemo23(() => new Map(toSceneModel({ agents: agents.filter((a) => !sceneBy.has(a.name)).map((a) => ({ name: a.name, state: a.working ? "working" : "idle" })) }, {}).agents.map((a) => [a.name, a])), [agents, sceneBy]);
+  const sceneOf = (a) => sceneBy.get(a.name) ?? minimal.get(a.name) ?? null;
+  useEffect36(() => {
+    const row = rowRef.current;
+    const el = row?.querySelector(`[data-wk-tab="${tab}"]`);
+    if (!row || !el) return;
+    const r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
+    const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16);
+    if (to !== row.scrollLeft) row.scrollLeft = to;
+  }, [tab]);
+  const onKey = useCallback12((e) => {
+    const next = tabForKey(agents.map((a) => a.name), tab, e.key);
+    if (!next) return;
+    e.preventDefault();
+    setChosen(next);
+    const list = e.currentTarget;
+    requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${next}"]`)?.focus());
+  }, [agents, tab]);
+  const model = bodyOf({ isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data), deskCount: 1 });
+  const configured = health.data ? workOn(health.data) : null;
+  const picked = agents.find((a) => a.name === tab) ?? null;
+  let body;
+  if (model === "loading" || configured == null && !health.isError) {
+    body = /* @__PURE__ */ jsx57("div", { style: muted, role: "status", children: t("loading") });
+  } else if (model === "unreachable" && !health.data) {
+    body = /* @__PURE__ */ jsx57(EmptyState3, { title: t("unreachableTitle"), description: t("unreachableBody") });
+  } else if (configured === false || data && !data.configured) {
+    body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", "data-wk-nofactory": true, children: t("ux.work.noFactory") });
+  } else if (query.isError && !data) {
+    body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", role: "alert", "data-wk-error": true, children: t("ux.work.error") });
+  } else if (!data) {
+    body = /* @__PURE__ */ jsx57("p", { className: "ux-empty fine", role: "status", children: t("ux.work.loading") });
+  } else if (!agents.length) {
+    body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", "data-wk-empty": true, children: t("ux.work.empty") });
+  } else {
+    body = /* @__PURE__ */ jsxs51("aside", { className: "ux-panel oc-wk", "aria-label": t("ux.work.region"), "data-work": true, children: [
+      /* @__PURE__ */ jsx57("div", { className: "ux-tabs", ref: rowRef, role: "tablist", "aria-label": t("ux.work.tabs"), onKeyDown: onKey, children: agents.map((a) => /* @__PURE__ */ jsxs51(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          id: `oc-wk-tab-${a.name}`,
+          "data-wk-tab": a.name,
+          "data-working": a.working ? "" : void 0,
+          "aria-selected": tab === a.name,
+          "aria-controls": "oc-wk-panel",
+          tabIndex: tab === a.name ? 0 : -1,
+          className: "ux-tab oc-wk-tab",
+          onClick: () => setChosen(a.name),
+          children: [
+            sceneOf(a) ? /* @__PURE__ */ jsx57(Portrait, { agent: sceneOf(a) }) : null,
+            /* @__PURE__ */ jsx57("span", { className: "nm", children: a.name }),
+            a.working ? /* @__PURE__ */ jsxs51(Fragment30, { children: [
+              /* @__PURE__ */ jsx57("span", { className: "ux-pulse oc-wk-dot", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx57("span", { className: "ux-vh", children: t("ux.work.working") })
+            ] }) : null
+          ]
+        },
+        a.name
+      )) }),
+      /* @__PURE__ */ jsxs51("div", { className: "ux-pbody", id: "oc-wk-panel", role: "tabpanel", "aria-labelledby": `oc-wk-tab-${tab}`, tabIndex: 0, children: [
+        data.stale || query.isError ? /* @__PURE__ */ jsx57("p", { className: "note fine", "data-wk-stale": true, children: t("ux.work.stale") }) : null,
+        picked?.working ? /* @__PURE__ */ jsx57(Working, { a: picked, nowMs, t }) : picked ? /* @__PURE__ */ jsx57(Resting, { a: picked, t }) : null,
+        query.dataUpdatedAt ? /* @__PURE__ */ jsx57("p", { className: "fine oc-wk-read", "data-wk-read": true, children: t("ux.work.read", t.ago(query.dataUpdatedAt)) }) : null
+      ] })
+    ] });
+  }
+  return /* @__PURE__ */ jsxs51("div", { className: "ux", style: page, lang: t.lang, children: [
+    /* @__PURE__ */ jsx57("style", { children: PANEL_CSS + PAGE_CSS + WORK_CSS }),
+    /* @__PURE__ */ jsx57(PageHeader, { t, title: t("navWork"), counts: { total: 0, working: 0 } }),
+    body
+  ] });
+}
+
 // src/index.jsx
-import { jsx as jsx57 } from "react/jsx-runtime";
+import { jsx as jsx58 } from "react/jsx-runtime";
 var appLocale = () => typeof document !== "undefined" ? document.documentElement.lang : void 0;
 var currentLang = () => resolveLocale($languagePref.get(), appLocale(), systemLocales());
 var index_default = {
@@ -33626,11 +34119,12 @@ var index_default = {
     ctx.i18n?.register?.(messages);
     const register = (item) => item.area ? ctx.register(item) : () => {
     };
-    register({ id: "page", area: ROUTES_AREA, data: { path: ROUTE }, render: () => /* @__PURE__ */ jsx57(OfficePage, { ctx }) });
-    register({ id: "panel", area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => /* @__PURE__ */ jsx57(PanelPage, { ctx }) });
-    register({ id: "chip", area: STATUSBAR_AREAS?.right, order: 140, render: () => /* @__PURE__ */ jsx57(StatusChip, {}) });
+    register({ id: "page", area: ROUTES_AREA, data: { path: ROUTE }, render: () => /* @__PURE__ */ jsx58(OfficePage, { ctx }) });
+    register({ id: "panel", area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => /* @__PURE__ */ jsx58(PanelPage, { ctx }) });
+    register({ id: "work", area: ROUTES_AREA, data: { path: WORK_ROUTE }, render: () => /* @__PURE__ */ jsx58(WorkPage, { ctx }) });
+    register({ id: "chip", area: STATUSBAR_AREAS?.right, order: 140, render: () => /* @__PURE__ */ jsx58(StatusChip, {}) });
     if (typeof ctx.registerSettingsPage === "function") {
-      ctx.registerSettingsPage({ id: "settings", title: "Officecraft", icon: "organization", render: () => /* @__PURE__ */ jsx57(SettingsPage, {}) });
+      ctx.registerSettingsPage({ id: "settings", title: "Officecraft", icon: "organization", render: () => /* @__PURE__ */ jsx58(SettingsPage, {}) });
     }
     let disposeLabels = () => {
     };
@@ -33644,6 +34138,7 @@ var index_default = {
       const disposers = [
         register({ id: "nav", area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: t("nav"), codicon: "organization" } }),
         register({ id: "nav-panel", area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t("navPanel"), codicon: "layout-panel" } }),
+        register({ id: "nav-work", area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t("navWork"), codicon: "pulse" } }),
         register({
           id: "open",
           area: PALETTE_AREA,
@@ -33662,6 +34157,16 @@ var index_default = {
             label: t("palettePanel"),
             keywords: ["officecraft", "panel", "decisions", "team", "projects", "log", "factory", "designs", "decisiones", "equipo", "proyectos", "panneau"],
             run: () => host9.navigate(PANEL_ROUTE)
+          }
+        }),
+        register({
+          id: "open-work",
+          area: PALETTE_AREA,
+          data: {
+            id: `${PLUGIN_ID}.open-work`,
+            label: t("paletteWork"),
+            keywords: ["officecraft", "work", "in progress", "agents", "en curso", "trabajando", "agentes", "en cours"],
+            run: () => host9.navigate(WORK_ROUTE)
           }
         })
       ];
