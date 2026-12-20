@@ -3589,7 +3589,7 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
   const f = cleanFact(fact);
   if (!f) return "";
   const { state: state2 } = f;
-  const { esc } = style;
+  const { esc: esc2 } = style;
   const ago = age(f, now);
   if (state2 === "stopped") {
     const dur = "start" in f && "end" in f && f.end >= f.start ? f.end - f.start : 0;
@@ -3598,7 +3598,7 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
   if (state2 === "approval") return w.approval;
   if (state2 === "degraded") {
     const name5 = plain(f.title);
-    return fill(w.degraded, { name: NAME_RE2.test(name5) ? esc(inert(name5)) : "?" });
+    return fill(w.degraded, { name: NAME_RE2.test(name5) ? esc2(inert(name5)) : "?" });
   }
   if (state2 === "llm_90" || state2 === "llm_cap") {
     const calls = f.kind === "calls";
@@ -3614,17 +3614,17 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
     if (state2 === "camp_done") what2 = fill(w.camp_done, { n });
     else if ("phase" in f && f.phase > 0) {
       const pname = cut2(inert(plain(f.title)), 30);
-      what2 = fill(w.camp_phase, { letter: String.fromCharCode(65 + f.phase), name: pname ? ` (${esc(pname)})` : "", n });
+      what2 = fill(w.camp_phase, { letter: String.fromCharCode(65 + f.phase), name: pname ? ` (${esc2(pname)})` : "", n });
     } else what2 = fill(w.camp_ready, { n });
-    parts2 = [name5 ? style.bold(esc(name5)) : "", what2];
+    parts2 = [name5 ? style.bold(esc2(name5)) : "", what2];
   } else if (state2 === "trophy") {
     const name5 = cut2(inert(plain(f.name)), 40);
-    parts2 = [name5 ? style.bold(esc(name5)) : "", "tier" in f ? fill(w.tier, { tier: w[f.tier] }) : ""];
+    parts2 = [name5 ? style.bold(esc2(name5)) : "", "tier" in f ? fill(w.tier, { tier: w[f.tier] }) : ""];
   } else if (state2 === "cron_failed") {
     const name5 = cut2(inert(plain(f.title)), 40);
-    parts2 = [name5 ? style.bold(esc(name5)) : "", "agent" in f ? esc(inert(f.agent)) : "", ago !== null ? fill(w.ago, { span: span(ago, lang4) }) : ""];
+    parts2 = [name5 ? style.bold(esc2(name5)) : "", "agent" in f ? esc2(inert(f.agent)) : "", ago !== null ? fill(w.ago, { span: span(ago, lang4) }) : ""];
   } else {
-    parts2 = [headText(f, style), "agent" in f ? esc(inert(f.agent)) : ""];
+    parts2 = [headText(f, style), "agent" in f ? esc2(inert(f.agent)) : ""];
     if (state2 === "silent") {
       const seconds = ago !== null ? ago : f.span;
       parts2.push(seconds !== void 0 && seconds !== null ? fill(w.since, { span: span(seconds, lang4) }) : "");
@@ -3632,7 +3632,7 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
     else if (state2 === "review_changes") parts2.push(ago !== null ? fill(w.ago, { span: span(ago, lang4) }) : "");
     else if (state2 === "review_blocked") parts2.push(w.review_blocked);
   }
-  if (multiProject && "board" in f) parts2.push(esc(f.board));
+  if (multiProject && "board" in f) parts2.push(esc2(f.board));
   return parts2.filter(Boolean).join(" · ");
 }
 var countPhrase = (kind, n, lang4, short = false) => {
@@ -33915,6 +33915,7 @@ function useNow3(stepMs = 1e3) {
   }, [stepMs]);
   return now;
 }
+var esc = (v) => typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(v) : String(v).replace(/["\\]/g, "\\$&");
 var unitsOf2 = (t) => ({ d: t("ux.mod.unit.d"), h: t("ux.mod.unit.h"), min: t("ux.mod.unit.min"), s: t("ux.mod.unit.s") });
 function Step2({ step, t }) {
   const kind = stepKind(step);
@@ -34034,7 +34035,7 @@ function WorkPage({ ctx }) {
   const sceneOf = (a) => sceneBy.get(a.name) ?? minimal.get(a.name) ?? null;
   useEffect36(() => {
     const row = rowRef.current;
-    const el = row?.querySelector(`[data-wk-tab="${tab}"]`);
+    const el = row?.querySelector(`[data-wk-tab="${esc(tab ?? "")}"]`);
     if (!row || !el) return;
     const r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
     const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16);
@@ -34046,16 +34047,16 @@ function WorkPage({ ctx }) {
     e.preventDefault();
     setChosen(next);
     const list = e.currentTarget;
-    requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${next}"]`)?.focus());
+    requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${esc(next)}"]`)?.focus());
   }, [agents, tab]);
   const model = bodyOf({ isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data), deskCount: 1 });
   const configured = health.data ? workOn(health.data) : null;
   const picked = agents.find((a) => a.name === tab) ?? null;
   let body;
-  if (model === "loading" || configured == null && !health.isError) {
-    body = /* @__PURE__ */ jsx57("div", { style: muted, role: "status", children: t("loading") });
-  } else if (model === "unreachable" && !health.data) {
+  if ((model === "unreachable" || health.isError) && !health.data) {
     body = /* @__PURE__ */ jsx57(EmptyState3, { title: t("unreachableTitle"), description: t("unreachableBody") });
+  } else if (model === "loading" || configured == null) {
+    body = /* @__PURE__ */ jsx57("div", { style: muted, role: "status", children: t("loading") });
   } else if (configured === false || data && !data.configured) {
     body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", "data-wk-nofactory": true, children: t("ux.work.noFactory") });
   } else if (query.isError && !data) {

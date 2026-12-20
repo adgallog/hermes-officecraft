@@ -120,3 +120,11 @@ test('the stylesheet: theme variables only and the 4 px grid', () => {
   }
   assert.deepEqual(off, [])
 })
+
+test('a failed health read shows the unreachable state, never « loading » for ever; names never go raw into a selector', () => {
+  const ui = src('src/ui/WorkPage.jsx')
+  assert.match(ui, /\(model === 'unreachable' \|\| health\.isError\) && !health\.data/)
+  assert.ok(ui.indexOf("health.isError) && !health.data") < ui.indexOf("model === 'loading'"), 'the error is judged before the loading state')
+  assert.doesNotMatch(ui, /data-wk-tab="\$\{(?!esc\()/, 'every agent name in a selector goes through esc()')
+  assert.match(ui, /CSS\.escape/)
+})

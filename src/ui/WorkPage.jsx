@@ -29,6 +29,9 @@ function useNow(stepMs = 1000) {
   return now
 }
 
+/** An attribute selector value for an agent name: a name is the roster's, but it is never trusted inside a selector. */
+const esc = v => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'))
+
 const unitsOf = t => ({ d: t('ux.mod.unit.d'), h: t('ux.mod.unit.h'), min: t('ux.mod.unit.min'), s: t('ux.mod.unit.s') })
 
 function Step({ step, t }) {
@@ -153,7 +156,7 @@ export function WorkPage({ ctx }) {
   const sceneOf = a => sceneBy.get(a.name) ?? minimal.get(a.name) ?? null
   useEffect(() => {
     const row = rowRef.current
-    const el = row?.querySelector(`[data-wk-tab="${tab}"]`)
+    const el = row?.querySelector(`[data-wk-tab="${esc(tab ?? '')}"]`)
     if (!row || !el) return
     const r = row.getBoundingClientRect(), e = el.getBoundingClientRect()
     const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16)
@@ -165,16 +168,16 @@ export function WorkPage({ ctx }) {
     e.preventDefault()
     setChosen(next)
     const list = e.currentTarget
-    requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${next}"]`)?.focus())
+    requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${esc(next)}"]`)?.focus())
   }, [agents, tab])
   const model = bodyOf({ isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data), deskCount: 1 })
   const configured = health.data ? workOn(health.data) : null
   const picked = agents.find(a => a.name === tab) ?? null
   let body
-  if (model === 'loading' || (configured == null && !health.isError)) {
-    body = <div style={s.muted} role="status">{t('loading')}</div>
-  } else if (model === 'unreachable' && !health.data) {
+  if ((model === 'unreachable' || health.isError) && !health.data) {
     body = <EmptyState title={t('unreachableTitle')} description={t('unreachableBody')} />
+  } else if (model === 'loading' || configured == null) {
+    body = <div style={s.muted} role="status">{t('loading')}</div>
   } else if (configured === false || (data && !data.configured)) {
     body = <p className="ux-empty" data-wk-nofactory>{t('ux.work.noFactory')}</p>
   } else if (query.isError && !data) {

@@ -29,7 +29,7 @@ CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, assignee TEXT, sta
 CREATE TABLE task_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, status TEXT, started_at INTEGER NOT NULL, max_runtime_seconds INTEGER);
 """
 STATE = """
-CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at REAL NOT NULL);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT NOT NULL DEFAULT 'kanban', started_at REAL NOT NULL);
 CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, reasoning TEXT, timestamp REAL);
 """
 
@@ -39,8 +39,9 @@ def git(path, *args):
 
 
 def call(name, **args):
+    """A tool call as Hermes stores it: the ``arguments`` come BEFORE the ``name`` (so a cut in the middle loses the name, never the arguments)."""
     import json
-    return json.dumps([{"function": {"name": name, "arguments": json.dumps(args)}}])
+    return json.dumps([{"call_id": "c1", "function": {"arguments": json.dumps(args), "name": name}, "id": "c1", "type": "function"}])
 
 
 @pytest.fixture
@@ -81,11 +82,14 @@ def world(tmp_path):
     (hermes / "profiles" / "mole").mkdir(parents=True)
     s = sqlite3.connect(hermes / "profiles" / "mole" / "state.db")
     s.executescript(STATE)
-    s.execute("INSERT INTO sessions VALUES ('old', 1)")
-    s.execute("INSERT INTO sessions VALUES ('new', 2)")
+    s.execute("INSERT INTO sessions VALUES ('old', 'kanban', ?)", (NOW - 90000,))
+    s.execute("INSERT INTO sessions VALUES ('chat', 'oneshot', ?)", (NOW - 100,))   # newer, but not the run's
+    s.execute("INSERT INTO sessions VALUES ('new', 'kanban', ?)", (NOW - 650,))
     rows = [
-        ("old", "assistant", "from an older session", None, None, NOW - 9000),
-        ("new", "assistant", "", call("write_file", path="src-tauri/Cargo.toml", content="SECRET FILE BODY " * 50), None, NOW - 100),
+        ("old", "assistant", "from an older session", None, None, NOW - 90000),
+        ("chat", "assistant", "from a chat that is not the run", None, None, NOW - 50),
+        ("new", "assistant", "", "[not json", None, NOW - 200),
+        ("new", "assistant", "", call("write_file", path="src-tauri/Cargo.toml", content="SECRET FILE BODY " * 20000), None, NOW - 100),
         ("new", "tool", '{"output": "tool output that must never show"}', None, None, NOW - 99),
         ("new", "assistant", "", call("terminal", command="cargo check --token=sk-abcdefghijklmnop1234"), None, NOW - 60),
         ("new", "assistant", "Compiling the audio crate now, " + "word " * 80, None, None, NOW - 40),
@@ -125,11 +129,13 @@ def test_activity_is_the_latest_session_newest_first_one_short_redacted_line_eac
     factory, hermes = world
     act = agent(wv.build(factory, NOW, hermes), "mole")["activity"]
     assert [a["kind"] for a in act] == ["thinking", "message", "tool", "tool"]
+    assert "not the run" not in str(act)
     assert act[3]["summary"] == "write_file src-tauri/Cargo.toml" and act[3]["tool"] == "write_file"
     assert act[2]["summary"].startswith("terminal: cargo check") and "sk-abcdefgh" not in act[2]["summary"]
     assert len(act[1]["summary"]) <= wv.SUMMARY_MAX and act[1]["summary"].endswith("…")
     text = str(act)
     assert "SECRET FILE BODY" not in text and "must never show" not in text and "older session" not in text
+    assert act[3]["summary"] == "write_file src-tauri/Cargo.toml", "a write_file with a megabyte of content is still listed"
 
 
 @pytest.mark.skipif(not HAS_GIT, reason="git is needed")
@@ -157,10 +163,47 @@ def test_porcelain_parsing_and_letters():
     assert [(i["path"], i["status"]) for i in wv.parse_status(out)] == [("new.rs", "A"), ("mod.rs", "M"), ("tmp/", "?"), ("gone.rs", "D"), ("new_name.rs", "R")]
 
 
-def test_redaction_blanks_keys_tokens_and_long_opaque_strings():
-    for bad in ("sk-abcdefghijklmnop", "Authorization: Bearer abcdefgh12345678", "api_key=hunter2hunter2", "a" * 40 + "b" * 8, "0123456789abcdef" * 3):
-        assert "hunter2" not in wv.redact(bad) and "abcdefgh12" not in wv.redact(bad) and "0123456789abcdef0123" not in wv.redact(bad), bad
-    assert wv.redact("cargo check -p audio") == "cargo check -p audio"
+@pytest.mark.parametrize("leak,secret", [
+    ("OPENAI_API_KEY=abc123def456", "abc123def456"), ("DB_PASSWORD=hunter2", "hunter2"), ("client_secret=xyz789", "xyz789"),
+    ("curl 'https://x.io/cb?access_token=Zq81Lm2n&a=1'", "Zq81Lm2n"), ("mysql --password hunter2 -u root", "hunter2"),
+    ("git clone https://user:s3cr3tPass@github.com/a/b", "s3cr3tPass"), ("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA"),
+    ("jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.SflKxwRJSMeKKF2QT4fwpM", "SflKxwRJSMeKKF2QT4fwpM"),
+    ("sk-abcdefghijklmnop", "abcdefghijklmnop"), ("api_key=hunter2hunter2", "hunter2hunter2"), ("a" * 40 + "b" * 8, "b" * 8),
+    ("0123456789abcdef" * 3, "0123456789abcdef0123"), ("Authorization: Bearer abcdefgh12345678", "abcdefgh12345678"),
+])
+def test_redaction_blanks_keys_tokens_passwords_and_credentials_in_urls(leak, secret):
+    assert secret not in wv.redact(leak) and "[…]" in wv.redact(leak)
+    assert secret not in wv._line(leak)
+
+
+def test_ordinary_commands_are_left_alone():
+    for ok in ("cargo check -p audio", "git log main..HEAD", "cd /e/CODE/x && ls -la", "sed -n 1,20p src/main.rs"):
+        assert wv.redact(ok) == ok
+
+
+def test_a_cut_text_loses_its_last_word_before_it_is_redacted():
+    text = "run with key sk-" + "A" * 10 + " then " + "x " * 10
+    cut = ("echo " + "w" * 10 + " ") * 3 + "sk-ABCD"   # the key is cut after four characters: no pattern would match it any more
+    assert wv._line(cut, cap=len(cut) - 3).endswith("w" * 10) and "sk-" not in wv._line(cut, cap=len(cut) - 3)
+    assert wv._line(text, cap=10_000).count("[…]") >= 1
+
+
+def test_epochs_in_any_shape():
+    assert wv._epoch(5) == 5.0 and wv._epoch("1797790225") == 1797790225.0
+    assert wv._epoch("2026-12-20T13:00:00Z") == wv._epoch("2026-12-20T13:00:00+00:00") == 1797771600.0
+    assert wv._epoch("2026-12-20T13:00:00") == 1797771600.0, "no zone: UTC"
+    assert wv._epoch("soon") is None and wv._epoch(None) is None and wv._epoch(True) is None and wv._epoch(float("nan")) is None
+
+
+def test_text_epochs_on_a_board_are_read_and_compared_as_times(world):
+    factory, hermes = world
+    k = sqlite3.connect(hermes / "kanban" / "boards" / "cae" / "kanban.db")
+    k.execute("UPDATE task_runs SET started_at = ?", ("2027-01-15T08:00:00Z",))
+    k.execute("INSERT INTO tasks VALUES ('t_8','newer','owl','archived',1,?,'scratch',NULL,NULL,NULL,NULL)", ("2027-01-15T08:00:00Z",))
+    k.commit(); k.close()
+    snap = wv.build(factory, NOW, hermes)
+    assert agent(snap, "mole")["card"]["started_at"] == "2027-01-15T08:00:00+00:00"
+    assert agent(snap, "owl")["last_done"]["title"] == "newer", "an archived task counts, and the later text epoch wins over the older int"
 
 
 def test_summaries_never_carry_contents():
@@ -225,4 +268,113 @@ def test_the_answer_is_cached_for_five_seconds(world, monkeypatch):
     wv.read(NOW)
     assert wv.read(NOW + 4)["cached"] is True and len(calls) == 1
     assert wv.read(NOW + 6)["cached"] is False and len(calls) == 2
+    wv.reset()
+
+
+def test_no_session_started_with_the_run_means_no_steps(world):
+    factory, hermes = world
+    s = sqlite3.connect(hermes / "profiles" / "mole" / "state.db")
+    s.execute("UPDATE sessions SET started_at = started_at - 100000")
+    s.commit(); s.close()
+    m = agent(wv.build(factory, NOW, hermes), "mole")
+    assert m["working"] and m["activity"] == []
+
+
+def test_the_router_is_asked_once_for_all_agents_and_not_before_the_earliest_run(world):
+    factory, _ = world
+    con = sqlite3.connect(factory / "state" / "router.sqlite3")
+    con.executemany("INSERT INTO events (ts, agent, candidate, outcome) VALUES (?,?,?,?)",
+                    [(NOW - 100, "mole", "nvidia:n/new", "ok"), (NOW - 90, "mole", "nvidia:n/x", "transient"), (NOW - 80, "owl", "ollama:l", "ok"), (NOW - 5000, "owl", "ollama:old", "ok")])
+    con.commit(); con.close()
+    got = wv.read_models(factory, {"mole": NOW - 600, "owl": NOW - 600})
+    assert got["owl"] == "ollama:l", "the event older than the earliest run is not read"
+    assert got["mole"] == "openrouter:z-ai/glm-5.3:free", "the latest ok of the agent (the fixture's, NOW - 5), not a failure"
+    assert wv.read_models(factory, {}) == {}
+
+
+def test_ids_that_are_not_agent_names_are_dropped_from_the_roster(world):
+    factory, hermes = world
+    (factory / "agents" / "roster.yaml").write_text(ROSTER + "  - {id: 'bad name!', animal: X}\n  - {id: '../x', animal: Y}\n", encoding="utf-8")
+    assert [a["name"] for a in wv.build(factory, NOW, hermes)["agents"]] == ["mole", "owl"]
+
+
+def test_a_pragma_that_raises_does_not_leave_the_file_open(tmp_path, monkeypatch):
+    closed = []
+
+    class Con:
+        def execute(self, sql):
+            raise sqlite3.OperationalError("boom")
+
+        def close(self):
+            closed.append(1)
+
+    monkeypatch.setattr(wv.sqlite3, "connect", lambda *a, **k: Con())
+    with pytest.raises(sqlite3.OperationalError):
+        wv._ro(tmp_path / "x.db")
+    assert closed == [1]
+
+
+def test_git_runs_hardened_without_a_shell(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen["cmd"], seen["kw"] = cmd, kw
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+    monkeypatch.setattr(wv.subprocess, "run", fake)
+    wv._git(tmp_path, "status", "--porcelain", "-z")
+    cmd = " ".join(seen["cmd"])
+    for flag in ("core.fsmonitor=false", "core.hooksPath=", "log.showSignature=false", "diff.external=", "status.submoduleSummary=false", "--no-optional-locks"):
+        assert flag in cmd
+    assert seen["kw"]["shell"] is False and seen["kw"]["env"]["GIT_CONFIG_NOSYSTEM"] == "1" and seen["kw"]["timeout"] == wv.GIT_TIMEOUT_S
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git is needed")
+def test_a_repository_whose_trunk_is_master_still_shows_its_commits(world):
+    factory, hermes = world
+    wt = factory / "products" / "cae" / ".worktrees" / "t_1"
+    git(wt, "branch", "-m", "main", "master")
+    w = agent(wv.build(factory, NOW, hermes), "mole")["worktree"]
+    assert [c["message"] for c in w["commits"]] == ["add b"]
+    git(wt, "branch", "-m", "master", "trunk")
+    assert agent(wv.build(factory, NOW, hermes), "mole")["worktree"]["commits"] == [], "no main, no master: nothing to be ahead of"
+
+
+def test_the_cache_is_stamped_when_the_build_is_ready(world, monkeypatch):
+    factory, hermes = world
+    monkeypatch.setenv(fv.ENV_ROOT, str(factory))
+    ticks = iter([100.0, 130.0, 130.0, 131.0, 131.0, 131.0])
+    monkeypatch.setattr(wv.time, "time", lambda: next(ticks))
+    monkeypatch.setattr(wv, "build", lambda root, now, hr=None: {"agents": []})
+    wv.reset()
+    first = wv.read()
+    assert first["cached"] is False
+    assert wv.read()["cached"] is True, "stamped at 130, read at 131: fresh (it was not born stale because the build took 30 s)"
+    wv.reset()
+
+
+def test_while_one_build_runs_the_others_get_the_last_snapshot_and_nobody_builds_twice(world, monkeypatch):
+    import threading
+    factory, hermes = world
+    monkeypatch.setenv(fv.ENV_ROOT, str(factory))
+    gate, started, calls = threading.Event(), threading.Event(), []
+
+    def slow(root, now, hr=None):
+        calls.append(1)
+        if len(calls) > 1:
+            started.set()
+            gate.wait(5)
+        return {"agents": [], "n": len(calls)}
+
+    monkeypatch.setattr(wv, "build", slow)
+    wv.reset()
+    assert wv.read(NOW)["n"] == 1
+    out = []
+    t = threading.Thread(target=lambda: out.append(wv.read(NOW + 10)))
+    t.start()
+    assert started.wait(5)
+    mid = wv.read(NOW + 11)   # the lock is NOT held by the build
+    assert mid["cached"] is True and mid["n"] == 1 and len(calls) == 2
+    gate.set(); t.join(5)
+    assert out[0]["n"] == 2 and out[0]["cached"] is False
     wv.reset()

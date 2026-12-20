@@ -6,16 +6,18 @@ model, how long it has been at it, what its worktree holds (files touched, commi
 * the Hermes kanban boards (``<hermes root>/kanban/boards/<slug>/kanban.db``): the cards that are ``running`` and assigned to the agent, their run and
   the last card the agent finished;
 * the factory's database (``state/factory.sqlite``: ``cards.stage``, ``card_meta`` for the slice; either table may be missing);
-* the router's database (``state/router.sqlite3``): the model of the agent's last successful request;
-* the card's git worktree, only for a working agent: ``git status --porcelain`` and ``git log main..HEAD``, no shell, 3 s each, no optional locks, no
-  fsmonitor (a worktree's own config is the agent's, so nothing in it is allowed to run);
-* the agent's Hermes session store (``<hermes root>/profiles/<agent>/state.db``): its latest session's messages, each tool call summed up in ONE short line.
+* the router's database (``state/router.sqlite3``): the model of each agent's last successful request (one grouped query);
+* the card's git worktree, only for a working agent: ``git status`` and ``git log <main>..HEAD``, no shell, 3 s each, a global cap per build. A
+  worktree's own config belongs to the agent, so git runs with the system config off and with fsmonitor, hooks, an external diff, signature
+  checks and submodule summaries switched off;
+* the agent's Hermes session store (``<hermes root>/profiles/<agent>/state.db``): the latest ``kanban`` session that started with the run. The steps are
+  read in SQL (``json_each`` / ``json_extract``), so only the tool name and a few short arguments ever leave the database, never a file's contents.
 
-Every SQLite file is opened ``mode=ro`` with ``PRAGMA query_only`` and a short busy timeout. ``.env`` and ``auth.json`` are never opened. File contents and
-tool outputs are never copied; the one-line summaries are cut and anything that looks like a key or a token is blanked first.
+Every SQLite file is opened ``mode=ro`` with ``PRAGMA query_only`` and a short busy timeout. ``.env`` and ``auth.json`` are never opened. Tool outputs are
+never read; the one-line summaries are cut and anything that looks like a key or a token is blanked first (a text that was cut loses its last,
+incomplete word BEFORE that, so half a key cannot slip through).
 """
 
-import json
 import logging
 import os
 import re
@@ -23,6 +25,8 @@ import sqlite3
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -30,56 +34,92 @@ log = logging.getLogger(__name__)
 
 TTL_S = 5.0
 GIT_TIMEOUT_S = 3.0
+BUILD_BUDGET_S = 8.0         # the git and session reads of all the agents, together
 BUSY_MS = 750
 ACTIVITY_MAX = 20
 CHANGED_MAX = 50
 COMMITS_MAX = 8
-SCAN_MESSAGES = 120          # the newest messages looked at to find ACTIVITY_MAX steps
+SCAN_MESSAGES = 120          # the newest assistant messages looked at to find ACTIVITY_MAX steps
 SUMMARY_MAX = 140
-MSG_BYTES = 20_000           # a tool call's JSON is read up to here (a file write carries its whole content, which is never kept)
+ARG_CAP = 400                # an argument is read up to here (the content of a file is not an argument that is read at all)
+TEXT_CAP = 600
+SESSION_SLACK_S = 60         # a session counts as the run's when it started at most this long before the run
 BOARD_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 AGENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+ARG_KEYS = ("command", "cmd", "code", "path", "file_path", "filepath", "file", "filename", "target", "pattern", "query", "q", "regex", "url", "name", "task", "title")
 
 _SECRET = [
     re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"\b(?:AIza|gsk_|nvapi-|ghp_|github_pat_|xox[abp]-|glpat-)[A-Za-z0-9_\-]{8,}"),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}"),
-    re.compile(r"(?i)\b(?:api[_-]?key|apikey|token|secret|password|passwd|authorization|auth)\b\s*[=:]\s*\S+"),
+    re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*"),                                                   # a JWT
+    re.compile(r"(?i)\b(?:basic|bearer|token)\s+[A-Za-z0-9._~+/=\-]{6,}"),                              # an Authorization header
+    re.compile(r"(?i)[A-Za-z0-9_.-]*(?:api[_-]?key|token|secret|passw(?:or)?d|pwd|credential|private[_-]?key|auth)[A-Za-z0-9_.-]*\s*[=:]\s*[\"']?[^\s\"'&]+"),
+    re.compile(r"(?i)--?(?:password|passwd|pass|token|secret|api-key)(?:[=\s]+)\S+"),                    # a flag with its value
+    re.compile(r"(?<=://)[^\s/@:]+:[^\s/@]+(?=@)"),                                                   # user:password@ of a URL
     re.compile(r"\b[0-9a-fA-F]{32,}\b"),
     re.compile(r"[A-Za-z0-9+/_\-]{40,}={0,2}"),
 ]
 _pool_lock = threading.Lock()
 _cache: dict[str, tuple[float, dict]] = {}
+_building: dict[str, threading.Event] = {}
+_executor: Optional[ThreadPoolExecutor] = None
 
 
 def redact(text: str) -> str:
-    """Blank what looks like a key, a token or a long opaque string."""
+    """Blank what looks like a key, a token, a password, a credential in a URL or a long opaque string."""
     for rx in _SECRET:
         text = rx.sub("[…]", text)
     return text
 
 
-def _line(value: Any, limit: int = SUMMARY_MAX) -> str:
-    """One short printable line, secrets blanked BEFORE it is cut (a cut could split a key in two halves that no pattern matches)."""
+def _line(value: Any, limit: int = SUMMARY_MAX, cap: int = 4000) -> str:
+    """One short printable line. A text longer than ``cap`` was cut by the reader: its last, incomplete word goes first; secrets are blanked BEFORE the cut to ``limit``."""
     from .snapshot import printable
     if not isinstance(value, str):
         return ""
-    text = redact(re.sub(r"\s+", " ", value[:4000])).strip()
+    if len(value) > cap:
+        value = re.sub(r"\S*$", "", value[:cap])
+    text = redact(re.sub(r"\s+", " ", value)).strip()
     text = printable(text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _iso(ts: Any) -> Optional[str]:
     from .models_view import _iso as iso
-    return iso(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
+    ts = _epoch(ts)
+    return iso(ts) if ts is not None else None
+
+
+def _epoch(v: Any) -> Optional[float]:
+    """An epoch in seconds from what a board stored: an int or float, a numeric string, or an ISO-8601 text (as ``kanban_db._to_epoch`` reads it)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if v == v and abs(v) < 1e14 else None
+    if isinstance(v, str) and v.strip():
+        t = v.strip()
+        try:
+            return float(t)
+        except ValueError:
+            pass
+        try:
+            d = datetime.fromisoformat(t[:-1] + "+00:00" if t.endswith(("Z", "z")) else t)
+        except ValueError:
+            return None
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+    return None
 
 
 # ---------------------------------------------------------------- the databases
 
 def _ro(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_MS / 1000)
-    con.execute("PRAGMA query_only = ON")
-    con.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
+    try:
+        con.execute("PRAGMA query_only = ON")
+        con.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
+    except BaseException:
+        con.close()   # a pragma that raises must not leave the file open
+        raise
     return con
 
 
@@ -106,7 +146,8 @@ def _boards(hermes_root: Path) -> list[tuple[str, Path]]:
 
 
 def read_cards(hermes_root: Path) -> dict:
-    """``{running: {agent: card}, done: {agent: {title, at}}}``: the running card of each agent (the latest started) and the last one it finished."""
+    """``{running: {agent: card}, done: {agent: {title, at}}}``: the running card of each agent (the latest started) and the last one it finished.
+    Times are epochs in seconds whatever the board stored (an int, a numeric text or an ISO-8601 text)."""
     running: dict[str, dict] = {}
     done: dict[str, dict] = {}
     for slug, db in _boards(hermes_root):
@@ -118,16 +159,18 @@ def read_cards(hermes_root: Path) -> dict:
             for r in _rows(con, "SELECT t.id, t.assignee, t.title, t.started_at, t.workspace_kind, t.workspace_path, t.branch_name, t.max_runtime_seconds, "
                                 "t.current_run_id FROM tasks t WHERE t.status = 'running' AND t.assignee IS NOT NULL"):
                 run = _rows(con, "SELECT started_at, max_runtime_seconds FROM task_runs WHERE id = ?", (r[8],)) if r[8] is not None else []
-                started = run[0][0] if run and run[0][0] else r[3]
+                started = _epoch(run[0][0]) if run and run[0][0] else None
+                started = started if started is not None else _epoch(r[3])
                 limit = (run[0][1] if run and run[0][1] else None) or r[7]
                 card = {"board": slug, "task_id": r[0], "title": r[2], "started": started, "max_runtime": limit,
                         "workspace_kind": r[4], "workspace_path": r[5], "branch": r[6]}
                 if r[1] not in running or (started or 0) > (running[r[1]]["started"] or 0):
                     running[r[1]] = card
-            for r in _rows(con, "SELECT assignee, title, completed_at FROM tasks WHERE status = 'done' AND assignee IS NOT NULL AND completed_at IS NOT NULL "
-                                "ORDER BY completed_at DESC LIMIT 200"):
-                if r[0] not in done or r[2] > done[r[0]]["at"]:
-                    done[r[0]] = {"title": r[1], "at": r[2]}
+            for assignee, title, at in _rows(con, "SELECT assignee, title, MAX(completed_at) FROM tasks WHERE completed_at IS NOT NULL "
+                                                  "AND status IN ('done', 'archived') AND assignee IS NOT NULL GROUP BY assignee"):
+                when = _epoch(at)
+                if when is not None and (assignee not in done or when > done[assignee]["at"]):
+                    done[assignee] = {"title": title, "at": when}
         except sqlite3.Error as exc:
             log.warning("hermes-officecraft work read of board %s failed: %s", slug, type(exc).__name__)
         finally:
@@ -159,20 +202,23 @@ def read_factory(root: Path, task_ids: list[str]) -> dict:
     return out
 
 
-def read_models(root: Path, agents: list[str]) -> dict:
-    """``{agent: candidate}``: the model of each agent's last successful request, from the router's database."""
+def read_models(root: Path, starts: dict[str, float]) -> dict:
+    """``{agent: candidate}``: the model of each agent's last successful request, in ONE grouped query bounded by the earliest run start (minus a grace)."""
     out: dict[str, str] = {}
-    if not agents:
+    if not starts:
         return out
     try:
         con = _ro(root / "state" / "router.sqlite3")
     except (sqlite3.Error, OSError, ValueError):
         return out
     try:
-        for a in agents:
-            r = _rows(con, "SELECT candidate FROM events WHERE agent = ? AND outcome = 'ok' ORDER BY ts DESC LIMIT 1", (a,))
-            if r and isinstance(r[0][0], str):
-                out[a] = r[0][0]
+        agents = list(starts)
+        marks = ",".join("?" * len(agents))
+        since = min(starts.values()) - 600
+        for agent, cand, _ in _rows(con, f"SELECT agent, candidate, MAX(ts) FROM events WHERE outcome = 'ok' AND ts >= ? AND agent IN ({marks}) GROUP BY agent",
+                                    (since, *agents)):
+            if isinstance(cand, str):
+                out[agent] = cand
     except sqlite3.Error:
         pass
     finally:
@@ -183,8 +229,11 @@ def read_models(root: Path, agents: list[str]) -> dict:
 # ---------------------------------------------------------------- the worktree (git, read-only)
 
 def _git(path: Path, *args: str) -> Optional[str]:
-    cmd = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-C", str(path), *args]
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    """One read-only git command, no shell. The worktree's own config is the agent's: nothing in it may run (fsmonitor, hooks, an external diff, signature
+    checks) and the system config is off."""
+    cmd = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", f"core.hooksPath={os.devnull}",
+           "-c", "log.showSignature=false", "-c", "diff.external=", "-c", "status.submoduleSummary=false", "-C", str(path), *args]
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1"}
     try:
         res = subprocess.run(cmd, capture_output=True, timeout=GIT_TIMEOUT_S, shell=False, env=env, check=False,   # noqa: S603
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -193,8 +242,16 @@ def _git(path: Path, *args: str) -> Optional[str]:
     return res.stdout.decode("utf-8", "replace") if res.returncode == 0 else None
 
 
+def _base_branch(path: Path) -> Optional[str]:
+    """``main``, or ``master`` when there is no ``main``; ``None`` when neither exists (then there is nothing to be ahead of)."""
+    for name in ("main", "master"):
+        if _git(path, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}") is not None:
+            return name
+    return None
+
+
 def status_letter(xy: str) -> str:
-    """The one letter of a porcelain status: ``?`` untracked, else the first of A, D, R, M that either column holds (``U`` for a conflict)."""
+    """The one letter of a porcelain status: ``?`` untracked, else the first of U, A, D, R, C, M that either column holds."""
     if xy == "??":
         return "?"
     for ch in "UADRCM":
@@ -240,10 +297,11 @@ def read_worktree(root: Path, card: dict) -> Optional[dict]:
         return None
     changed: list[dict] = []
     commits: list[dict] = []
-    out = _git(path, "status", "--porcelain", "-z")
+    out = _git(path, "status", "--porcelain", "-z", "--ignore-submodules=all")
     if out:
         changed = parse_status(out)[:CHANGED_MAX]
-    log_out = _git(path, "log", "main..HEAD", f"-n{COMMITS_MAX}", "--format=%H%x1f%s%x1f%ct")
+    base = _base_branch(path)
+    log_out = _git(path, "log", f"{base}..HEAD", f"-n{COMMITS_MAX}", "--no-show-signature", "--format=%H%x1f%s%x1f%ct") if base else None
     for line in (log_out or "").splitlines():
         sha, _, rest = line.partition("\x1f")
         msg, _, ts = rest.partition("\x1f")
@@ -256,11 +314,7 @@ def read_worktree(root: Path, card: dict) -> Optional[dict]:
         except (OSError, ValueError):
             continue
     if commits and commits[0]["at"]:
-        try:
-            from datetime import datetime
-            last = max(last, datetime.fromisoformat(commits[0]["at"]).timestamp())
-        except ValueError:
-            pass
+        last = max(last, _epoch(commits[0]["at"]) or 0.0)
     return {"path": str(path), "branch": _line(card.get("branch"), 80) or None, "changed": changed, "commits": commits, "last_write_at": _iso(last) if last else None}
 
 
@@ -279,48 +333,34 @@ def summarize_call(name: str, args: dict) -> str:
     name = _line(name, 40) or "tool"
     if name in ("terminal", "execute_code", "shell", "bash"):
         cmd = _arg(args, "command", "cmd", "code")
-        return f"{name}: {_line(cmd, SUMMARY_MAX - len(name) - 2)}" if cmd else name
+        return f"{name}: {_line(cmd, SUMMARY_MAX - len(name) - 2, ARG_CAP)}" if cmd else name
     path = _arg(args, "path", "file_path", "filepath", "file", "filename", "target")
     if path:
-        return f"{name} {_line(path, SUMMARY_MAX - len(name) - 1)}"
+        return f"{name} {_line(path, SUMMARY_MAX - len(name) - 1, ARG_CAP)}"
     q = _arg(args, "pattern", "query", "q", "regex", "url", "name", "task", "title")
-    return f"{name}: {_line(q, SUMMARY_MAX - len(name) - 2)}" if q else name
+    return f"{name}: {_line(q, SUMMARY_MAX - len(name) - 2, ARG_CAP)}" if q else name
 
 
-def _calls(raw: Any) -> list[tuple[str, dict]]:
-    try:
-        data = json.loads(raw) if isinstance(raw, str) else raw
-    except ValueError:
-        data = None
-    out: list[tuple[str, dict]] = []
-    if isinstance(data, list):
-        for c in data:
-            fn = c.get("function") if isinstance(c, dict) else None
-            if not isinstance(fn, dict) or not isinstance(fn.get("name"), str):
-                continue
-            args = fn.get("arguments")
-            try:
-                args = json.loads(args) if isinstance(args, str) else args
-            except ValueError:
-                args = {}
-            out.append((fn["name"], args if isinstance(args, dict) else {}))
-        return out
-    if isinstance(raw, str):   # cut in the middle: the name and the first path or command, as far as they got
-        m = re.search(r'"name":\s*"([A-Za-z0-9_.:-]{1,40})"', raw)
-        if m:
-            args: dict = {}
-            for key in ("command", "path", "file_path", "pattern", "query"):
-                k = re.search(r'\\"%s\\":\s*\\"((?:[^"\\]|\\.){1,300})' % key, raw)
-                if k:
-                    args[key] = k.group(1)
-                    break
-            out.append((m.group(1), args))
-    return out
+def _steps_sql() -> str:
+    """The latest assistant messages of a session, one row per tool call; the names and the few short arguments are pulled out by SQLite's JSON1, so a
+    ``write_file`` with a megabyte of content costs nothing and a message with a call that is not valid JSON is simply a message."""
+    cols = ",\n  ".join(f"CASE WHEN json_valid(c.args) THEN substr(json_extract(c.args, '$.{k}'), 1, {ARG_CAP + 1}) END" for k in ARG_KEYS)
+    return f"""
+WITH recent AS (
+  SELECT id, timestamp, substr(content, 1, {TEXT_CAP + 1}) AS content, (reasoning IS NOT NULL AND reasoning != '') AS thought, tool_calls
+  FROM messages WHERE session_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT ?),
+calls AS (
+  SELECT r.id, r.timestamp, r.content, r.thought, j.key AS k, json_extract(j.value, '$.function.name') AS name,
+         json_extract(j.value, '$.function.arguments') AS args
+  FROM recent r LEFT JOIN json_each(CASE WHEN json_valid(r.tool_calls) THEN r.tool_calls ELSE '[]' END) j)
+SELECT c.id, c.timestamp, c.content, c.thought, c.k, c.name,
+  {cols}
+FROM calls c ORDER BY c.id DESC, c.k DESC"""
 
 
-def read_activity(hermes_root: Path, agent: str) -> list[dict]:
-    """The latest steps (newest first) of the agent's latest session: tool calls, what it said, and the turns it only thought."""
-    if not AGENT_RE.match(agent):
+def read_activity(hermes_root: Path, agent: str, run_start: Optional[float]) -> list[dict]:
+    """The latest steps (newest first) of the agent's session for THIS run: the latest ``kanban`` session that started with it. None, no steps."""
+    if not AGENT_RE.match(agent) or run_start is None:
         return []
     db = hermes_root / "profiles" / agent / "state.db"
     if not db.is_file():
@@ -331,22 +371,25 @@ def read_activity(hermes_root: Path, agent: str) -> list[dict]:
         return []
     items: list[dict] = []
     try:
-        ses = _rows(con, "SELECT id FROM sessions ORDER BY started_at DESC LIMIT 1")
+        ses = _rows(con, "SELECT id FROM sessions WHERE source = 'kanban' AND started_at >= ? ORDER BY started_at DESC LIMIT 1", (run_start - SESSION_SLACK_S,))
         if not ses:
             return []
-        for ts, role, content, calls, reasoning in _rows(
-                con, f"SELECT timestamp, role, substr(content, 1, 600), substr(tool_calls, 1, {MSG_BYTES}), substr(reasoning, 1, 8) FROM messages "
-                     "WHERE session_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT ?", (ses[0][0], SCAN_MESSAGES)):
+        seen_msg: set[int] = set()
+        for row in _rows(con, _steps_sql(), (ses[0][0], SCAN_MESSAGES)):
+            mid, ts, content, thought, key, name = row[:6]
             at = _iso(ts)
-            made = _calls(calls) if calls else []
-            for name, args in reversed(made):   # the last call of a turn is the newest
+            if name:
+                args = {k: v for k, v in zip(ARG_KEYS, row[6:]) if isinstance(v, str) and v}
                 items.append({"at": at, "kind": "tool", "tool": _line(name, 40), "summary": summarize_call(name, args)})
-            text = _line(content) if isinstance(content, str) else ""
+            if mid in seen_msg:
+                continue
+            seen_msg.add(mid)
+            text = _line(content, SUMMARY_MAX, TEXT_CAP) if isinstance(content, str) else ""
             if text:
                 items.append({"at": at, "kind": "message", "tool": None, "summary": text})
-            elif not made and reasoning:
+            elif not name and thought:
                 items.append({"at": at, "kind": "thinking", "tool": None, "summary": ""})
-            if len(items) >= ACTIVITY_MAX:
+            if len(items) >= ACTIVITY_MAX * 2:
                 break
     except sqlite3.Error:
         return []
@@ -357,13 +400,21 @@ def read_activity(hermes_root: Path, agent: str) -> list[dict]:
 
 # ---------------------------------------------------------------- the snapshot
 
+def _pool() -> ThreadPoolExecutor:
+    global _executor
+    with _pool_lock:
+        if _executor is None:
+            _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="oc-work")
+        return _executor
+
+
 def build(root: Path, now: Optional[float] = None, hermes_root: Optional[Path] = None) -> dict:
     from .factory_view import _hermes_root
     from .models_view import _yaml, label_of
     now = time.time() if now is None else now
     hroot = hermes_root if hermes_root is not None else _hermes_root()
     roster = _yaml(root / "agents" / "roster.yaml")
-    listed = [a for a in (roster.get("agents") or []) if isinstance(a, dict) and isinstance(a.get("id"), str)] if isinstance(roster.get("agents"), list) else []
+    listed = [a for a in (roster.get("agents") or []) if isinstance(a, dict) and isinstance(a.get("id"), str) and AGENT_RE.match(a["id"])] if isinstance(roster.get("agents"), list) else []
     cards = read_cards(hroot) if hroot is not None else {"running": {}, "done": {}}
     names = [a["id"] for a in listed]
     for extra in cards["running"]:   # a worker that is not in the roster (a test agent) is still working
@@ -372,7 +423,11 @@ def build(root: Path, now: Optional[float] = None, hermes_root: Optional[Path] =
     meta = {a["id"]: a for a in listed}
     working = {n: cards["running"][n] for n in names if n in cards["running"]}
     fac = read_factory(root, [c["task_id"] for c in working.values()])
-    models = read_models(root, list(working))
+    models = read_models(root, {n: c["started"] for n, c in working.items() if c["started"] is not None})
+    # git and the session store, one task per working agent, four at a time, all of them within the build's budget
+    tasks = {n: _pool().submit(lambda c=c, n=n: (read_worktree(root, c), read_activity(hroot, n, c["started"]) if hroot is not None else []))
+             for n, c in working.items()}
+    wait(list(tasks.values()), timeout=BUILD_BUDGET_S)
     agents = []
     for n in names:
         info = meta.get(n, {})
@@ -389,34 +444,58 @@ def build(root: Path, now: Optional[float] = None, hermes_root: Optional[Path] =
                            "slice": f.get("slice"), "started_at": _iso(card["started"]),
                            "max_runtime_s": card["max_runtime"] if isinstance(card["max_runtime"], int) and card["max_runtime"] > 0 else None,
                            "model": cand, "model_label": label_of(cand) if cand else None}
-            out["worktree"] = read_worktree(root, card)
-            out["activity"] = read_activity(hroot, n) if hroot is not None else []
+            fut = tasks[n]
+            if fut.done() and fut.exception() is None:
+                out["worktree"], out["activity"] = fut.result()
+            elif not fut.done():
+                fut.cancel()   # past the budget: this agent shows its card without the slow parts
         agents.append(out)
     agents.sort(key=lambda a: (not a["working"], a["name"]))
     return {"ok": True, "generated_at": _iso(now), "agents": agents}
 
 
 def read(now: Optional[float] = None, *, ttl: float = TTL_S, hermes_root: Optional[Path] = None) -> dict:
-    """``{configured: false}`` with no factory; else the snapshot, cached ``ttl`` s (the last good one, flagged, when a read fails)."""
+    """``{configured: false}`` with no factory; else the snapshot, cached ``ttl`` s. One build at a time and never under the lock: while one runs, the
+    others get the last snapshot (flagged ``cached``), or wait for the first one. A failed build serves the last good one flagged ``stale``."""
     from .factory_view import factory_root
     root = factory_root()
     if root is None:
         return {"ok": True, "configured": False}
     clock = time.time() if now is None else now
     key = str(root)
-    with _pool_lock:
-        hit = _cache.get(key)
-        if hit and clock - hit[0] < ttl:
-            return {**hit[1], "cached": True}
-        try:
-            body = {"ok": True, "configured": True, **build(root, clock, hermes_root)}
-        except Exception as exc:   # noqa: BLE001 - a locked or half-written file: the last good read, flagged
-            log.warning("hermes-officecraft work read failed: %s", type(exc).__name__)
+    while True:
+        with _pool_lock:
+            hit = _cache.get(key)
+            if hit and clock - hit[0] < ttl:
+                return {**hit[1], "cached": True}
+            running = _building.get(key)
+            if running is None:
+                mine = _building[key] = threading.Event()
+                break
             if hit:
-                return {**hit[1], "cached": True, "stale": True}
-            return {"ok": False, "configured": True, "reason": type(exc).__name__}
-        _cache[key] = (clock, body)
-    return {**body, "cached": False}
+                return {**hit[1], "cached": True}
+        running.wait(BUILD_BUDGET_S + 4)   # the very first read, while another one is still building it
+        with _pool_lock:
+            hit = _cache.get(key)
+            if hit:
+                return {**hit[1], "cached": True}
+            if _building.get(key) is running:
+                return {"ok": False, "configured": True, "reason": "busy"}
+    try:
+        body = {"ok": True, "configured": True, **build(root, clock, hermes_root)}
+        stamp = time.time() if now is None else now   # when it was READY, so a slow build is not born stale
+        with _pool_lock:
+            _cache[key] = (stamp, body)
+        return {**body, "cached": False}
+    except Exception as exc:   # noqa: BLE001 - a locked or half-written file: the last good read, flagged
+        log.warning("hermes-officecraft work read failed: %s", type(exc).__name__)
+        if hit:
+            return {**hit[1], "cached": True, "stale": True}
+        return {"ok": False, "configured": True, "reason": type(exc).__name__}
+    finally:
+        with _pool_lock:
+            _building.pop(key, None)
+        mine.set()
 
 
 def reset() -> None:
