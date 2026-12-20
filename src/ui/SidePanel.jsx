@@ -10,23 +10,24 @@ import { DesignsTab } from './DesignsTab.jsx'
 import { FactoryTab } from './FactoryTab.jsx'
 import { Icon } from './icons.jsx'
 import { JournalTab } from './JournalTab.jsx'
+import { ModelsTab } from './ModelsTab.jsx'
 import { ProjectsTab } from './ProjectsTab.jsx'
 import { useT } from './useT.js'
 
-const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers', designs: 'spark' }
+const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 'list', factory: 'layers', designs: 'spark', models: 'usage' }
 
 /**
- * The panel page's body: four tabs — Decisions (first), Agent, Projects, Journal — and a fifth and a sixth, Factory and Designs, while a software factory
+ * The panel page's body: four tabs — Decisions (first), Agent, Projects, Journal — and a fifth to a seventh, Factory, Designs and Models, while a software factory
  * is configured. The tab list is on top (WAI-ARIA tabs: arrows, Home, End; it scrolls sideways when the labels do not fit). Only the body scrolls. The
  * decisions are grouped by project and drawn as cards (src/ui/DecisionsTab.jsx).
  */
 export function SidePanel({
   office, history, profiles, selected, nowMs, onOpen, canOpen, game = null, readMs = null, tab: tabAsked, onTab, headRef,
   orders = null, writes = [], openCard = null, journal = { served: false }, approvals = [], answer = null, night = null,
-  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null
+  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null, models = null
 }) {
   const t = useT()
-  const TABS = tabsFor(Boolean(factory), Boolean(designs))   // the factory's and the designs' tabs only while a factory is configured
+  const TABS = tabsFor(Boolean(factory), Boolean(designs), Boolean(models))   // the factory's and the designs' tabs only while a factory is configured
   const designCount = designs ? designGateCount(office) : 0   // design gates waiting for the owner (from /live)
   const tab = TABS.includes(tabAsked) ? tabAsked : 'decisions'
   const tabsRef = useRef(null)
@@ -96,6 +97,8 @@ export function SidePanel({
     body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={onPick} t={t} />
   } else if (tab === 'designs') {
     body = <DesignsTab designs={designs} orders={orders} writes={writes} t={t} />
+  } else if (tab === 'models') {
+    body = <ModelsTab models={models} sceneBy={sceneBy} t={t} />
   } else if (tab === 'journal') {
     body = <JournalTab history={history} office={office} game={game} journal={journal} night={night} project={project} filter={jfilter} onFilter={onJfilter} nowMs={nowMs} readMs={readMs} t={t} />
   } else {

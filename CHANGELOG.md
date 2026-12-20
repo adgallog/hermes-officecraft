@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A **Modelos** tab on the Panel page (only while a factory is configured): which model each Fábrica agent used in the last 24 hours, which models are available, busy, out of quota or down, and a live countdown on each one until its quota or cooldown ends. Read-only, from the router's `/stats` and its database (`GET /models`, announced in `reads` as `models`).
+
 ### Changed
 
 - The side panel (Decisions, Team, Projects, Log, Factory, Designs) left the Officecraft page and is a page of its own, **Panel**, with its own sidebar entry and command-palette entry. The office now takes the whole width. A click on a counter of the header, or on **View in Panel** next to the selected agent, opens it on the right tab. The replay's journal of facts still shows beside the office while a past moment is shown. The "panel open" preference is no longer stored.

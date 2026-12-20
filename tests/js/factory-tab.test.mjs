@@ -38,7 +38,7 @@ test('without a factory the panel keeps its four tabs; with one, a fifth after t
 
 test('the page draws no factory tab, reads nothing unless a factory is configured', () => {
   const panel = src('src/ui/SidePanel.jsx')
-  assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\)\)/)
+  assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\), Boolean\(models\)\)/)
   assert.match(panel, /TABS\.includes\(tabAsked\) \? tabAsked : 'decisions'/, 'a remembered factory tab with no factory falls back to the decisions')
   const page = src('src/ui/PanelPage.jsx')
   assert.match(page, /const factory = hasFactory \? \{/)

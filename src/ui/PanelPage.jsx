@@ -12,14 +12,17 @@ import { nightSummary, nightWindow } from '../core/replay.js'
 import { isTab } from '../core/tabs.js'
 import { designsOn } from '../core/designs.js'
 import { factoryOn } from '../core/factory.js'
+import { modelsOn } from '../core/modelsTab.js'
 import { $motionPref, $nightPref } from '../data/prefs.js'
 import { useDesigns } from '../data/designs.js'
 import { useFactory } from '../data/factory.js'
+import { useModelsView } from '../data/modelsTab.js'
 import { useReplay } from '../data/replay.js'
 import { EmptyOffice } from './EmptyOffice.jsx'
 import { HireDialog, hireProfiles } from './HireDialog.jsx'
 import { OrderBar } from './Orders.jsx'
 import { PageHeader } from './PageHeader.jsx'
+import { MODELS_CSS } from './modelsStyles.js'
 import { PAGE_CSS } from './pageStyles.js'
 import { PANEL_CSS } from './panelStyles.js'
 import { ProfileNotice } from './ProfileNotice.jsx'
@@ -32,7 +35,7 @@ import { useOfficeData } from './useOfficeData.js'
 import { useT } from './useT.js'
 
 /**
- * The panel page: what used to sit beside the office, at the page's full width. Decisions, Team, Projects, Log, and Factory and Designs
+ * The panel page: what used to sit beside the office, at the page's full width. Decisions, Team, Projects, Log, and Factory, Designs and Models
  * while a factory is configured. It reads through the same hooks as the office page (useOfficeData), so both share one cache. The office
  * page opens it on a tab, with an agent selected, through src/core/handoff.js.
  */
@@ -61,6 +64,9 @@ export function PanelPage({ ctx }) {
   const [designSlug, setDesignSlug] = useState(null)
   const designsQuery = useDesigns(ctx, { enabled: hasDesigns && tab === 'designs' })
   const designs = hasDesigns ? { query: designsQuery, slug: designSlug, onSlug: setDesignSlug, ctx } : null
+  const hasModels = modelsOn(health.data)
+  const modelsQuery = useModelsView(ctx, { enabled: hasModels && tab === 'models' })
+  const modelsView = hasModels ? { query: modelsQuery } : null
   const [project, setProject] = useState(null)   // the project filter of the lists and the journal
   const [sortPref, setSortPref] = useState('project')
   const sort = isSort(sortPref) ? sortPref : 'project'
@@ -155,6 +161,7 @@ export function PanelPage({ ctx }) {
           bots={bots}
           factory={factory}
           designs={designs}
+          models={modelsView}
         />
         <OrderBar orders={orders} onFocusBack={focusAfterOrder} onModelFollowUp={followUpModel} />
       </div>
@@ -163,7 +170,7 @@ export function PanelPage({ ctx }) {
   return (
     <ProjectColors value={projectColors}>
       <div className="ux" style={s.page} lang={t.lang} ref={pageRef} data-motion={motionPref}>
-        <style>{PANEL_CSS + REPLAY_CSS + PAGE_CSS}</style>
+        <style>{PANEL_CSS + REPLAY_CSS + PAGE_CSS + MODELS_CSS}</style>
         <PageHeader t={t} title={t('navPanel')} counts={counts} decisionCount={desks.length ? decisionCount : null} onGo={setTab} />
         {health.data?.reason === 'wrong_profile' ? <ProfileNotice ctx={ctx} t={t} /> : null}
         {body}

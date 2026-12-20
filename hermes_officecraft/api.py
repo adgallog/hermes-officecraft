@@ -42,7 +42,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, designs, factory_view, llm, notify, orders, replay, sprites, usage
+from . import __version__, audit, campaign, designs, factory_view, llm, models_view, notify, orders, replay, sprites, usage
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -61,7 +61,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs"] if factory_view.configured() else [])],   # `factory`, `designs`: only when a factory is found (the page shows their tabs then)
+        "reads": [*READS, *(["factory", "designs", "models"] if factory_view.configured() else [])],   # `factory`, `designs`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -143,6 +143,13 @@ def get_designs() -> dict:
     except Exception as exc:   # noqa: BLE001 - a locked or damaged factory state: the page keeps its last good read
         log.warning("hermes-officecraft designs read failed: %s", type(exc).__name__)
         return {"ok": False, "configured": True, "at": time.time(), "reason": type(exc).__name__}
+
+
+@router.get("/models")
+def get_models() -> dict:
+    """The « Modelos » tab: which models the factory's agents use, which are available or out of quota and when each comes back
+    (``models_view.py``: the router's ``/stats`` and its database, read-only). Cached 5 s; ``{ok: true, configured: false}`` with no factory."""
+    return {"at": time.time(), **models_view.read()}
 
 
 @router.get("/designs/{slug}/file")

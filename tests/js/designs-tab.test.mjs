@@ -44,7 +44,7 @@ test('the tab is offered only when the agent half announces the designs read', (
 
 test('the page draws no designs tab and reads nothing unless a factory is configured and the tab is shown', () => {
   const panel = src('src/ui/SidePanel.jsx')
-  assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\)\)/)
+  assert.match(panel, /tabsFor\(Boolean\(factory\), Boolean\(designs\), Boolean\(models\)\)/)
   assert.match(panel, /tab === 'designs'/)
   const page = src('src/ui/PanelPage.jsx')
   assert.match(page, /const designs = hasDesigns \? \{/)
