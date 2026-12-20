@@ -6978,8 +6978,8 @@ var en = {
       activity: "Activity",
       activityNone: "No recent steps.",
       files: "Files touched",
-      filesNone: "It has not touched any file yet.",
       filesMore: (n) => `and ${n} more`,
+      filesNone: "It has not touched any file yet.",
       commits: "Saved",
       commitsNone: "Nothing saved yet.",
       noTree: "This task has no work folder of its own.",
@@ -8946,8 +8946,8 @@ var es = {
       activity: "Actividad",
       activityNone: "Sin pasos recientes.",
       files: "Archivos tocados",
-      filesNone: "Todavía no ha tocado ningún archivo.",
       filesMore: (n) => `y ${n} más`,
+      filesNone: "Todavía no ha tocado ningún archivo.",
       commits: "Guardados",
       commitsNone: "Todavía no ha guardado nada.",
       noTree: "Esta tarea no tiene carpeta de trabajo propia.",
@@ -10915,8 +10915,8 @@ var fr = {
       activity: "Activité",
       activityNone: "Aucune étape récente.",
       files: "Fichiers touchés",
-      filesNone: "Aucun fichier touché pour l'instant.",
       filesMore: (n) => `et ${n} de plus`,
+      filesNone: "Aucun fichier touché pour l'instant.",
       commits: "Enregistrés",
       commitsNone: "Rien d'enregistré pour l'instant.",
       noTree: "Cette tâche n'a pas de dossier de travail propre.",
@@ -33780,6 +33780,7 @@ var toTree = (w) => w && typeof w === "object" ? {
   path: name4(w.path, 400),
   branch: name4(w.branch, 80),
   changed: (Array.isArray(w.changed) ? w.changed : []).filter((f) => f && name4(f.path, 160)).slice(0, 50).map((f) => ({ path: name4(f.path, 160), status: ["A", "M", "D", "R", "C", "U", "?"].includes(f.status) ? f.status : "M" })),
+  changedTotal: count(w.changed_total),
   commits: (Array.isArray(w.commits) ? w.commits : []).filter((c) => c && name4(c.message, 120)).slice(0, 8).map((c) => ({ sha: name4(c.sha, 12), message: name4(c.message, 120), atMs: toMsIso(c.at) })),
   lastWriteMs: toMsIso(w.last_write_at)
 } : null;
@@ -34002,12 +34003,13 @@ function Working({ a, nowMs, t }) {
         /* @__PURE__ */ jsxs51("section", { "aria-label": t("ux.work.files"), children: [
           /* @__PURE__ */ jsxs51("h3", { children: [
             t("ux.work.files"),
-            /* @__PURE__ */ jsx57("span", { className: "n ux-mono", children: w.changed.length || "" })
+            /* @__PURE__ */ jsx57("span", { className: "n ux-mono", children: w.changedTotal || w.changed.length || "" })
           ] }),
           w.changed.length ? /* @__PURE__ */ jsx57("ul", { className: "oc-wk-files", "data-wk-files": true, children: w.changed.map((f) => /* @__PURE__ */ jsxs51("li", { children: [
             /* @__PURE__ */ jsx57("b", { className: "st ux-mono", "data-st": f.status, title: t(`ux.work.st.${f.status}`), children: f.status }),
             /* @__PURE__ */ jsx57("span", { className: "tx", title: f.path, children: f.path })
-          ] }, f.path)) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.filesNone") })
+          ] }, f.path)) }) : /* @__PURE__ */ jsx57("p", { className: "fine", children: t("ux.work.filesNone") }),
+          w.changedTotal > w.changed.length ? /* @__PURE__ */ jsx57("p", { className: "fine", "data-wk-more": true, children: t("ux.work.filesMore", w.changedTotal - w.changed.length) }) : null
         ] }),
         /* @__PURE__ */ jsxs51("section", { "aria-label": t("ux.work.commits"), children: [
           /* @__PURE__ */ jsxs51("h3", { children: [

@@ -108,10 +108,11 @@ function Working({ a, nowMs, t }) {
           {w ? (
             <>
               <section aria-label={t('ux.work.files')}>
-                <h3>{t('ux.work.files')}<span className="n ux-mono">{w.changed.length || ''}</span></h3>
+                <h3>{t('ux.work.files')}<span className="n ux-mono">{(w.changedTotal || w.changed.length) || ''}</span></h3>
                 {w.changed.length ? (
                   <ul className="oc-wk-files" data-wk-files>{w.changed.map(f => <li key={f.path}><b className="st ux-mono" data-st={f.status} title={t(`ux.work.st.${f.status}`)}>{f.status}</b><span className="tx" title={f.path}>{f.path}</span></li>)}</ul>
                 ) : <p className="fine">{t('ux.work.filesNone')}</p>}
+                {w.changedTotal > w.changed.length ? <p className="fine" data-wk-more>{t('ux.work.filesMore', w.changedTotal - w.changed.length)}</p> : null}
               </section>
               <section aria-label={t('ux.work.commits')}>
                 <h3>{t('ux.work.commits')}<span className="n ux-mono">{w.commits.length || ''}</span></h3>

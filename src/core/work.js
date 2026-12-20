@@ -55,6 +55,7 @@ const toTree = w => (w && typeof w === 'object'
       branch: name(w.branch, 80),
       changed: (Array.isArray(w.changed) ? w.changed : []).filter(f => f && name(f.path, 160)).slice(0, 50)
         .map(f => ({ path: name(f.path, 160), status: ['A', 'M', 'D', 'R', 'C', 'U', '?'].includes(f.status) ? f.status : 'M' })),
+      changedTotal: count(w.changed_total),
       commits: (Array.isArray(w.commits) ? w.commits : []).filter(c => c && name(c.message, 120)).slice(0, 8)
         .map(c => ({ sha: name(c.sha, 12), message: name(c.message, 120), atMs: toMsIso(c.at) })),
       lastWriteMs: toMsIso(w.last_write_at)

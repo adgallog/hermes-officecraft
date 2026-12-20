@@ -378,3 +378,34 @@ def test_while_one_build_runs_the_others_get_the_last_snapshot_and_nobody_builds
     gate.set(); t.join(5)
     assert out[0]["n"] == 2 and out[0]["cached"] is False
     wv.reset()
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git is needed")
+def test_a_new_folder_lists_file_by_file_ignored_paths_stay_out_and_the_list_is_capped(world):
+    factory, hermes = world
+    wt = factory / "products" / "cae" / ".worktrees" / "t_1"
+    (wt / ".gitignore").write_text("target/\n")
+    (wt / "target").mkdir()
+    (wt / "target" / "junk.bin").write_text("x")
+    (wt / "src-tauri").mkdir()
+    for i in range(60):
+        (wt / "src-tauri" / f"f{i:02d}.rs").write_text("x")
+    w = agent(wv.build(factory, NOW, hermes), "mole")["worktree"]
+    paths = [c["path"] for c in w["changed"]]
+    assert "src-tauri/" not in paths and not any(p.startswith("target") for p in paths)
+    assert len(paths) == wv.CHANGED_MAX == 50
+    # a.txt, new.txt, .gitignore and 60 files: the total counts all of them, the list only the cap
+    assert w["changed_total"] == 63
+    assert all(c["path"].startswith("src-tauri/") or c["path"] in {"a.txt", "new.txt", ".gitignore"} for c in w["changed"])
+
+
+@pytest.mark.skipif(not HAS_GIT, reason="git is needed")
+def test_the_changed_list_is_newest_first_and_the_total_is_plain_without_a_cap(world):
+    import os
+    factory, hermes = world
+    wt = factory / "products" / "cae" / ".worktrees" / "t_1"
+    os.utime(wt / "a.txt", (NOW - 5000, NOW - 5000))
+    os.utime(wt / "new.txt", (NOW - 10, NOW - 10))
+    w = agent(wv.build(factory, NOW, hermes), "mole")["worktree"]
+    assert [c["path"] for c in w["changed"]] == ["new.txt", "a.txt"]
+    assert w["changed_total"] == 2

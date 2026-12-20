@@ -158,3 +158,14 @@ test('the page shows the profile notice, asks /health again after a wrong-profil
   assert.equal(messages.es.ux.work.restart, 'La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).')
   for (const code of ['en', 'fr']) assert.ok(messages[code].ux.work.restart)
 })
+
+test('a capped file list says how many more there are, in all three languages', () => {
+  const page = src('src/ui/WorkPage.jsx')
+  assert.match(page, /w\.changedTotal > w\.changed\.length/)
+  assert.match(page, /ux\.work\.filesMore/)
+  assert.equal(messages.es.ux.work.filesMore(7), 'y 7 más')
+  assert.equal(messages.en.ux.work.filesMore(7), 'and 7 more')
+  assert.match(messages.fr.ux.work.filesMore(7), /7/)
+  const view = toWork({ ok: true, configured: true, agents: [{ name: 'mole', working: true, worktree: { path: 'p', changed: [{ path: 'a', status: '?' }], changed_total: 9 } }] })
+  assert.equal(view.agents[0].worktree.changedTotal, 9)
+})

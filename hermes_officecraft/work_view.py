@@ -297,9 +297,13 @@ def read_worktree(root: Path, card: dict) -> Optional[dict]:
         return None
     changed: list[dict] = []
     commits: list[dict] = []
-    out = _git(path, "status", "--porcelain", "-z", "--ignore-submodules=all")
+    changed_total = 0
+    # --untracked-files=all lists a new folder file by file; gitignored paths (target/, node_modules/) stay out.
+    out = _git(path, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all")
     if out:
-        changed = parse_status(out)[:CHANGED_MAX]
+        every = parse_status(out)
+        changed_total = len(every)
+        changed = every[:CHANGED_MAX]
     base = _base_branch(path)
     log_out = _git(path, "log", f"{base}..HEAD", f"-n{COMMITS_MAX}", "--no-show-signature", "--format=%H%x1f%s%x1f%ct") if base else None
     for line in (log_out or "").splitlines():
@@ -308,14 +312,20 @@ def read_worktree(root: Path, card: dict) -> Optional[dict]:
         if sha:
             commits.append({"sha": sha[:8], "message": _line(msg, 120), "at": _iso(float(ts)) if ts.isdigit() else None})
     last = 0.0
-    for c in changed[:CHANGED_MAX]:
+    stamps: dict[str, float] = {}
+    for c in changed:   # at most CHANGED_MAX stats, each confined to the worktree
         try:
-            last = max(last, (path / c["path"]).stat().st_mtime)
+            target = (path / c["path"]).resolve()
+            target.relative_to(path)
+            stamps[c["path"]] = target.stat().st_mtime
         except (OSError, ValueError):
             continue
+    if stamps:
+        last = max(stamps.values())
+        changed.sort(key=lambda c: -stamps.get(c["path"], 0.0))   # newest first; stable for the rest
     if commits and commits[0]["at"]:
         last = max(last, _epoch(commits[0]["at"]) or 0.0)
-    return {"path": str(path), "branch": _line(card.get("branch"), 80) or None, "changed": changed, "commits": commits, "last_write_at": _iso(last) if last else None}
+    return {"path": str(path), "branch": _line(card.get("branch"), 80) or None, "changed": changed, "changed_total": changed_total, "commits": commits, "last_write_at": _iso(last) if last else None}
 
 
 # ---------------------------------------------------------------- the agent's latest steps (Hermes session store)
