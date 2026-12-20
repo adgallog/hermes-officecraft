@@ -6959,6 +6959,7 @@ var en = {
       loading: "Reading what each agent is doing…",
       error: "What the agents are doing could not be read. Trying again in a few seconds.",
       stale: "Showing the last good read: the factory did not answer in time.",
+      restart: "The page turns on when Hermes restarts its server (it happens by itself once no agent is working).",
       noFactory: "No factory is configured, so there are no agents to show here.",
       empty: "The factory has no agents on its roster yet.",
       read: (ago) => `Updated ${ago}`,
@@ -8926,6 +8927,7 @@ var es = {
       loading: "Leyendo lo que hace cada agente…",
       error: "No se pudo leer lo que hacen los agentes. Se volverá a intentar en unos segundos.",
       stale: "Mostrando la última lectura buena: la fábrica no respondió a tiempo.",
+      restart: "La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).",
       noFactory: "No hay ninguna fábrica configurada, así que aquí no hay agentes que mostrar.",
       empty: "La fábrica todavía no tiene agentes en su plantilla.",
       read: (ago) => `Actualizado ${ago}`,
@@ -10894,6 +10896,7 @@ var fr = {
       loading: "Lecture de ce que fait chaque agent…",
       error: "Impossible de lire ce que font les agents. Nouvel essai dans quelques secondes.",
       stale: "Dernière bonne lecture affichée : l'usine n'a pas répondu à temps.",
+      restart: "La page s'active quand Hermes redémarre son serveur (cela arrive tout seul quand aucun agent ne travaille).",
       noFactory: "Aucune usine n'est configurée : il n'y a donc aucun agent à afficher ici.",
       empty: "L'usine n'a pas encore d'agents dans son effectif.",
       read: (ago) => `Mis à jour ${ago}`,
@@ -33751,6 +33754,15 @@ import { useCallback as useCallback12, useEffect as useEffect36, useMemo as useM
 var WORK_POLL_MS = 5e3;
 var WARN_LEFT_MS = 20 * 6e4;
 var workOn = (health) => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes("work");
+function workStatus({ health, workError = null, data = null }) {
+  if (!health) return "loading";
+  if (health.reason === "wrong_profile") return "wrong_profile";
+  if (!health.present) return "unreachable";
+  if (!workOn(health)) return health.reads?.includes("factory") ? "restart" : "nofactory";
+  if (data) return data.configured ? "ready" : "nofactory";
+  if (workError) return healthFailure(workError).reason === "wrong_profile" ? "restart" : "error";
+  return "loading";
+}
 var name4 = (v, n = 80) => oneLine2(v).slice(0, n) || null;
 var KINDS = ["tool", "message", "thinking"];
 var toCard = (c) => c && typeof c === "object" && name4(c.task_id, 40) ? {
@@ -34022,10 +34034,17 @@ function Resting({ a, t }) {
 }
 function WorkPage({ ctx }) {
   const t = useT();
-  const { roster, health, liveOffice: office, profiles, liveNow: nowOffice } = useOfficeData(ctx);
+  const { health, liveOffice: office, profiles, liveNow: nowOffice } = useOfficeData(ctx);
   const query = useWork(ctx, { enabled: workOn(health.data) });
   const data = query.data ?? null;
   const nowMs = useNow3();
+  const recheckAt = useRef41(0);
+  useEffect36(() => {
+    const now = Date.now();
+    if (!shouldRecheckHealth(health.data, query.error, recheckAt.current, now)) return;
+    recheckAt.current = now;
+    health.refetch();
+  }, [query.errorUpdatedAt]);
   const [chosen, setChosen] = useState41(null);
   const agents = data?.agents ?? [];
   const tab = pickTab(agents, chosen);
@@ -34049,19 +34068,20 @@ function WorkPage({ ctx }) {
     const list = e.currentTarget;
     requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${esc(next)}"]`)?.focus());
   }, [agents, tab]);
-  const model = bodyOf({ isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data), deskCount: 1 });
-  const configured = health.data ? workOn(health.data) : null;
+  const status2 = workStatus({ health: health.data, workError: query.error, data });
   const picked = agents.find((a) => a.name === tab) ?? null;
   let body;
-  if ((model === "unreachable" || health.isError) && !health.data) {
+  if (status2 === "wrong_profile") {
+    body = null;
+  } else if (status2 === "unreachable") {
     body = /* @__PURE__ */ jsx57(EmptyState3, { title: t("unreachableTitle"), description: t("unreachableBody") });
-  } else if (model === "loading" || configured == null) {
-    body = /* @__PURE__ */ jsx57("div", { style: muted, role: "status", children: t("loading") });
-  } else if (configured === false || data && !data.configured) {
+  } else if (status2 === "restart") {
+    body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", role: "status", "data-wk-restart": true, children: t("ux.work.restart") });
+  } else if (status2 === "nofactory") {
     body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", "data-wk-nofactory": true, children: t("ux.work.noFactory") });
-  } else if (query.isError && !data) {
+  } else if (status2 === "error") {
     body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", role: "alert", "data-wk-error": true, children: t("ux.work.error") });
-  } else if (!data) {
+  } else if (status2 === "loading") {
     body = /* @__PURE__ */ jsx57("p", { className: "ux-empty fine", role: "status", children: t("ux.work.loading") });
   } else if (!agents.length) {
     body = /* @__PURE__ */ jsx57("p", { className: "ux-empty", "data-wk-empty": true, children: t("ux.work.empty") });
@@ -34101,6 +34121,7 @@ function WorkPage({ ctx }) {
   return /* @__PURE__ */ jsxs51("div", { className: "ux", style: page, lang: t.lang, children: [
     /* @__PURE__ */ jsx57("style", { children: PANEL_CSS + PAGE_CSS + WORK_CSS }),
     /* @__PURE__ */ jsx57(PageHeader, { t, title: t("navWork"), counts: { total: 0, working: 0 } }),
+    health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx57(ProfileNotice, { ctx, t }) : null,
     body
   ] });
 }

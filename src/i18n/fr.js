@@ -1800,6 +1800,7 @@ export const fr = {
       loading: 'Lecture de ce que fait chaque agent…',
       error: 'Impossible de lire ce que font les agents. Nouvel essai dans quelques secondes.',
       stale: 'Dernière bonne lecture affichée : l\'usine n\'a pas répondu à temps.',
+      restart: 'La page s\'active quand Hermes redémarre son serveur (cela arrive tout seul quand aucun agent ne travaille).',
       noFactory: 'Aucune usine n\'est configurée : il n\'y a donc aucun agent à afficher ici.',
       empty: 'L\'usine n\'a pas encore d\'agents dans son effectif.',
       read: ago => `Mis à jour ${ago}`,

@@ -5,6 +5,7 @@
  *
  * The page exists only when the agent half announces the read (`/health` `reads` has `work`: a factory was found).
  */
+import { healthFailure } from './health.js'
 import { toMsIso } from './modelsTab.js'
 import { count, oneLine } from './util.js'
 
@@ -14,6 +15,22 @@ export const WORK_POLL_MS = 5_000
 export const WARN_LEFT_MS = 20 * 60_000
 
 export const workOn = health => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes('work')
+
+/**
+ * What the page says, from what it knows: `loading`, `wrong_profile` (the active profile is not the one with the backend: the notice and the way back),
+ * `unreachable`, `restart` (the backend is there but has not loaded this page's route yet: Hermes must restart its server), `nofactory`, `error`, `ready`.
+ * `health` = the health query's data, `workError` = the error of `/work`, `data` = the last good `/work`.
+ */
+export function workStatus({ health, workError = null, data = null }) {
+  if (!health) return 'loading'
+  if (health.reason === 'wrong_profile') return 'wrong_profile'
+  if (!health.present) return 'unreachable'
+  // an older backend (no `work` read) that does know the factory is one that was not restarted since the update
+  if (!workOn(health)) return health.reads?.includes('factory') ? 'restart' : 'nofactory'
+  if (data) return data.configured ? 'ready' : 'nofactory'
+  if (workError) return healthFailure(workError).reason === 'wrong_profile' ? 'restart' : 'error'   // a 404 of a route /health says exists
+  return 'loading'
+}
 
 const name = (v, n = 80) => oneLine(v).slice(0, n) || null
 const KINDS = ['tool', 'message', 'thinking']

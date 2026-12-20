@@ -1797,6 +1797,7 @@ export const es = {
       loading: 'Leyendo lo que hace cada agente…',
       error: 'No se pudo leer lo que hacen los agentes. Se volverá a intentar en unos segundos.',
       stale: 'Mostrando la última lectura buena: la fábrica no respondió a tiempo.',
+      restart: 'La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).',
       noFactory: 'No hay ninguna fábrica configurada, así que aquí no hay agentes que mostrar.',
       empty: 'La fábrica todavía no tiene agentes en su plantilla.',
       read: ago => `Actualizado ${ago}`,

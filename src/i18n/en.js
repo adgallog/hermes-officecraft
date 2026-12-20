@@ -1798,6 +1798,7 @@ export const en = {
       loading: 'Reading what each agent is doing…',
       error: 'What the agents are doing could not be read. Trying again in a few seconds.',
       stale: 'Showing the last good read: the factory did not answer in time.',
+      restart: 'The page turns on when Hermes restarts its server (it happens by itself once no agent is working).',
       noFactory: 'No factory is configured, so there are no agents to show here.',
       empty: 'The factory has no agents on its roster yet.',
       read: ago => `Updated ${ago}`,

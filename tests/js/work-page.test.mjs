@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { stripComments } from '../../dev/check.mjs'
-import { WARN_LEFT_MS, nowStep, orderAgents, pickTab, stepKind, timeUsed, toWork, workOn } from '../../src/core/work.js'
+import { WRONG_PROFILE_RETRY_MS, healthPollMs } from '../../src/core/health.js'
+import { WARN_LEFT_MS, nowStep, orderAgents, pickTab, stepKind, timeUsed, toWork, workOn, workStatus } from '../../src/core/work.js'
 import { messages } from '../../src/i18n/index.js'
 import { WORK_ROUTE, PANEL_ROUTE } from '../../src/constants.js'
 import { WORK_CSS } from '../../src/ui/workStyles.js'
@@ -121,10 +122,39 @@ test('the stylesheet: theme variables only and the 4 px grid', () => {
   assert.deepEqual(off, [])
 })
 
-test('a failed health read shows the unreachable state, never « loading » for ever; names never go raw into a selector', () => {
+test('names never go raw into a selector', () => {
   const ui = src('src/ui/WorkPage.jsx')
-  assert.match(ui, /\(model === 'unreachable' \|\| health\.isError\) && !health\.data/)
-  assert.ok(ui.indexOf("health.isError) && !health.data") < ui.indexOf("model === 'loading'"), 'the error is judged before the loading state')
   assert.doesNotMatch(ui, /data-wk-tab="\$\{(?!esc\()/, 'every agent name in a selector goes through esc()')
   assert.match(ui, /CSS\.escape/)
+})
+
+const NOT_FOUND = Object.assign(new Error('404: plugin not found'), { status: 404 })
+const BOOM = Object.assign(new Error('boom'), { status: 500 })
+const present = reads => ({ present: true, reads })
+
+test('what the page says: wrong profile, unreachable, restart, no factory, error, loading, ready', () => {
+  const live = { configured: true, agents: [] }
+  assert.equal(workStatus({ health: undefined }), 'loading')
+  assert.equal(workStatus({ health: { present: false, reason: 'wrong_profile' } }), 'wrong_profile', 'the notice with the way back')
+  assert.equal(workStatus({ health: { present: false, reason: 'unreachable' } }), 'unreachable')
+  assert.equal(workStatus({ health: present(['live', 'factory', 'designs', 'models']) }), 'restart', 'the backend knows the factory but not this route: the server was not restarted')
+  assert.equal(workStatus({ health: present(['live']) }), 'nofactory', 'no factory configured')
+  assert.equal(workStatus({ health: present(['live', 'factory', 'work']) }), 'loading')
+  assert.equal(workStatus({ health: present(['work']), workError: NOT_FOUND }), 'restart', '/work 404 while /health works')
+  assert.equal(workStatus({ health: present(['work']), workError: BOOM }), 'error')
+  assert.equal(workStatus({ health: present(['work']), workError: BOOM, data: live }), 'ready', 'a later failure keeps the last good read')
+  assert.equal(workStatus({ health: present(['work']), data: { configured: false, agents: [] } }), 'nofactory')
+})
+
+test('the page shows the profile notice, asks /health again after a wrong-profile failure, and says what to wait for', () => {
+  const ui = src('src/ui/WorkPage.jsx')
+  assert.match(ui, /health\.data\?\.reason === 'wrong_profile' \? <ProfileNotice ctx=\{ctx\} t=\{t\} \/>/)
+  assert.match(ui, /shouldRecheckHealth\(health\.data, query\.error/)
+  assert.match(ui, /data-wk-restart/)
+  assert.match(src('src/ui/PanelPage.jsx'), /health\.data\?\.reason === 'wrong_profile' \? <ProfileNotice/, 'the panel page does the same')
+  assert.match(src('src/ui/useOfficeData.js'), /shouldRecheckHealth\(health\.data, live\.error/, 'and so does the data both pages share')
+  assert.equal(WRONG_PROFILE_RETRY_MS, 5000)
+  assert.equal(healthPollMs({ present: false, reason: 'wrong_profile' }), WRONG_PROFILE_RETRY_MS, 'health is asked again every 5 s while the profile is wrong')
+  assert.equal(messages.es.ux.work.restart, 'La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).')
+  for (const code of ['en', 'fr']) assert.ok(messages[code].ux.work.restart)
 })

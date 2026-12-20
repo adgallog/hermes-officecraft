@@ -1,11 +1,11 @@
 import { EmptyState } from '@hermes/plugin-sdk'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { bodyOf } from '../core/page.js'
 import { coarseText, remainingText } from '../core/modelsTab.js'
 import { tabScrollTarget } from '../core/tabScroll.js'
 import { tabForKey } from '../core/tabs.js'
-import { nowStep, pickTab, stepKind, timeUsed, workOn } from '../core/work.js'
+import { shouldRecheckHealth } from '../core/health.js'
+import { nowStep, pickTab, stepKind, timeUsed, workOn, workStatus } from '../core/work.js'
 import { useWork } from '../data/work.js'
 import { toSceneModel } from '../scene/index.js'
 import { Icon } from './icons.jsx'
@@ -13,6 +13,7 @@ import { PageHeader } from './PageHeader.jsx'
 import { PAGE_CSS } from './pageStyles.js'
 import { PANEL_CSS } from './panelStyles.js'
 import { Portrait } from './Portrait.jsx'
+import { ProfileNotice } from './ProfileNotice.jsx'
 import * as s from './styles.js'
 import { useOfficeData } from './useOfficeData.js'
 import { useT } from './useT.js'
@@ -143,10 +144,18 @@ function Resting({ a, t }) {
  */
 export function WorkPage({ ctx }) {
   const t = useT()
-  const { roster, health, liveOffice: office, profiles, liveNow: nowOffice } = useOfficeData(ctx)
+  const { health, liveOffice: office, profiles, liveNow: nowOffice } = useOfficeData(ctx)
   const query = useWork(ctx, { enabled: workOn(health.data) })
   const data = query.data ?? null
   const nowMs = useNow()
+  // /work fails like a wrong profile (the user switched profile since /health was read): ask /health again, at most every WRONG_PROFILE_RETRY_MS
+  const recheckAt = useRef(0)
+  useEffect(() => {
+    const now = Date.now()
+    if (!shouldRecheckHealth(health.data, query.error, recheckAt.current, now)) return
+    recheckAt.current = now
+    health.refetch()
+  }, [query.errorUpdatedAt])   // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState(null)
   const agents = data?.agents ?? []
   const tab = pickTab(agents, chosen)
@@ -170,19 +179,20 @@ export function WorkPage({ ctx }) {
     const list = e.currentTarget
     requestAnimationFrame(() => list?.querySelector(`[data-wk-tab="${esc(next)}"]`)?.focus())
   }, [agents, tab])
-  const model = bodyOf({ isLoading: roster.isLoading, isError: roster.isError, hasData: Boolean(roster.data), deskCount: 1 })
-  const configured = health.data ? workOn(health.data) : null
+  const status = workStatus({ health: health.data, workError: query.error, data })
   const picked = agents.find(a => a.name === tab) ?? null
   let body
-  if ((model === 'unreachable' || health.isError) && !health.data) {
+  if (status === 'wrong_profile') {
+    body = null   // the notice above says it, with the way back; the page recovers by itself once the user switches
+  } else if (status === 'unreachable') {
     body = <EmptyState title={t('unreachableTitle')} description={t('unreachableBody')} />
-  } else if (model === 'loading' || configured == null) {
-    body = <div style={s.muted} role="status">{t('loading')}</div>
-  } else if (configured === false || (data && !data.configured)) {
+  } else if (status === 'restart') {
+    body = <p className="ux-empty" role="status" data-wk-restart>{t('ux.work.restart')}</p>
+  } else if (status === 'nofactory') {
     body = <p className="ux-empty" data-wk-nofactory>{t('ux.work.noFactory')}</p>
-  } else if (query.isError && !data) {
+  } else if (status === 'error') {
     body = <p className="ux-empty" role="alert" data-wk-error>{t('ux.work.error')}</p>
-  } else if (!data) {
+  } else if (status === 'loading') {
     body = <p className="ux-empty fine" role="status">{t('ux.work.loading')}</p>
   } else if (!agents.length) {
     body = <p className="ux-empty" data-wk-empty>{t('ux.work.empty')}</p>
@@ -211,6 +221,7 @@ export function WorkPage({ ctx }) {
     <div className="ux" style={s.page} lang={t.lang}>
       <style>{PANEL_CSS + PAGE_CSS + WORK_CSS}</style>
       <PageHeader t={t} title={t('navWork')} counts={{ total: 0, working: 0 }} />
+      {health.data?.reason === 'wrong_profile' ? <ProfileNotice ctx={ctx} t={t} /> : null}
       {body}
     </div>
   )
