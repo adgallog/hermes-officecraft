@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 log = logging.getLogger(__name__)
 
@@ -38,8 +38,7 @@ HTTP_TIMEOUT_S = 2.0
 WINDOW_HOURS = 24
 DEFAULT_URL = "http://127.0.0.1:8800"
 EVENTS_MAX = 50_000
-IGNORED_OUTCOMES = ("wait",)                 # the router waiting for a slot: neither a success nor a failure of a model
-RPM_WINDOW_S = 60.0                          # limits.py: the per-minute window rolls over 60 s
+IGNORED_OUTCOMES = ("wait", "busy", "param_rejected")   # the router's own bookkeeping (a wait for a slot, a dropped parameter): not a failure of a model
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 BAD_REASONS = {"quota_daily": "exhausted", "billing": "exhausted", "degraded": "degraded", "auth": "disabled", "not_found": "disabled",
                "incompatible": "disabled", "upstream_busy": "busy"}
@@ -50,7 +49,7 @@ WHY = {
     "auth": "Clave rechazada", "not_found": "El modelo ya no existe en el proveedor", "incompatible": "No admite herramientas",
     "transient": "Falló un momento (tiempo agotado o error del proveedor)", "no_key": "Falta la clave del proveedor",
     "disabled": "Proveedor apagado", "excluded": "Excluido por la política de privacidad", "paid_off": "Modelo de pago desactivado",
-    "budget": "Límite por minuto del proveedor", "provider_limit": "Cuota diaria del proveedor agotada",
+    "budget": "Límite por minuto del proveedor: se libera en menos de un minuto", "provider_limit": "Cuota diaria del proveedor agotada",
 }
 
 _cache: dict[str, tuple[float, dict]] = {}
@@ -107,15 +106,19 @@ def router_url(roster: dict) -> str:
     raw = (roster.get("settings") or {}).get("router_base_url") if isinstance(roster.get("settings"), dict) else None
     if isinstance(raw, str):
         u = urlparse(raw)
-        if u.scheme == "http" and u.hostname in LOCAL_HOSTS and u.port:
+        try:
+            port = u.port
+        except ValueError:   # « :99999 », « :abc »
+            return DEFAULT_URL
+        if u.scheme == "http" and u.hostname in LOCAL_HOSTS and port:
             host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
-            return f"http://{host}:{u.port}"
+            return f"http://{host}:{port}"
     return DEFAULT_URL
 
 
 def fetch_stats(url: str, timeout: float = HTTP_TIMEOUT_S) -> Optional[dict]:
     try:
-        with urlopen(Request(f"{url}/stats", headers={"Accept": "application/json"}), timeout=timeout) as r:   # noqa: S310 - loopback only (router_url)
+        with build_opener(ProxyHandler({})).open(Request(f"{url}/stats", headers={"Accept": "application/json"}), timeout=timeout) as r:   # noqa: S310 - loopback only (router_url), never through a proxy
             data = json.loads(r.read(4_000_000))
     except Exception:   # noqa: BLE001 - down, slow, not JSON: « the router does not answer »
         return None
@@ -146,8 +149,10 @@ def read_db(path: Path, now: float) -> Optional[dict]:
             out["prov"][r[0]] = {"disabled_until": r[1], "reason": r[2], "cooldown_until": r[3]}
         for r in rows("SELECT scope, count FROM usage WHERE day = ?", (_day(now),)):
             out["usage"][r[0]] = int(r[1] or 0)
-        out["events"] = rows("SELECT ts, role, agent, candidate, outcome, detail FROM events WHERE ts >= ? ORDER BY ts LIMIT ?",
-                             (now - WINDOW_HOURS * 3600, EVENTS_MAX))
+        marks = ",".join("?" * len(IGNORED_OUTCOMES))
+        # the newest first, so a cap keeps the recent past; then back in time order
+        out["events"] = rows(f"SELECT ts, role, agent, candidate, outcome, detail FROM events WHERE ts >= ? AND COALESCE(outcome, '') NOT IN ({marks}) ORDER BY ts DESC LIMIT ?",
+                             (now - WINDOW_HOURS * 3600, *IGNORED_OUTCOMES, EVENTS_MAX))[::-1]
     except sqlite3.Error:
         return None
     finally:
@@ -196,11 +201,14 @@ def judge(cid: str, *, now: float, local: bool, live: Optional[tuple[str, Option
             status, until, code = "disabled", du, prov.get("reason") or "disabled"
         elif max(cu, pu) > now:
             status, until, code = "cooldown", max(cu, pu), (cand.get("reason") if cu >= pu else prov.get("reason"))
+    elif status == "disabled":
+        code = (prov.get("reason") if du > now and prov.get("reason") else None) or status
+        until = du if du > now else until   # the database first: the router's own ``until`` is a max that may include a 7-day incompatibility
     elif status in NEUTRAL:
         code = status
     elif status == "cooldown":
         code = (cand.get("reason") if cu > now else None) or (prov.get("reason") if pu > now else None)
-        until = until or (max(cu, pu) if max(cu, pu) > now else None)
+        until = max(cu, pu) if max(cu, pu) > now else until
     if status in NEUTRAL:
         return {"status": NEUTRAL[status], "reason": WHY.get(code or status, WHY["disabled"]), "until": _until(until, now), "code": code or status}
     if provider_full:   # the provider's daily limit is reached: « budget » for the router; the day ends at the next UTC midnight (limits.py)
@@ -208,7 +216,7 @@ def judge(cid: str, *, now: float, local: bool, live: Optional[tuple[str, Option
     if status == "cooldown":
         kind = BAD_REASONS.get(code or "", "cooling")
         if code is None and until is None:   # « budget » without a stored cooldown: the per-minute window (60 s at most)
-            return {"status": "busy", "reason": WHY["budget"], "until": now + RPM_WINDOW_S, "code": "budget"}
+            return {"status": "busy", "reason": WHY["budget"], "until": None, "code": "budget"}
         out_until = _until(until, now)
         if kind == "exhausted" and out_until is None:
             out_until = rpd_reset
@@ -313,7 +321,7 @@ def build(root: Path, now: Optional[float] = None, stats: Optional[dict] = None,
         elif full[name]:
             st, until = "exhausted", rpd_reset
         elif (ps.get("cooldown_until") or 0) > now:
-            st, until = "cooling", ps["cooldown_until"]
+            st, until = ("exhausted" if BAD_REASONS.get(ps.get("reason") or "") == "exhausted" else "cooling"), ps["cooldown_until"]
         if not up and not local and st == "available":
             st = "down"   # the router does not answer and the history says nothing against it: not known to work
         providers.append({"id": name, "local": local, "limits": {"rpm": int(rpm) if rpm else None, "rpd": int(rpd) if rpd else None},

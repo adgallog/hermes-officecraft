@@ -6975,7 +6975,9 @@ var en = {
       usedNoLimit: (used) => `${used} today`,
       today: (ok, fail) => `today: ${ok} ✓ · ${fail} ✗`,
       backIn: (when) => `back in ${when}`,
-      again: "available again",
+      checking: "checking…",
+      pending: "pending",
+      noFactory: "No factory is configured, so there are no models to show here.",
       countdownLabel: (when) => `Back in ${when}`,
       tip: { context: (n) => `Context: ${n} tokens`, lastOk: (ago) => `Last success: ${ago}`, never: "No successes in the last 24 h", lastError: (text4) => `Last error: ${text4}`, tools: "Supports tools", vision: "Supports images", free: "Free tier" },
       free: "free",
@@ -8902,7 +8904,9 @@ var es = {
       usedNoLimit: (used) => `${used} hoy`,
       today: (ok, fail) => `hoy: ${ok} ✓ · ${fail} ✗`,
       backIn: (when) => `vuelve en ${when}`,
-      again: "disponible de nuevo",
+      checking: "comprobando…",
+      pending: "pendiente",
+      noFactory: "No hay ninguna fábrica configurada, así que aquí no hay modelos que mostrar.",
       countdownLabel: (when) => `Vuelve en ${when}`,
       tip: { context: (n) => `Contexto: ${n} tokens`, lastOk: (ago) => `Último acierto: ${ago}`, never: "Sin aciertos en las últimas 24 h", lastError: (text4) => `Último error: ${text4}`, tools: "Admite herramientas", vision: "Admite imágenes", free: "Nivel gratuito" },
       free: "gratis",
@@ -10830,7 +10834,9 @@ var fr = {
       usedNoLimit: (used) => `${used} aujourd'hui`,
       today: (ok, fail) => `aujourd'hui : ${ok} ✓ · ${fail} ✗`,
       backIn: (when) => `de retour dans ${when}`,
-      again: "de nouveau disponible",
+      checking: "vérification…",
+      pending: "en attente",
+      noFactory: "Aucune usine n'est configurée : il n'y a donc aucun modèle à afficher ici.",
       countdownLabel: (when) => `De retour dans ${when}`,
       tip: { context: (n) => `Contexte : ${n} jetons`, lastOk: (ago) => `Dernier succès : ${ago}`, never: "Aucun succès ces dernières 24 h", lastError: (text4) => `Dernière erreur : ${text4}`, tools: "Gère les outils", vision: "Gère les images", free: "Offre gratuite" },
       free: "gratuit",
@@ -25827,7 +25833,7 @@ var toAgent2 = (a) => ({
 });
 function toModelsView(raw) {
   if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
-  if (raw.configured === false) return { ok: true, configured: false };
+  if (raw.configured === false) return { ok: true, configured: false, stale: false, atMs: null, routerUp: false, providers: [], models: [], agents: [], windowHours: 24 };
   if (raw.ok !== true) return { ok: false, configured: raw.configured === true, reason: oneLine2(raw.reason).slice(0, 40) || "unknown" };
   const list = (v, map) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object").map(map) : [];
   return {
@@ -25970,13 +25976,10 @@ function useRoleName(t) {
 }
 var unitsOf = (t) => ({ d: t("ux.mod.unit.d"), h: t("ux.mod.unit.h"), min: t("ux.mod.unit.min"), s: t("ux.mod.unit.s") });
 var dayWords = (t) => ({ today: t("ux.mod.day.today"), tomorrow: t("ux.mod.day.tomorrow") });
-function Countdown({ untilMs, nowMs, status: status2, renew = false, t }) {
+function Countdown({ untilMs, nowMs, status: status2, renew = false, fetching = false, t }) {
   const left2 = remainingMs(untilMs, nowMs);
   if (left2 == null) return null;
-  if (left2 <= 0) return /* @__PURE__ */ jsxs28("span", { className: "oc-cd done", "data-cd": "done", children: [
-    /* @__PURE__ */ jsx31(Icon, { name: "check", size: 12 }),
-    t("ux.mod.again")
-  ] });
+  if (left2 <= 0) return /* @__PURE__ */ jsx31("span", { className: "oc-cd done", "data-cd": fetching ? "checking" : "pending", children: fetching ? t("ux.mod.checking") : t("ux.mod.pending") });
   const u = unitsOf(t);
   const text4 = remainingText(left2, u);
   const when = renew ? t("ux.mod.renews", text4) : t("ux.mod.backIn", text4);
@@ -25999,7 +26002,7 @@ function tipOf2(m, t) {
   if (m.free) lines.push(t("ux.mod.tip.free"));
   return lines.join("\n");
 }
-function ModelCard({ m, nowMs, selected, dim, onSelect, roleName, t }) {
+function ModelCard({ m, nowMs, fetching, selected, dim, onSelect, roleName, t }) {
   return /* @__PURE__ */ jsxs28("button", { type: "button", className: "oc-md", "data-model": m.id, "data-tone": m.tone, "data-status": m.status, "data-dim": dim ? "" : void 0, "aria-pressed": selected, title: tipOf2(m, t), onClick: () => onSelect(m.id), children: [
     /* @__PURE__ */ jsxs28("span", { className: "oc-md-top", children: [
       /* @__PURE__ */ jsx31("span", { className: "oc-md-dot", "aria-hidden": "true" }),
@@ -26009,17 +26012,17 @@ function ModelCard({ m, nowMs, selected, dim, onSelect, roleName, t }) {
     /* @__PURE__ */ jsx31("span", { className: "oc-md-st", children: t(`ux.mod.status.${m.status}`) }),
     /* @__PURE__ */ jsx31(Chips, { roles: m.roles, roleName }),
     /* @__PURE__ */ jsx31("span", { className: "oc-md-today ux-mono", children: t("ux.mod.today", m.todayOk, m.todayFail) }),
-    /* @__PURE__ */ jsx31(Countdown, { untilMs: m.untilMs, nowMs, status: m.status, renew: m.status === "exhausted", t })
+    /* @__PURE__ */ jsx31(Countdown, { untilMs: m.untilMs, nowMs, status: m.status, renew: m.status === "exhausted", fetching, t })
   ] });
 }
-function ProviderHead({ group, nowMs, t }) {
+function ProviderHead({ group, nowMs, fetching, t }) {
   const p = group.provider;
   return /* @__PURE__ */ jsxs28("h3", { className: "oc-pv-h", "data-tone": p ? toneOf(p.status) : "off", children: [
     /* @__PURE__ */ jsx31("span", { className: "oc-md-dot", "aria-hidden": "true" }),
     /* @__PURE__ */ jsx31("span", { className: "nm", children: t("ux.mod.provider", group.label, group.models.length) }),
     p ? /* @__PURE__ */ jsx31("span", { className: "ux-mono n", children: p.rpd ? t("ux.mod.used", p.usedToday, p.rpd) : p.local ? "" : t("ux.mod.usedNoLimit", p.usedToday) }) : null,
     p && p.rpd ? /* @__PURE__ */ jsx31("span", { className: "oc-meter", "aria-hidden": "true", children: /* @__PURE__ */ jsx31("i", { style: { width: `${Math.min(100, p.usedToday / p.rpd * 100)}%` } }) }) : null,
-    p && p.status === "exhausted" ? /* @__PURE__ */ jsx31(Countdown, { untilMs: p.untilMs ?? p.resetsAtMs, nowMs, status: "exhausted", renew: true, t }) : null
+    p && p.status === "exhausted" ? /* @__PURE__ */ jsx31(Countdown, { untilMs: p.untilMs ?? p.resetsAtMs, nowMs, status: "exhausted", renew: true, fetching, t }) : null
   ] });
 }
 function AgentRow({ a, byId, localOf, selected, dim, onAgent, onModel, picked, nowMs, scene, roleName, t }) {
@@ -26056,7 +26059,8 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
   const roleName = useRoleName(t);
   const seen = useRef21(/* @__PURE__ */ new Set());
   useEffect16(() => {
-    if (!data) return;
+    if (!data?.configured) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const keys = expiredKeys([...data.models, ...data.providers], nowMs, seen.current);
     if (!keys.length) return;
     if (seen.current.size > 400) seen.current.clear();
@@ -26081,7 +26085,8 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
   const setRole = (role) => setFilter((f) => ({ ...f, role: f.role === role ? "all" : role }));
   const setBucket = (bucket) => setFilter((f) => ({ ...f, bucket: f.bucket === bucket ? "all" : bucket }));
   const notes = quotaNotes(providers);
-  const down = data && !data.routerUp;
+  const live = Boolean(data?.configured);
+  const down = live && !data.routerUp;
   const soft = data && (data.stale || q.isError);
   return /* @__PURE__ */ jsxs28("section", { "data-models": true, "aria-label": t("ux.mod.region"), "aria-busy": q.isLoading ? "true" : void 0, children: [
     /* @__PURE__ */ jsxs28("div", { className: "ux-pbar", role: "group", "aria-label": t("ux.mod.filter.label"), children: [
@@ -26111,7 +26116,8 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
         /* @__PURE__ */ jsx31("p", { children: t("ux.mod.routerDownHint") })
       ] })
     ] }) : null,
-    data ? /* @__PURE__ */ jsxs28(Fragment20, { children: [
+    data && !data.configured ? /* @__PURE__ */ jsx31("p", { className: "ux-empty", "data-mod-nofactory": true, children: t("ux.mod.noFactory") }) : null,
+    live ? /* @__PURE__ */ jsxs28(Fragment20, { children: [
       /* @__PURE__ */ jsx31("div", { className: "oc-sum", role: "group", "aria-label": t("ux.mod.filter.status"), children: BUCKETS.map((b) => /* @__PURE__ */ jsxs28("button", { type: "button", className: "oc-big", "data-bucket": b, "data-zero": counts[b] ? void 0 : "", "aria-pressed": filter.bucket === b, title: t(`ux.mod.sumTip.${b}`), onClick: () => setBucket(b), children: [
         /* @__PURE__ */ jsx31("span", { className: "n ux-mono", children: counts[b] }),
         /* @__PURE__ */ jsx31("span", { className: "l", children: t(`ux.mod.sum.${b}`) })
@@ -26130,8 +26136,8 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
         /* @__PURE__ */ jsx31("h2", { className: "oc-sec", children: t("ux.mod.group.models") }),
         /* @__PURE__ */ jsx31("p", { className: "fine oc-hint", children: t("ux.mod.group.hint") }),
         groups.map((g) => /* @__PURE__ */ jsxs28("section", { className: "oc-pv", "data-provider": g.id, "aria-label": providerLabel(g.id), children: [
-          /* @__PURE__ */ jsx31(ProviderHead, { group: g, nowMs, t }),
-          /* @__PURE__ */ jsx31("div", { className: "oc-grid", children: g.models.map((m) => /* @__PURE__ */ jsx31(ModelCard, { m, nowMs, selected: sel?.kind === "model" && sel.id === m.id, dim: hl.on && !hl.models.has(m.id), onSelect: (id) => toggle("model", id), roleName, t }, m.id)) })
+          /* @__PURE__ */ jsx31(ProviderHead, { group: g, nowMs, fetching: q.isFetching, t }),
+          /* @__PURE__ */ jsx31("div", { className: "oc-grid", children: g.models.map((m) => /* @__PURE__ */ jsx31(ModelCard, { m, nowMs, fetching: q.isFetching, selected: sel?.kind === "model" && sel.id === m.id, dim: hl.on && !hl.models.has(m.id), onSelect: (id) => toggle("model", id), roleName, t }, m.id)) })
         ] }, g.id)),
         !groups.length ? /* @__PURE__ */ jsx31("p", { className: "ux-empty fine", children: t("ux.mod.empty") }) : null,
         data.agents.length ? /* @__PURE__ */ jsxs28(Fragment20, { children: [

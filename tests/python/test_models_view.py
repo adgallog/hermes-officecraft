@@ -133,7 +133,8 @@ def test_the_providers_daily_limit_exhausts_all_its_models_until_utc_midnight(tm
 def test_a_budget_cooldown_below_the_daily_limit_is_the_per_minute_window(tmp_path):
     snap = mv.build(make_root(tmp_path), NOW, stats(**{"nvidia:n/gamma": cand("nvidia:n/gamma", "cooldown")}))
     m = model(snap, "nvidia:n/gamma")
-    assert (m["status"], m["until"]) == ("busy", iso(NOW + 60))
+    assert (m["status"], m["until"]) == ("busy", None), "no invented countdown: it is not recomputed on each read"
+    assert "menos de un minuto" in m["reason"]
 
 
 def test_disabled_provider_and_the_neutral_reasons(tmp_path):
@@ -141,6 +142,7 @@ def test_disabled_provider_and_the_neutral_reasons(tmp_path):
     snap = mv.build(root, NOW, stats(**{"nvidia:n/gamma": cand("nvidia:n/gamma", "disabled", NOW + 7200)}))
     g = model(snap, "nvidia:n/gamma")
     assert (g["status"], g["until"]) == ("disabled", iso(NOW + 7200))
+    assert g["reason"] == "Clave rechazada", "the provider's stored reason, not the generic text"
     assert next(p for p in snap["providers"] if p["id"] == "nvidia")["status"] == "disabled"
 
 
@@ -245,3 +247,49 @@ def test_the_answer_is_cached_for_five_seconds(world, monkeypatch):
     assert mv.read(NOW + 4)["cached"] is True and len(calls) == 1
     assert mv.read(NOW + 6)["cached"] is False and len(calls) == 2
     mv.reset()
+
+
+def test_the_database_until_wins_over_the_routers_max_that_includes_a_week_long_incompatibility(tmp_path):
+    week = NOW + 7 * 86400
+    root = make_root(tmp_path, cand_state=[("nvidia:n/gamma", NOW + 90, "transient", None)], prov_state=[("openrouter", NOW + 600, "auth", None)])
+    snap = mv.build(root, NOW, stats(**{"nvidia:n/gamma": cand("nvidia:n/gamma", "cooldown", week),
+                                        "openrouter:a/alpha:free": cand("openrouter:a/alpha:free", "disabled", week)}))
+    assert model(snap, "nvidia:n/gamma")["until"] == iso(NOW + 90)
+    assert model(snap, "openrouter:a/alpha:free")["until"] == iso(NOW + 600)
+
+
+def test_a_provider_quota_cooldown_makes_the_provider_exhausted_with_its_until(tmp_path):
+    root = make_root(tmp_path, prov_state=[("nvidia", None, "quota_daily", NOW + 5000)])
+    snap = mv.build(root, NOW, stats())
+    p = next(p for p in snap["providers"] if p["id"] == "nvidia")
+    assert (p["status"], p["until"]) == ("exhausted", iso(NOW + 5000))
+    (tmp_path / "b").mkdir()
+    root2 = make_root(tmp_path / "b", prov_state=[("nvidia", None, "rate_limited", NOW + 50)])
+    assert next(p for p in mv.build(root2, NOW, stats())["providers"] if p["id"] == "nvidia")["status"] == "cooling"
+
+
+def test_router_bookkeeping_is_not_a_failure_and_the_newest_events_survive_a_cap(tmp_path, monkeypatch):
+    ev = [(NOW - 50 + i, "coding", "mole", "nvidia:n/gamma", o, None) for i, o in enumerate(["wait", "busy", "param_rejected", "ok", "transient"])]
+    snap = mv.build(make_root(tmp_path, events=ev), NOW, stats())
+    g = model(snap, "nvidia:n/gamma")
+    assert (g["today_ok"], g["today_fail"], g["last_outcome"]) == (1, 1, "transient")
+    monkeypatch.setattr(mv, "EVENTS_MAX", 2)
+    rows = mv.read_db(tmp_path / "state" / "router.sqlite3", NOW)["events"]
+    assert [r[4] for r in rows] == ["ok", "transient"], "the cap drops the oldest, and the rows come back in time order"
+
+
+def test_a_bad_port_and_the_proxy(monkeypatch):
+    assert mv.router_url({"settings": {"router_base_url": "http://127.0.0.1:99999/v1"}}) == mv.DEFAULT_URL
+    assert mv.router_url({"settings": {"router_base_url": "http://127.0.0.1:abc/v1"}}) == mv.DEFAULT_URL
+    seen = []
+
+    class Boom(Exception):
+        pass
+
+    def opener(*handlers):
+        seen.append([type(h).__name__ for h in handlers])
+        raise Boom
+
+    monkeypatch.setattr(mv, "build_opener", opener)
+    assert mv.fetch_stats("http://127.0.0.1:8800") is None
+    assert seen == [["ProxyHandler"]], "no proxy is ever used for the local router"

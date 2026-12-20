@@ -84,7 +84,7 @@ const toAgent = a => ({
 /** `GET /models` -> `{ ok, configured, ... }`; `configured: false` and `ok: false` are answers too (the page says which). */
 export function toModelsView(raw) {
   if (!raw || typeof raw !== 'object') return { ok: false, configured: false, reason: 'unreadable' }
-  if (raw.configured === false) return { ok: true, configured: false }
+  if (raw.configured === false) return { ok: true, configured: false, stale: false, atMs: null, routerUp: false, providers: [], models: [], agents: [], windowHours: 24 }
   if (raw.ok !== true) return { ok: false, configured: raw.configured === true, reason: oneLine(raw.reason).slice(0, 40) || 'unknown' }
   const list = (v, map) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').map(map) : [])
   return {

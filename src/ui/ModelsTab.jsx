@@ -36,10 +36,11 @@ const dayWords = t => ({ today: t('ux.mod.day.today'), tomorrow: t('ux.mod.day.t
  * The countdown of a model: a ring that empties and « vuelve en 04:37 ». It ticks from the page's clock (`nowMs`); at 0 it says « disponible de nuevo »
  * (the tab reads again by itself). A screen reader gets the time rounded to the minute, never a new text every second.
  */
-function Countdown({ untilMs, nowMs, status, renew = false, t }) {
+function Countdown({ untilMs, nowMs, status, renew = false, fetching = false, t }) {
   const left = remainingMs(untilMs, nowMs)
   if (left == null) return null
-  if (left <= 0) return <span className="oc-cd done" data-cd="done"><Icon name="check" size={12} />{t('ux.mod.again')}</span>
+  // ran out: the tab is reading again (« comprobando… »); if the answer has not changed it says « pendiente », never « available again » by itself
+  if (left <= 0) return <span className="oc-cd done" data-cd={fetching ? 'checking' : 'pending'}>{fetching ? t('ux.mod.checking') : t('ux.mod.pending')}</span>
   const u = unitsOf(t)
   const text = remainingText(left, u)
   const when = (renew ? t('ux.mod.renews', text) : t('ux.mod.backIn', text))
@@ -67,7 +68,7 @@ function tipOf(m, t) {
   return lines.join('\n')
 }
 
-function ModelCard({ m, nowMs, selected, dim, onSelect, roleName, t }) {
+function ModelCard({ m, nowMs, fetching, selected, dim, onSelect, roleName, t }) {
   return (
     <button type="button" className="oc-md" data-model={m.id} data-tone={m.tone} data-status={m.status} data-dim={dim ? '' : undefined} aria-pressed={selected} title={tipOf(m, t)} onClick={() => onSelect(m.id)}>
       <span className="oc-md-top">
@@ -78,12 +79,12 @@ function ModelCard({ m, nowMs, selected, dim, onSelect, roleName, t }) {
       <span className="oc-md-st">{t(`ux.mod.status.${m.status}`)}</span>
       <Chips roles={m.roles} roleName={roleName} />
       <span className="oc-md-today ux-mono">{t('ux.mod.today', m.todayOk, m.todayFail)}</span>
-      <Countdown untilMs={m.untilMs} nowMs={nowMs} status={m.status} renew={m.status === 'exhausted'} t={t} />
+      <Countdown untilMs={m.untilMs} nowMs={nowMs} status={m.status} renew={m.status === 'exhausted'} fetching={fetching} t={t} />
     </button>
   )
 }
 
-function ProviderHead({ group, nowMs, t }) {
+function ProviderHead({ group, nowMs, fetching, t }) {
   const p = group.provider
   return (
     <h3 className="oc-pv-h" data-tone={p ? toneOf(p.status) : 'off'}>
@@ -91,7 +92,7 @@ function ProviderHead({ group, nowMs, t }) {
       <span className="nm">{t('ux.mod.provider', group.label, group.models.length)}</span>
       {p ? <span className="ux-mono n">{p.rpd ? t('ux.mod.used', p.usedToday, p.rpd) : p.local ? '' : t('ux.mod.usedNoLimit', p.usedToday)}</span> : null}
       {p && p.rpd ? <span className="oc-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (p.usedToday / p.rpd) * 100)}%` }} /></span> : null}
-      {p && p.status === 'exhausted' ? <Countdown untilMs={p.untilMs ?? p.resetsAtMs} nowMs={nowMs} status="exhausted" renew t={t} /> : null}
+      {p && p.status === 'exhausted' ? <Countdown untilMs={p.untilMs ?? p.resetsAtMs} nowMs={nowMs} status="exhausted" renew fetching={fetching} t={t} /> : null}
     </h3>
   )
 }
@@ -142,7 +143,8 @@ export function ModelsTab({ models: view, sceneBy = null, t }) {
   const seen = useRef(new Set())
   // a countdown that ran out: read again, once for each (the page does not wait for the next poll)
   useEffect(() => {
-    if (!data) return
+    if (!data?.configured) return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return   // nobody sees it: the next tick after the window is back reads
     const keys = expiredKeys([...data.models, ...data.providers], nowMs, seen.current)
     if (!keys.length) return
     if (seen.current.size > 400) seen.current.clear()
@@ -167,7 +169,8 @@ export function ModelsTab({ models: view, sceneBy = null, t }) {
   const setRole = role => setFilter(f => ({ ...f, role: f.role === role ? 'all' : role }))
   const setBucket = bucket => setFilter(f => ({ ...f, bucket: f.bucket === bucket ? 'all' : bucket }))
   const notes = quotaNotes(providers)
-  const down = data && !data.routerUp
+  const live = Boolean(data?.configured)
+  const down = live && !data.routerUp
   const soft = data && (data.stale || q.isError)
   return (
     <section data-models aria-label={t('ux.mod.region')} aria-busy={q.isLoading ? 'true' : undefined}>
@@ -194,7 +197,8 @@ export function ModelsTab({ models: view, sceneBy = null, t }) {
           <Icon name="crit" size={16} /><div><b>{t('ux.mod.routerDown')}</b><p>{t('ux.mod.routerDownHint')}</p></div>
         </div>
       ) : null}
-      {data ? (
+      {data && !data.configured ? <p className="ux-empty" data-mod-nofactory>{t('ux.mod.noFactory')}</p> : null}
+      {live ? (
         <>
           <div className="oc-sum" role="group" aria-label={t('ux.mod.filter.status')}>
             {BUCKETS.map(b => (
@@ -219,9 +223,9 @@ export function ModelsTab({ models: view, sceneBy = null, t }) {
               <p className="fine oc-hint">{t('ux.mod.group.hint')}</p>
               {groups.map(g => (
                 <section key={g.id} className="oc-pv" data-provider={g.id} aria-label={providerLabel(g.id)}>
-                  <ProviderHead group={g} nowMs={nowMs} t={t} />
+                  <ProviderHead group={g} nowMs={nowMs} fetching={q.isFetching} t={t} />
                   <div className="oc-grid">
-                    {g.models.map(m => <ModelCard key={m.id} m={m} nowMs={nowMs} selected={sel?.kind === 'model' && sel.id === m.id} dim={hl.on && !hl.models.has(m.id)} onSelect={id => toggle('model', id)} roleName={roleName} t={t} />)}
+                    {g.models.map(m => <ModelCard key={m.id} m={m} nowMs={nowMs} fetching={q.isFetching} selected={sel?.kind === 'model' && sel.id === m.id} dim={hl.on && !hl.models.has(m.id)} onSelect={id => toggle('model', id)} roleName={roleName} t={t} />)}
                   </div>
                 </section>
               ))}

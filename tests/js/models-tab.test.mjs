@@ -57,7 +57,7 @@ test('the models tab comes after the factory and the designs', () => {
 })
 
 test('toModelsView cleans the answer and keeps « not configured » and « failed » apart', () => {
-  assert.deepEqual(toModelsView({ ok: true, configured: false }), { ok: true, configured: false })
+  assert.deepEqual([toModelsView({ ok: true, configured: false }).ok, toModelsView({ ok: true, configured: false }).configured], [true, false])
   assert.deepEqual(toModelsView({ ok: false, configured: true, reason: 'OperationalError' }), { ok: false, configured: true, reason: 'OperationalError' })
   assert.equal(toModelsView(null).ok, false)
   assert.equal(view.ok && view.routerUp, true)
@@ -222,4 +222,23 @@ test('the tab\'s buttons and countdowns are announced properly', () => {
   assert.match(ui, /role="timer" aria-live="off" aria-label=/, 'the countdown is not announced each second')
   assert.match(ui, /<button type="button" className="oc-md"/)
   assert.doesNotMatch(src('src/ui/ModelsTab.jsx'), /\bfetch\(|setInterval\([^)]*refetch/, 'the clock ticks, the data does not')
+})
+
+test('« no factory » is an answer with empty lists, never a missing field the tab would trip on', () => {
+  const off = toModelsView({ ok: true, configured: false })
+  assert.deepEqual([off.ok, off.configured, off.routerUp, off.providers, off.models, off.agents], [true, false, false, [], [], []])
+  assert.deepEqual(summarize(off.models), { available: 0, busy: 0, exhausted: 0, down: 0, off: 0 })
+  const ui = src('src/ui/ModelsTab.jsx')
+  assert.match(ui, /if \(!data\?\.configured\) return/, 'the expiry effect does nothing without a factory')
+  assert.match(ui, /const down = live && !data\.routerUp/, 'no router-down banner for « no factory »')
+  assert.match(ui, /data-mod-nofactory/)
+  for (const code of ['es', 'en', 'fr']) assert.ok(messages[code].ux.mod.noFactory)
+})
+
+test('a hidden window does not read again; a countdown at 0 says it is checking, then pending', () => {
+  const ui = src('src/ui/ModelsTab.jsx')
+  assert.match(ui, /document\.visibilityState === 'hidden'\) return/)
+  assert.match(ui, /fetching \? t\('ux\.mod\.checking'\) : t\('ux\.mod\.pending'\)/)
+  assert.doesNotMatch(ui, /ux\.mod\.again/, 'it never claims « available again » by itself')
+  for (const code of ['es', 'en', 'fr']) assert.ok(messages[code].ux.mod.checking && messages[code].ux.mod.pending)
 })

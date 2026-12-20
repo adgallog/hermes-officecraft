@@ -61,7 +61,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs", "models"] if factory_view.configured() else [])],   # `factory`, `designs`: only when a factory is found (the page shows their tabs then)
+        "reads": [*READS, *(["factory", "designs", "models"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
