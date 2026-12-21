@@ -7,6 +7,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An **Aprendizaje** page in the sidebar (only while a factory is configured): one tab per factory agent plus one for the whole factory, with the scorecard tiles and their 7-day trends, the owner's own instructions, the lessons proposed for review (approve, reject, edit and approve), the active ones (retire, edit, "se repitió N veces" when a lesson did not stick) and a collapsed history. Every change is one small command file written into the factory's `state/commands/` (`POST /learning/command`: closed set of operations, text of 1 to 300 characters, agent of the roster, at most 30 a minute); the lesson says "pendiente" until the factory applies it, and a failed command shows its error text. The read is `GET /learning` (`learning` in `/health` `reads`).
 - An **En curso** page in the sidebar (only useful while a factory is configured): one tab per factory agent, working agents first, showing the card, its slice, the model, the time left, the latest steps, the files touched and the commits ahead of `main`. Read-only (`GET /work`, announced in `reads` as `work`).
 - A **Modelos** tab on the Panel page (only while a factory is configured): which model each Fábrica agent used in the last 24 hours, which models are available, busy, out of quota or down, and a live countdown on each one until its quota or cooldown ends. Read-only, from the router's `/stats` and its database (`GET /models`, announced in `reads` as `models`).
 

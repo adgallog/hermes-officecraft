@@ -15,6 +15,8 @@
 - ``GET /designs`` / ``GET /designs/{slug}/file?path=`` : the design files of the factory's products (mockups, gallery, assets, docs) and the design gate,
   and ONE of those files (``designs.py``: confined to ``products/<slug>/design`` and ``docs/design``); announced in ``reads`` only when a factory is configured.
 - ``GET /models`` : the factory router's models, their status, quota countdowns and who used what (``models_view.py``); announced in ``reads`` only when a factory is configured.
+- ``GET /learning`` and ``POST /learning/command`` : the lessons, scorecard and pending commands of the factory's agents, and the owner's commands
+  (one small file into ``state/commands/``; ``learning_view.py``); same condition.
 - ``GET /work`` : what each factory agent is doing now: card, slice, model, worktree files and commits, latest steps (``work_view.py``); same condition.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
@@ -44,7 +46,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, designs, factory_view, llm, models_view, notify, orders, replay, sprites, usage, work_view
+from . import __version__, audit, campaign, designs, factory_view, learning_view, llm, models_view, notify, orders, replay, sprites, usage, work_view
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -63,7 +65,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs", "models", "work"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
+        "reads": [*READS, *(["factory", "designs", "models", "work", "learning"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -159,6 +161,22 @@ def get_work() -> dict:
     """The « En curso » page: what each agent of the factory is doing right now (card, slice, model, worktree, latest steps; ``work_view.py``).
     Read-only; cached 5 s; ``{ok: true, configured: false}`` with no factory."""
     return {"at": time.time(), **work_view.read()}
+
+
+@router.get("/learning")
+def get_learning() -> dict:
+    """The « Aprendizaje » page: the factory's lessons, its scorecard and the commands waiting or failed (``learning_view.py``). Read-only;
+    ``{ok: true, configured: false}`` with no factory; ``has_data: false`` while the factory has no lessons table or scorecard yet."""
+    return {"at": time.time(), **learning_view.read()}
+
+
+@router.post("/learning/command")
+async def post_learning_command(request: Request) -> JSONResponse:
+    """One command of the owner for a lesson (approve, reject, retire, reactivate, edit, add, pin, unpin, delete): validated, then written as ONE
+    file into the factory's ``state/commands/``, which the factory applies. Nothing else is written."""
+    cmd = await _read_body(request, learning_view.CommandIn, learning_view.MAX_BODY_BYTES)
+    status, body = await run_in_threadpool(learning_view.run_command, cmd)
+    return JSONResponse(body, status_code=status)
 
 
 @router.get("/designs/{slug}/file")

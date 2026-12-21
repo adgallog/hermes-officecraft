@@ -4,3 +4,4 @@ export const ROUTE = '/officecraft'
 export const PANEL_ROUTE = '/panel-officecraft'
 /** The « En curso » page: what each factory agent is doing right now, one tab per agent. */
 export const WORK_ROUTE = '/en-curso-officecraft'
+export const LEARN_ROUTE = '/aprendizaje-officecraft'

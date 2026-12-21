@@ -4,7 +4,7 @@
  */
 import { PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, host } from '@hermes/plugin-sdk'
 
-import { PANEL_ROUTE, PLUGIN_ID, ROUTE, WORK_ROUTE } from './constants.js'
+import { LEARN_ROUTE, PANEL_ROUTE, PLUGIN_ID, ROUTE, WORK_ROUTE } from './constants.js'
 import { resolveLocale } from './core/locale.js'
 import { translate } from './core/translate.js'
 import { initApprovals } from './data/approvals.js'
@@ -12,6 +12,7 @@ import { initLlm } from './data/llm.js'
 import { initNotify } from './data/notify.js'
 import { $languagePref, initPrefs } from './data/prefs.js'
 import { messages } from './i18n/index.js'
+import { LearningPage } from './ui/LearningPage.jsx'
 import { OfficePage } from './ui/OfficePage.jsx'
 import { PanelPage } from './ui/PanelPage.jsx'
 import { SettingsPage } from './ui/SettingsPage.jsx'
@@ -41,6 +42,7 @@ export default {
     register({ id: 'page', area: ROUTES_AREA, data: { path: ROUTE }, render: () => <OfficePage ctx={ctx} /> })
     register({ id: 'panel', area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => <PanelPage ctx={ctx} /> })
     register({ id: 'work', area: ROUTES_AREA, data: { path: WORK_ROUTE }, render: () => <WorkPage ctx={ctx} /> })
+    register({ id: 'learn', area: ROUTES_AREA, data: { path: LEARN_ROUTE }, render: () => <LearningPage ctx={ctx} /> })
     register({ id: 'chip', area: STATUSBAR_AREAS?.right, order: 140, render: () => <StatusChip /> })
     if (typeof ctx.registerSettingsPage === 'function') {
       ctx.registerSettingsPage({ id: 'settings', title: 'Officecraft', icon: 'organization', render: () => <SettingsPage /> })
@@ -59,6 +61,7 @@ export default {
         register({ id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: t('nav'), codicon: 'organization' } }),
         register({ id: 'nav-panel', area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t('navPanel'), codicon: 'layout-panel' } }),
         register({ id: 'nav-work', area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t('navWork'), codicon: 'pulse' } }),
+        register({ id: 'nav-learn', area: SIDEBAR_NAV_AREA, data: { path: LEARN_ROUTE, label: t('navLearn'), codicon: 'lightbulb' } }),
         register({
           id: 'open',
           area: PALETTE_AREA,
@@ -87,6 +90,16 @@ export default {
             label: t('paletteWork'),
             keywords: ['officecraft', 'work', 'in progress', 'agents', 'en curso', 'trabajando', 'agentes', 'en cours'],
             run: () => host.navigate(WORK_ROUTE)
+          }
+        }),
+        register({
+          id: 'open-learn',
+          area: PALETTE_AREA,
+          data: {
+            id: `${PLUGIN_ID}.open-learn`,
+            label: t('paletteLearn'),
+            keywords: ['officecraft', 'learning', 'lessons', 'agents', 'aprendizaje', 'lecciones', 'agentes', 'apprentissage', 'leçons'],
+            run: () => host.navigate(LEARN_ROUTE)
           }
         })
       ]
