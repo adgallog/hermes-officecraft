@@ -52,7 +52,8 @@ const toDecision = d => {
   const files = d.files && typeof d.files === 'object' ? d.files : {}
   return {
     id: `${board}/${card}`, board, card, type: d.type, gate: oneLine(d.gate) || null, product: slug(d.product), productName: line(d.productName, 80) || board,
-    paused: d.paused === true, sinceMs: ms(d.since), title: line(d.title, 200) || card, question: line(d.question, 400),
+    paused: d.paused === true, rev: typeof d.rev === 'string' && /^[0-9a-f]{16}$/.test(d.rev) ? d.rev : null,
+    alerts: (Array.isArray(d.alerts) ? d.alerts : []).filter(a => typeof a === 'string' && /^t_[0-9a-f]{8}$/.test(a)), sinceMs: ms(d.since), title: line(d.title, 200) || card, question: line(d.question, 400),
     detail: multiline(d.detail, 1500), byAgent: d.detailAuthor !== 'factory', warning: line(d.warning, 500) || null,
     options: list(d.options).map(o => ({ id: str(o.id), label: line(o.label, 60), effect: line(o.effect, 400), needsText: o.needsText === true })).filter(o => o.id),
     shots: { design: toShots(files.designShots), app: toShots(files.appShots) },
@@ -86,7 +87,7 @@ export function toDigest(raw) {
     hours: count(raw.hours) || 24,
     groups,
     projects: list(raw.projects).filter(p => slug(p.slug)).map(p => ({ slug: p.slug, name: line(p.name, 80) || p.slug, paused: p.paused === true, pausedSinceMs: ms(p.pausedSince), pauseReason: line(p.pauseReason) })),
-    jobs: list(raw.jobs).filter(j => slug(j.slug) && (j.verb === 'pause_product' || j.verb === 'resume_product')).map(j => ({ slug: j.slug, verb: j.verb, running: j.state === 'running', startedMs: ms(j.startedAt), reason: line(j.reason, 40) || null }))
+    jobs: list(raw.jobs).filter(j => slug(j.slug) && ['pause_product', 'resume_product', 'cancel_product'].includes(j.verb)).map(j => ({ slug: j.slug, verb: j.verb, running: j.state === 'running', startedMs: ms(j.startedAt), reason: line(j.reason, 40) || null }))
   }
 }
 
@@ -103,7 +104,7 @@ export const toImage = raw => (raw?.ok === true && typeof raw.dataUrl === 'strin
 /** The rows of the decisions tab that a panel decision replaces (same board and card): never the same question twice. */
 export function withoutCovered(rowsOfTab, decisions) {
   if (!decisions?.length) return rowsOfTab
-  const covered = new Set(decisions.map(d => d.id))
+  const covered = new Set(decisions.flatMap(d => [d.id, ...d.alerts.map(a => `factory/${a}`)]))
   return rowsOfTab.filter(r => {
     const c = r.card ?? r.factory
     return !c || !covered.has(`${c.board}/${c.id}`)
@@ -121,7 +122,9 @@ export const verbOf = (decision, option) => (decision.type === 'gate' && option.
 export function optionOrder(decision, option, words) {
   const verb = verbOf(decision, option)
   const fields = {
-    board: decision.board, task: decision.card, code: `« ${decision.productName}: ${decision.title} »`, label: words.label, effect: words.effect,
+    board: decision.board, task: decision.card, panel: true, rev: decision.rev, code: decision.productName, label: words.label, effect: words.effect,
+    // what the confirmation asks: the decision's own title for « approve », else the option and the project
+    heading: verb === 'approve_gate' ? decision.title : `${words.label}: ${decision.productName}`,
     ...(decision.warning ? { warning: decision.warning } : {}), ...(option.id === 'cancel' ? { strong: true } : {})
   }
   return { verb, fields: verb === 'decide' ? { ...fields, option: option.id, needsText: option.needsText } : fields }

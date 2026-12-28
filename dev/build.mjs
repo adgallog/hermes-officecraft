@@ -4,6 +4,7 @@
 // package.json and never asks users to install Node deps: the bundle is committed.
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -33,7 +34,7 @@ export function options(outfile = 'desktop/plugin.js') {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await build(options())
   console.log('built desktop/plugin.js')
 }

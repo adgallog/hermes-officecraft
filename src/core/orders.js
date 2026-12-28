@@ -100,7 +100,8 @@ export const REASONS = Object.freeze([
   // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
   'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done', 'alert_card',
   // the owner's panel
-  'factory_missing', 'factory_version', 'factory_error', 'unknown_decision', 'unknown_option', 'unknown_product', 'unknown_idea', 'idea_state'
+  'factory_missing', 'factory_version', 'factory_error', 'unknown_decision', 'unknown_option', 'unknown_product', 'unknown_idea', 'idea_state',
+  'decision_changed', 'half_done'
 ])
 const REASON_SET = new Set(REASONS)
 export const reasonOf = code => (REASON_SET.has(code) ? code : 'unknown')
@@ -125,7 +126,7 @@ export function classifyError(error) {
 export function orderBody(order) {
   if (order.verb === 'campaign') return order.body   // the closed body `toRequest` built (src/core/campaign.js), held by the order for its 6 s only
   const body = { id: order.id, verb: order.verb }
-  for (const k of ['board', 'task', 'product', 'idea', 'option']) if (order[k]) body[k] = order[k]
+  for (const k of ['board', 'task', 'product', 'idea', 'option', 'rev']) if (order[k]) body[k] = order[k]
   if (ORDERS[order.verb]?.text || ORDERS[order.verb]?.inline || order.needsText) body.text = String(order.text ?? '')
   return body
 }
@@ -170,6 +171,11 @@ export function readAnswer(body) {
  */
 export const IDLE = Object.freeze({ phase: 'idle', order: null, sendAt: null, left: 0, answer: null, outcome: null, notice: null })
 
+/** The text typed for an answer that was not run because the decision changed: given back to the same button of the same card. */
+const keptKey = o => `${o.board}/${o.task}/${o.verb}/${o.option || ''}`
+const keep = kept => (kept ? { kept } : {})
+/** What only the orders of the owner's panel carry, when they do. */
+const panelFacts = o => ({ ...(o.panel ? { panel: true } : {}), ...(o.option ? { option: o.option } : {}) })
 const CHOICE_LIST = ['deny', 'once', 'session', 'always']
 const BUSY = new Set(['counting', 'sending', 'verifying'])
 export const isBusy = state => BUSY.has(state.phase)
@@ -214,7 +220,8 @@ export function orderReducer(state, action) {
       if (!spec?.writes) return refuse('not_an_order')
       if (isBusy(state)) return refuse('busy')   // the second order is refused, the first one is untouched
       const wantsText = spec.text || o.needsText === true
-      const base = { ...IDLE, order: { ...o, text: wantsText ? '' : spec.inline ? clampText(o.text) : undefined } }
+      const given = state.kept && state.kept.key === keptKey(o) ? state.kept.text : null
+      const base = { ...IDLE, ...keep(given === null ? state.kept : null), order: { ...o, text: wantsText ? given ?? '' : spec.inline ? clampText(o.text) : undefined } }
       if (spec.inline && !textReady(o.text)) return refuse('empty_text')
       if (o.verb === 'approval') {
         if (!CHOICE_LIST.includes(o.choice)) return refuse('not_an_order')
@@ -239,7 +246,7 @@ export function orderReducer(state, action) {
       return { ...state, phase: 'confirm', notice: null }
     case 'back':
       if (state.phase !== 'confirm') return refuse('wrong_phase')
-      return ORDERS[state.order.verb].text || state.order.needsText ? { ...state, phase: 'draft', notice: null } : { ...IDLE }
+      return ORDERS[state.order.verb].text || state.order.needsText ? { ...state, phase: 'draft', notice: null } : { ...IDLE, ...keep(state.kept) }
     case 'confirm':
       // the explicit confirmation of a final order; nothing leaves without it
       if (state.phase !== 'confirm') return refuse('wrong_phase')
@@ -252,7 +259,15 @@ export function orderReducer(state, action) {
     }
     case 'cancel':
       if (!isCancellable(state)) return refuse(state.phase === 'idle' || state.phase === 'done' ? 'wrong_phase' : 'too_late')
-      return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state.order.verb, board: state.order.board, task: state.order.task, code: state.order.code, choice: state.order.choice, agent: state.order.agent, title: state.order.title, label: state.order.label, product: state.order.product, idea: state.order.idea, wasCounting: state.phase === 'counting' } }
+      return { ...IDLE, ...keep(state.kept), outcome: { ...panelFacts(state.order), cancelled: true, reason: action.reason ?? null, verb: state.order.verb, board: state.order.board, task: state.order.task, code: state.order.code, choice: state.order.choice, agent: state.order.agent, title: state.order.title, label: state.order.label, product: state.order.product, idea: state.order.idea, wasCounting: state.phase === 'counting' } }
+    case 'changed': {   // what the panel read changed while the owner was answering it: the answer is closed, what was typed is kept
+      const o = state.order
+      if (!o?.rev || !isCancellable(state)) return refuse('wrong_phase')
+      return {
+        ...IDLE, ...keep(o.text ? { key: keptKey(o), text: o.text } : state.kept),
+        outcome: { ...panelFacts(o), cancelled: false, ok: false, reason: 'decision_changed', verb: o.verb, board: o.board, task: o.task, code: o.code, label: o.label, audited: true, liveOk: true }
+      }
+    }
     case 'answered':
       if (state.phase !== 'sending') return refuse('wrong_phase')
       if (!action.answer || typeof action.answer !== 'object') return refuse('wrong_phase')   // no answer is not an answer (`failed` says a call failed)
@@ -274,9 +289,11 @@ export function orderReducer(state, action) {
       const unlisted = recruit && a.ok && action.present === false
       return {
         ...IDLE,
+        ...keep(a.reason === 'decision_changed' && o.text ? { key: keptKey(o), text: o.text } : state.kept),
         phase: 'done',
         order: { ...o, text: undefined, draft: undefined, body: undefined, description: undefined },   // the text of a comment, the draft of a recruitment, the body of a campaign (titles, instructions) and a revised description are dropped the moment it has left
         outcome: {
+          ...panelFacts(o),
           cancelled: false, ok: a.ok && !stuck && !unlisted, reason: stuck ? 'still_pending' : unlisted ? (revise ? 'not_applied' : o.verb === 'recruitModel' ? 'model_not_read' : 'not_listed') : a.reason, verb: o.verb, board: o.board, task: o.task, code: o.code,
           choice: o.choice, agent: o.agent, title: o.title, label: o.label, product: o.product, idea: o.idea, started: a.started === true, gone: o.verb === 'approval' ? (action.gone ?? null) : null,
           present: recruit ? (action.present ?? null) : null, detail: a.detail ?? null,
@@ -288,7 +305,7 @@ export function orderReducer(state, action) {
     case 'restoreLeft':   // an order the other page left behind, read once this page is mounted (an effect: the other page's cleanup has run by then)
       return state.phase === 'idle' && action.outcome ? { ...state, outcome: action.outcome } : state
     case 'dismiss':
-      return state.phase === 'done' || state.phase === 'idle' ? { ...IDLE } : refuse('busy')
+      return state.phase === 'done' || state.phase === 'idle' ? { ...IDLE, ...keep(state.kept) } : refuse('busy')
     default:
       return state
   }

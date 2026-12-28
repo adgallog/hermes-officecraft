@@ -102,6 +102,6 @@ test('every verb, reason and option of the panel has words in the three language
 test('what the factory wrote is never markup, a link or a button name', () => {
   const panel = src('src/ui/OwnerPanel.jsx')
   assert.doesNotMatch(panel, /dangerouslySetInnerHTML|innerHTML|href=/)
-  assert.match(panel, /<pre className="oc-quote">\{d\.detail\}<\/pre>/)
+  assert.match(panel, /<pre className="oc-quote" tabIndex=\{0\}>\{d\.detail\}<\/pre>/)
   assert.match(src('src/ui/Orders.jsx'), /data-order-warning/)
 })

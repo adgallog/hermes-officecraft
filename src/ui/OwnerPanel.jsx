@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { DEVICES, DIGEST_GROUPS, IDEA_MAX, OPTION_KEYS, optionOrder, ordersDecision, shotCount } from '../core/owner.js'
 import { ORDERS, isBusy } from '../core/orders.js'
@@ -6,7 +6,7 @@ import { useOwnerImage } from '../data/owner.js'
 import { Dlg, DlgIcon } from './DialogKit.jsx'
 import { useVisible } from './DesignMockups.jsx'
 import { escapeCloses } from './dialogKeys.js'
-import { OrderSlot, RiskDot } from './Orders.jsx'
+import { OrderSlot, RiskDot, reasonText } from './Orders.jsx'
 
 /*
  * The owner's panel inside the Decisions tab: what needs a decision, what happened, the projects (pause / resume) and the ideas. Every text
@@ -88,31 +88,45 @@ function Lightbox({ ctx, shots, index, onIndex, onClose, t }) {
   )
 }
 
-/** The screenshots of a decision, phone and computer side by side (the first ones; the large view walks through all). */
+/** The screenshots of a decision: one picture per device side by side; the large view walks through all of them. */
 function Shots({ ctx, decision, kind, t }) {
   const shots = decision.shots[kind]
   const [view, setView] = useState(null)
+  const opener = useRef(null)
   if (!shotCount(shots)) return null
   const all = DEVICES.flatMap(device => shots[device].map((src, i) => ({ src, device, alt: t('own.shots.alt', `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })))
+  const close = () => { setView(null); setTimeout(() => opener.current?.focus()) }   // back to the picture that opened it
   return (
     <div data-shots={kind}>
       <h4>{t(`own.shots.${kind}`)}</h4>
       <div className="oc-shots">
-        {DEVICES.filter(d => shots[d].length).map(device => (
-          <div key={device} className={`dev ${device}`} data-device={device}>
-            <span className="fine">{t(`own.shots.${device}`)} ({shots[device].length})</span>
-            {all.filter(s => s.device === device).slice(0, 2).map(s => <Thumb key={s.src} ctx={ctx} src={s.src} alt={s.alt} onOpen={() => setView(all.indexOf(s))} t={t} />)}
-          </div>
-        ))}
+        {DEVICES.filter(d => shots[d].length).map(device => {
+          const first = all.find(s => s.device === device)
+          return (
+            <div key={device} className={`dev ${device}`} data-device={device}>
+              <span className="fine">{t(`own.shots.${device}`)} ({shots[device].length})</span>
+              <Thumb ctx={ctx} src={first.src} alt={first.alt} onOpen={e => { opener.current = e.currentTarget; setView(all.indexOf(first)) }} t={t} />
+            </div>
+          )
+        })}
       </div>
-      {view != null ? <Lightbox ctx={ctx} shots={all} index={view} onIndex={setView} onClose={() => setView(null)} t={t} /> : null}
+      {view != null ? <Lightbox ctx={ctx} shots={all} index={view} onIndex={setView} onClose={close} t={t} /> : null}
     </div>
   )
 }
 
-export function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesigns, t }) {
+/** What a pause, a resume or a cancel running in the background is at, or why it failed. */
+function Job({ job, nowMs, t }) {
+  if (!job) return null
+  return job.running
+    ? <p className="fine" role="status" data-job="running"><span className="ux-spin" aria-hidden="true" /> {t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1000)))}</p>
+    : <p className="note" role="alert" data-job="failed">{t('own.job.failed', t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason))}</p>
+}
+
+export function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, onDesigns, t }) {
   const titleId = useId()
   const options = d.options.filter(o => writes.includes(optionOrder(d, o, {}).verb))
+  const answering = Boolean(orders?.state.order && ordersDecision(orders.state.order, d) && ['draft', 'confirm'].includes(orders.state.phase))
   return (
     <li className="oc-dec" data-owner-decision={d.id} data-kind={d.type} aria-labelledby={titleId}>
       <div className="top">
@@ -121,66 +135,71 @@ export function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesig
         {d.paused ? <span className="oc-badge" data-paused>{t('own.paused')}</span> : null}
       </div>
       <p className="q" id={titleId}>{d.question}</p>
+      {d.warning ? <p className="oc-warnline" data-warning>{d.warning}</p> : null}
       {d.detail ? (
         <div data-detail={d.byAgent ? 'agent' : 'factory'}>
           <p className="fine">{t(d.byAgent ? 'own.agentSays' : 'own.detail')}</p>
-          <pre className="oc-quote">{d.detail}</pre>
+          <pre className="oc-quote" tabIndex={0}>{d.detail}</pre>
         </div>
       ) : null}
+      <Shots ctx={ctx} decision={d} kind="design" t={t} />
+      <Shots ctx={ctx} decision={d} kind="app" t={t} />
       {d.features.length ? (
-        <div data-features>
-          <h4>{t('own.features', d.features.length)}</h4>
+        <details data-features>
+          <summary>{t('own.features', d.features.length)}</summary>
           <ul>
             {d.features.map((f, i) => (
               <li key={i} className="oc-effects"><b>{f.name}</b> <span className="fine">({t(f.must ? 'own.must' : 'own.later')})</span>{f.description ? <><br />{f.description}</> : null}</li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
-      <Shots ctx={ctx} decision={d} kind="design" t={t} />
-      <Shots ctx={ctx} decision={d} kind="app" t={t} />
-      {d.documents.length ? <p className="fine" data-documents>{t('own.documents', d.documents.join(', '))}</p> : null}
-      {d.gallery && onDesigns ? <button type="button" className="ux-lnk" data-open-designs onClick={() => onDesigns(d.product)}>{t('own.seeDesigns')}</button> : null}
-      {d.options.length ? (
-        <div>
-          <h4>{t('own.effects')}</h4>
-          <ul className="oc-effects">
-            {d.options.map(o => { const w = optionWords(o, t); return <li key={o.id}><b>{w.label}:</b> {w.effect}</li> })}
-          </ul>
-        </div>
+      {d.documents.length ? (
+        <details data-documents>
+          <summary>{t('own.documentsTitle', d.documents.length)}</summary>
+          <p className="fine">{d.documents.join(', ')}</p>
+        </details>
       ) : null}
-      {d.warning ? <p className="oc-warnline" data-warning>{d.warning}</p> : null}
-      {orders ? (
-        <>
-          {!(orders.state.order && ordersDecision(orders.state.order, d) && ['draft', 'confirm'].includes(orders.state.phase)) ? (
-            <div className="oc-acts" role="group" aria-label={t('orders.group', d.title)}>
-              {options.map(o => {
-                const words = optionWords(o, t)
-                const { verb, fields } = optionOrder(d, o, words)
-                return <OrderButton key={o.id} verb={verb} label={words.label} t={t} orders={orders} data-option={o.id}
+      {d.gallery && onDesigns ? <button type="button" className="ux-lnk oc-more" data-open-designs onClick={() => onDesigns(d.product)}>{t('own.seeDesigns')}</button> : null}
+      <Job job={job} nowMs={nowMs} t={t} />
+      {orders && !answering && !job?.running ? (
+        <ul className="oc-opts" role="group" aria-label={t('orders.group', d.title)}>
+          {options.map(o => {
+            const words = optionWords(o, t)
+            const { verb, fields } = optionOrder(d, o, words)
+            return (
+              <li key={o.id}>
+                <OrderButton verb={verb} label={words.label} t={t} orders={orders} data-option={o.id} data-board={d.board} data-card={d.card}
                   className={o.id === 'cancel' ? 'danger' : o.id === 'approve' || o.id === 'accept' || o.id === 'answer' ? 'pri' : ''}
                   onClick={() => orders.requestOwner(verb, fields)} />
-              })}
-            </div>
-          ) : null}
-          <OrderSlot id={d.card} orders={orders} match={o => ordersDecision(o, d)} t={t} />
-        </>
+                <span className="oc-effects">{words.effect}</span>
+              </li>
+            )
+          })}
+        </ul>
       ) : null}
+      {orders ? <OrderSlot id={d.card} orders={orders} match={o => ordersDecision(o, d)} t={t} /> : null}
     </li>
   )
 }
 
 /** « Needs your decision ». `rows` = how many other rows the tab shows below (approvals, other blocked cards): no « nothing » then. */
 export function OwnerDecisions({ owner, orders, writes, nowMs, project, rows, t }) {
+  // what is being answered changed under the owner's eyes: the answer is closed and said so (the server refuses it anyway)
+  const order = orders?.state.order
+  const current = order?.rev && owner.decisions.data?.ok ? owner.decisions.data.decisions.find(d => ordersDecision(order, d)) : null
+  const stale = Boolean(current && current.rev !== order.rev && ['draft', 'confirm', 'counting'].includes(orders.state.phase))
+  useEffect(() => { if (stale) orders.act('changed') }, [stale])
+  const jobs = owner.digest.data?.jobs ?? []
   return (
     <section data-own-decisions aria-label={t('own.need')}>
       <h3>{t('own.need')}</h3>
       {owner.decisions.data?.running === false ? <p className="note" role="status" data-factory-off>{t('own.off')}</p> : null}
       <ReadState query={owner.decisions} name="decisions" t={t}>
         {data => {
-          const shown = data.decisions.filter(d => !project || d.board === project)
+          const shown = data.decisions.filter(d => !project || d.board === project || d.product === project)
           if (!shown.length) return rows ? null : <p className="ux-empty" data-own-empty="decisions">{t('own.empty.decisions')}</p>
-          return <ul>{shown.map(d => <OwnerDecision key={d.id} decision={d} ctx={owner.ctx} orders={orders} writes={writes} nowMs={nowMs} onDesigns={owner.onDesigns} t={t} />)}</ul>
+          return <ul>{shown.map(d => <OwnerDecision key={d.id} decision={d} job={jobs.find(j => j.slug === d.product)} ctx={owner.ctx} orders={orders} writes={writes} nowMs={nowMs} onDesigns={owner.onDesigns} t={t} />)}</ul>
         }}
       </ReadState>
     </section>
@@ -219,13 +238,11 @@ function Project({ project: p, job, orders, writes, nowMs, t }) {
         <b>{p.name}</b>
         {p.paused ? <span className="oc-badge">{t('own.paused')}</span> : null}
         {!running && orders && writes.includes(verb) ? (
-          <OrderButton verb={verb} label={t(`orders.verb.${verb}`)} t={t} orders={orders} onClick={() => orders.requestOwner(verb, { product: p.slug, code: p.name })} />
+          <OrderButton verb={verb} label={t(`orders.verb.${verb}`)} t={t} orders={orders} data-board="" data-card={p.slug} onClick={() => orders.requestOwner(verb, { product: p.slug, code: p.name })} />
         ) : null}
       </div>
       {p.paused ? <p className="fine">{[p.pausedSinceMs != null ? t('own.since', t.ago(p.pausedSinceMs, nowMs)) : '', p.pauseReason].filter(Boolean).join(' · ')}</p> : null}
-      {running ? (
-        <p className="fine" role="status" data-job="running"><span className="ux-spin" aria-hidden="true" /> {t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1000)))}</p>
-      ) : job ? <p className="note" role="alert" data-job="failed">{t('own.job.failed', t(`orders.verb.${job.verb}`), t(`orders.reason.${job.reason || 'unknown'}`))}</p> : null}
+      <Job job={job} nowMs={nowMs} t={t} />
       {orders ? <OrderSlot id={p.slug} orders={orders} match={match} t={t} /> : null}
     </li>
   )
@@ -286,8 +303,8 @@ function Ideas({ owner, orders, writes, t }) {
                       {i.text !== i.title ? <pre className="oc-quote">{i.text}</pre> : null}
                       {orders ? (
                         <div className="oc-acts">
-                          {writes.includes('idea_start') ? <OrderButton verb="idea_start" label={t('own.ideas.start')} t={t} orders={orders} onClick={() => orders.requestOwner('idea_start', { idea: i.id, code: i.title })} /> : null}
-                          {writes.includes('idea_discard') ? <OrderButton verb="idea_discard" label={t('own.ideas.discard')} t={t} orders={orders} className="ghost" onClick={() => orders.requestOwner('idea_discard', { idea: i.id, code: i.title })} /> : null}
+                          {writes.includes('idea_start') ? <OrderButton verb="idea_start" data-board="" data-card={i.id} label={t('own.ideas.start')} t={t} orders={orders} onClick={() => orders.requestOwner('idea_start', { idea: i.id, code: i.title })} /> : null}
+                          {writes.includes('idea_discard') ? <OrderButton verb="idea_discard" data-board="" data-card={i.id} label={t('own.ideas.discard')} t={t} orders={orders} className="ghost" onClick={() => orders.requestOwner('idea_discard', { idea: i.id, code: i.title })} /> : null}
                         </div>
                       ) : null}
                       {orders ? <OrderSlot id={i.id} orders={orders} match={o => o.idea === i.id} t={t} /> : null}

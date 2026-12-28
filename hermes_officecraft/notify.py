@@ -469,8 +469,9 @@ def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional
 
 
 def owner_facts(facts: list[dict], panel: Optional[dict]) -> list[dict]:
-    """The factory's pending decisions as ``decision`` facts, one per card (the same key as a blocked card: never told twice),
-    titled with what is decided and for which project. A paused product's cards are ``muted``: kept as facts, never sent."""
+    """With the factory's panel read, its boards (its own and its products') say ONLY what ``decisions`` lists, one ``decision``
+    fact per card, titled with what is decided and for which project: never an alert card nor a second notice of a blocked
+    card. A paused product's decisions are ``muted``: kept as facts, never sent. A panel that could not be read lists nothing."""
     if not isinstance(panel, dict):
         return facts
     mine = {}
@@ -482,14 +483,14 @@ def owner_facts(facts: list[dict], panel: Optional[dict]) -> list[dict]:
         if d.get("paused"):
             fact["muted"] = True
         mine[key] = fact
-    paused = set(panel.get("pausedBoards") or [])
+    boards = set(panel.get("boards") or [])
     out = []
     for f in facts:
         if f["key"] in mine:
-            continue
-        if f["type"] == "decision" and f.get("board") in paused:
-            f = {**f, "muted": True}
-        out.append(f)
+            if f.get("covered_by"):
+                mine[f["key"]]["covered_by"] = f["covered_by"]
+        elif not (f["type"] == "decision" and f.get("board") in boards):
+            out.append(f)
     return out + list(mine.values())
 
 
@@ -839,22 +840,26 @@ PANEL_TTL_S = 60.0          # the factory's CLI is asked at most this often for 
 
 
 def _read_panel() -> dict:
-    """What the software factory says waits for the owner. No factory: nothing. A factory that cannot be asked, or that could
-    not read a board: ``panelUnread`` (what was already told stays told)."""
+    """What the software factory says waits for the owner, and its boards. No factory, or one without this CLI (or another
+    contract): nothing, the blocked cards are told as before. A factory that cannot be asked, or that could not read a board:
+    ``panelUnread`` (what was already told stays told, and its boards add nothing at this pass)."""
     from . import factory_panel, factory_view
+    boards = {factory_view.PITCH_BOARD}
     try:
         root = factory_view.factory_root()
         if root is None:
             return {}
+        boards |= {p["board"] for p in factory_view._factory_db(root)["products"] if p["board"]}
         data = factory_panel.decisions(root, ttl=PANEL_TTL_S)
-        paused = {p["slug"] for p in factory_panel.digest(root, ttl=PANEL_TTL_S)["products"] if p["paused"] and p["slug"]}
-        return {"panel": {"decisions": data["decisions"], "pausedBoards": sorted(paused)}, "panelUnread": bool(data["partial"])}
     except factory_panel.Unavailable as exc:
-        # a factory without this CLI (or another contract) has nothing to add, ever; a read that failed will be read again
-        return {} if exc.reason in ("missing", "version") else {"panelUnread": True}
+        if exc.reason in ("missing", "version"):
+            return {}
+        return {"panel": {"decisions": [], "boards": sorted(boards)}, "panelUnread": True}
     except Exception as exc:   # noqa: BLE001
         log.debug("hermes-officecraft notify factory panel unreadable: %s", type(exc).__name__)
-        return {"panelUnread": True}
+        return {"panel": {"decisions": [], "boards": sorted(boards)}, "panelUnread": True}
+    boards |= {d["board"] for d in data["decisions"]}
+    return {"panel": {"decisions": data["decisions"], "boards": sorted(boards)}, "panelUnread": bool(data["partial"])}
 
 
 _notifier: Optional[Notifier] = None

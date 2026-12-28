@@ -383,6 +383,9 @@ export const es = {
   },
   // la bandeja de decisiones. Las órdenes van en imperativo; cada clase de riesgo es una palabra, nunca solo un color.
   own: {
+    ask: h => `¿${h}?`,
+    project: 'Proyecto:',
+    documentsTitle: n => `Documentos (${n})`,
     need: 'Necesita tu decisión',
     loading: 'Preguntando a la fábrica…',
     stale: 'No se pudo actualizar: ves lo último que se leyó.',
@@ -403,9 +406,7 @@ export const es = {
     features: n => `Lo que va a hacer (${n})`,
     must: 'imprescindible',
     later: 'para después',
-    documents: names => `Documentos: ${names}`,
     seeDesigns: 'Ver los diseños completos',
-    effects: 'Qué pasa con cada opción',
     cancelWord: 'CANCELAR',
     cancelType: word => `Esto es definitivo. Escribe ${word} para confirmar.`,
     opt: { approve: 'Aprobar', reject: 'Rechazar', cancel: 'Cancelar el producto', retry: 'Reintentar', accept: 'Aceptar así', answer: 'Responder y continuar', quality: 'Aceptar sin las comprobaciones', local: 'Pedir modo local', round: 'Dar otra ronda' },
@@ -414,17 +415,18 @@ export const es = {
     digest: { title: hours => (hours <= 24 ? 'Desde ayer' : `Últimas ${hours} horas`), finished: 'Terminado', running: 'En marcha', waiting: 'Espera por ti', stopped: 'Parado' },
     more: n => `y ${n} más`,
     projects: 'Proyectos',
-    job: { pause_product: s => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: s => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
+    job: { cancel_product: s => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: s => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: s => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
     ideas: { title: 'Ideas', hint: 'Guardar una idea no gasta trabajo. El equipo solo empieza cuando pulsas Empezar.', label: 'Tu idea', save: 'Guardar idea', start: 'Empezar', discard: 'Descartar', started: names => `Ya en marcha: ${names}` }
   },
   orders: {
     started: {
+      decide: n => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en la decisión.`,
       pause_product: n => `Pausando ${n}. Puede tardar cerca de un minuto; el avance se ve en Proyectos.`,
       resume_product: n => `Reanudando ${n}. El avance se ve en Proyectos.`
     },
     risk: { safe: 'Sin riesgo', rev: 'Reversible', final: 'Definitivo' },
     riskTip: { safe: 'No cambia nada', rev: 'Se puede deshacer después', final: 'No se puede deshacer una vez enviado' },
-    verb: { decide: 'Responder', pause_product: 'Pausar', resume_product: 'Reanudar', idea_add: 'Guardar idea', idea_start: 'Empezar la idea', idea_discard: 'Descartar la idea', unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción', approve_gate: 'Aprobar', reject_gate: 'Rechazar…', ack_alert: 'Entendido' },
+    verb: { cancel_product: 'Cancelar el producto', decide: 'Responder', pause_product: 'Pausar', resume_product: 'Reanudar', idea_add: 'Guardar idea', idea_start: 'Empezar la idea', idea_discard: 'Descartar la idea', unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción', approve_gate: 'Aprobar', reject_gate: 'Rechazar…', ack_alert: 'Entendido' },
     verbShort: { cancel_campaign: 'Cancelar' },
     journalVerb: { approval: 'Aprobación', recruit: 'Reclutar', launch: 'Lanzar', cancel_campaign: 'Cancelar campaña', campaign: 'Campaña', approve_gate: 'Aprobar puerta', reject_gate: 'Rechazar puerta', ack_alert: 'Alerta leída' },
     group: code => `Acciones para la tarjeta ${code}`,
@@ -488,7 +490,18 @@ export const es = {
       busy: 'Hay otra acción a punto de enviarse o enviándose: cancélala o deja que termine.',
       too_late: 'Demasiado tarde para cancelar: la acción ya se envió.'
     },
+    notDone: {
+      decide: 'La tarjeta no quedó como esta respuesta pide. Revísala en el Kanban.',
+      pause_product: 'El proyecto no quedó en pausa. Vuelve a intentarlo.',
+      resume_product: 'El proyecto sigue en pausa. Vuelve a intentarlo.',
+      cancel_product: 'El producto no quedó cancelado del todo. Revísalo en el Kanban.',
+      idea_add: 'La idea no aparece guardada.',
+      idea_start: 'La idea no llegó a empezar.',
+      idea_discard: 'La idea no quedó descartada.'
+    },
     reason: {
+      decision_changed: 'Esta decisión cambió mientras la mirabas. Léela otra vez.',
+      half_done: 'Quedó a medias: tu respuesta se escribió, pero la tarjeta no cambió como se esperaba. Revísala en el Kanban.',
       factory_missing: 'no se encuentra el programa de la fábrica',
       factory_version: 'la versión de la fábrica no coincide con la de esta página',
       factory_error: 'la fábrica devolvió un error',

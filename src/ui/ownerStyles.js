@@ -20,18 +20,27 @@ export const OWNER_CSS = `
 .oc-effects{font-size:12.5px;line-height:1.45}
 .oc-effects b{font-weight:600}
 .oc-warnline{margin:0;padding:8px 10px;border:1px solid ${ORANGE};border-left-width:4px;border-radius:6px;font-size:12.5px;font-weight:600;color:var(--foreground);overflow-wrap:anywhere}
-.oc-shots{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.oc-shots{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:6px}
 .oc-shots .dev{display:flex;flex-direction:column;gap:4px;min-width:0}
-.oc-shots .dev.phone{flex:1 1 110px;max-width:180px}
-.oc-shots .dev.tablet{flex:1 1 160px}
-.oc-shots .dev.pc{flex:3 1 200px}
-.oc-thumb{position:relative;display:block;width:100%;padding:0;border:1px solid ${EDGE};border-radius:8px;background:transparent;overflow:hidden;cursor:zoom-in}
-.oc-thumb img{display:block;width:100%;height:auto;max-height:260px;object-fit:cover;object-position:top}
-.oc-thumb .wait{display:block;height:80px}
-.oc-thumb:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.oc-shots .dev.phone{flex:0 0 88px}
+.oc-shots .dev.tablet{flex:0 1 150px}
+.oc-shots .dev.pc{flex:1 1 130px;max-width:300px}
+.oc-thumb{position:relative;display:block;width:100%;height:170px;padding:0;border:1px solid ${EDGE};border-radius:8px;background:transparent;overflow:hidden;cursor:zoom-in}
+.oc-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:top left}
+.oc-thumb .wait{display:block}
+.oc-thumb:focus-visible,.oc-dec summary:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-big{display:block;max-width:100%;height:auto;margin:0 auto}
 .oc-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.oc-acts .danger{margin-left:auto;border-color:${RED}}
+.oc-dec details{font-size:12px}
+.oc-dec summary{cursor:pointer;font-weight:600}
+.oc-dec details > ul,.oc-dec details > p{margin-top:6px}
+.oc-dec .oc-more{align-self:flex-start}
+.oc-dec .oc-quote{max-height:6em}
+.oc-dec .oc-opts{gap:8px}
+.oc-opts li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.oc-opts li .ux-b{flex:0 0 auto;min-width:170px;justify-content:center}
+.oc-opts li .oc-effects{flex:1 1 190px;min-width:0;color:${SOFT}}
+.oc-opts .danger{border-color:${RED}}
 .oc-strong{display:flex;flex-direction:column;gap:4px}
 .oc-strong input{min-height:28px}
 .oc-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}

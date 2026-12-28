@@ -98,6 +98,10 @@ def cli(tmp_path, monkeypatch):
 
 def post(world, verb, **fields):
     import uuid
+    if verb == "decide" and "rev" not in fields:   # as the page: it says what it read
+        _m("factory_panel").reset()
+        seen = world.get(f"{BASE}/panel/decisions").json().get("decisions") or []
+        fields["rev"] = next((d["rev"] for d in seen if d["card"] == fields["task"]), "0" * 16)
     return world.post(f"{BASE}/orders", json={"id": str(uuid.uuid4()), "verb": verb, **fields})
 
 
@@ -286,7 +290,9 @@ def test_cancel_runs_the_cli_for_the_product_of_the_decision(cli, fac):
 
     _m("factory_panel").RUNNER = cancel_archives
     body = post(fac, "decide", board="contador-agua", task="t_aaaaaaa1", option="cancel").json()
-    assert body["result"] == "done", body
+    assert body["result"] == "started", body
+    _m("panel_orders").wait("contador-agua")
+    assert journal(fac)[-1]["result"] == "done"
     call = cli.commands("products", "cancel")[0]["argv"]
     assert call[3] == "--yes" and call[-2:] == ["--", "contador-agua"]
 
@@ -367,9 +373,9 @@ def fact(card, **extra):
     return {"type": "decision", "key": f"decision:a:{card}", "state": "blocked", "board": "a", "task": card, "title": "x", "agent": None, **extra}
 
 
-def panel_of(*cards, paused_boards=(), paused=False):
+def panel_of(*cards, boards=(), paused=False):
     return {"decisions": [{"board": "a", "card": c, "title": "Aprobar el diseño de Mi app", "since": 10.0, "paused": paused} for c in cards],
-            "pausedBoards": list(paused_boards)}
+            "boards": list(boards)}
 
 
 def run_plan(facts, state, **kw):
@@ -391,8 +397,8 @@ def test_each_decision_of_the_factory_is_told_once_with_what_and_which_project()
 
 def test_a_paused_product_is_not_insisted_on_and_is_told_once_when_it_resumes():
     _, state = run_plan([], {})
-    facts = notify.owner_facts([fact("t_aaaaaaa1"), fact("t_aaaaaaa3")], panel_of("t_aaaaaaa2", paused_boards=["a"], paused=True))
-    assert all(f["muted"] for f in facts)
+    facts = notify.owner_facts([fact("t_aaaaaaa1"), fact("t_aaaaaaa3")], panel_of("t_aaaaaaa2", boards=["a"], paused=True))
+    assert [(f["task"], f["muted"]) for f in facts] == [("t_aaaaaaa2", True)], "a paused product's other cards say nothing"
     sent, state = run_plan(facts, state)
     assert sent == []
     sent, state = run_plan(notify.owner_facts([], panel_of("t_aaaaaaa2")), state)
@@ -413,7 +419,7 @@ def test_the_notifier_reads_the_panel_and_keeps_off_what_cannot_be_asked(cli):
     assert notify._read_panel()["panel"]["decisions"][0]["card"] == "t_aaaaaaa1"
     fp.reset()
     cli.fail = subprocess.TimeoutExpired("factory", 1)
-    assert notify._read_panel() == {"panelUnread": True}
+    assert notify._read_panel() == {"panel": {"decisions": [], "boards": ["factory"]}, "panelUnread": True}
     fp.reset()
     cli.fail = None
     cli.version = 2

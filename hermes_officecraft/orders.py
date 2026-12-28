@@ -46,7 +46,8 @@ REASONS = ("unknown_board", "archived_board", "unknown_task", "not_blocked", "ru
            "empty_text", "hermes_error", "id_conflict",
            "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked",
            "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done", "alert_card",
-           "factory_missing", "factory_version", "factory_error", "unknown_decision", "unknown_option", "unknown_product", "unknown_idea", "idea_state", "unknown_outcome")   # the guards of a campaign (campaign.py); the gates, alerts and panel of the factory (factory.py, panel_orders.py)
+           "factory_missing", "factory_version", "factory_error", "unknown_decision", "unknown_option", "unknown_product", "unknown_idea", "idea_state", "unknown_outcome",
+           "decision_changed", "half_done")   # the guards of a campaign (campaign.py); the gates, alerts and panel of the factory (factory.py, panel_orders.py)
 
 TEXT_VERBS = ("comment", "reject_gate", "idea_add")   # the orders that carry a text (a comment; the reason of a rejected gate; an idea)
 OPTION_RE = r"^[A-Za-z][A-Za-z _-]{0,39}$"
@@ -66,6 +67,7 @@ class OrderIn(BaseModel):
     product: Optional[str] = Field(default=None, pattern=BOARD_RE)   # pause / resume
     idea: Optional[str] = Field(default=None, pattern=BOARD_RE)      # start / discard
     option: Optional[str] = Field(default=None, pattern=OPTION_RE)   # decide
+    rev: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{16}$")   # what the panel read before answering
     text: Optional[str] = Field(default=None, max_length=MAX_TEXT)
 
     @property
@@ -81,6 +83,10 @@ class OrderIn(BaseModel):
         for name, needed in wanted.items():
             if needed != (getattr(self, name) is not None):
                 raise ValueError(f"{self.verb} {'needs' if needed else 'takes no'} `{name}`")
+        if self.verb == "decide" and self.rev is None:
+            raise ValueError("decide needs `rev`")
+        if self.rev is not None and self.verb not in ("decide", "approve_gate", "reject_gate"):
+            raise ValueError(f"{self.verb} takes no `rev`")
         if self.verb in TEXT_VERBS and self.text is None:
             raise ValueError(f"{self.verb} needs `text`")
         if self.verb not in TEXT_VERBS + ("decide",) and self.text is not None:
@@ -263,8 +269,13 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
         from . import campaign, factory   # a guard is launched (`complete_task`), never unblocked
         if order.verb == "decide":
             from . import panel_orders
-            return panel_orders.execute_decide(kb, conn, order, before)
+            return panel_orders.execute_decide(kb, kbc, conn, order, before, lambda *outcome: _journal(order, *outcome))
         if order.verb in ("approve_gate", "reject_gate"):
+            if order.rev and before == "ready":
+                from . import panel_orders
+                changed = panel_orders.check_read(order, before, lambda: {"status": _read_status(conn, order.task), "comments": _count_comments(conn, order.task)})
+                if changed:
+                    return changed
             return factory.execute_gate(kb, conn, order, before)
         if order.verb == "ack_alert":
             return factory.execute_ack(kb, slug, conn, order, before)

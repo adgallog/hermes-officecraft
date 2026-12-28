@@ -13,10 +13,12 @@ const statusText = (t, s) => (STATUS.has(s) ? t(`status.${s}`) : String(s ?? '')
 // an approval names the agent and the session; every other order names its board and card
 const RECRUIT = new Set(['recruit', 'recruitModel'])
 const PANEL_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
-const target = o => (PANEL_VERBS.has(o.verb) ? o.code : o.verb === 'approval' ? [o.agent, o.title].filter(Boolean).join(' · ') || '—' : RECRUIT.has(o.verb) || o.verb === 'revise' ? o.code : `${o.board} · ${o.code}`)
+const target = o => (o.panel || PANEL_VERBS.has(o.verb) ? o.code : o.verb === 'approval' ? [o.agent, o.title].filter(Boolean).join(' · ') || '—' : RECRUIT.has(o.verb) || o.verb === 'revise' ? o.code : `${o.board} · ${o.code}`)
 // « Approbation : Refuser » (French puts a space before the colon): the pattern is translated, not glued in code
-const verbLabel = (o, t) => (o.verb === 'approval' ? t('approvals.verbChoice', t(`approvals.choice.${o.choice}`)) : o.verb === 'decide' && o.label ? o.label : t(`orders.verb.${o.verb}`))
+const verbLabel = (o, t) => (o.verb === 'approval' ? t('approvals.verbChoice', t(`approvals.choice.${o.choice}`)) : (o.panel || o.verb === 'decide') && o.label ? o.label : t(`orders.verb.${o.verb}`))
 const what = (o, t) => `${verbLabel(o, t)} ${target(o)}`
+/** Why an order did not go through; « not done » has its own words for each order of the owner's panel. */
+export const reasonText = (t, verb, reason) => (reason === 'not_done' && (PANEL_VERBS.has(verb) || verb === 'cancel_product') ? t(`orders.notDone.${verb}`) : t(`orders.reason.${reason || 'unknown'}`))
 
 /**
  * The risk class of an order, on every button and readable without the colour: a neutral pip in the colour of the button's text
@@ -127,7 +129,8 @@ function Confirm({ orders, t, blocked: unread = false, children = null }) {
   const verb = verbLabel(o, t)
   const approval = o.verb === 'approval'
   const recruit = RECRUIT.has(o.verb)
-  const effect = approval ? t(`approvals.effect.${o.choice}`)
+  const effect = o.effect ? o.effect
+    : approval ? t(`approvals.effect.${o.choice}`)
     : o.verb === 'recruit' ? t('recruit.effect', o.code)
     : o.verb === 'recruitModel' ? t('recruit.effectModel', o.code, `${o.model} (${o.provider})`)
     : o.verb === 'comment' ? t('orders.effect.comment', (o.text || '').length)
@@ -135,11 +138,11 @@ function Confirm({ orders, t, blocked: unread = false, children = null }) {
     : o.verb === 'approve_gate' ? t('orders.effect.approve_gate')
     : o.verb === 'launch' ? (o.starts?.length ? t('orders.effect.launchNamed', o.starts.join(', ')) : t('orders.effect.launch'))
     : o.verb === 'cancel_campaign' ? t('orders.effect.cancel', o.size ?? '?')
-    : PANEL_VERBS.has(o.verb) ? (o.effect || t(`orders.effect.${o.verb}`)) : t('orders.effect.unblock')
+    : PANEL_VERBS.has(o.verb) ? t(`orders.effect.${o.verb}`) : t('orders.effect.unblock')
   return (
     <div className="ux-cf oc-confirm" role="group" aria-label={t('orders.confirmLabel', `${verb} ${target(o)}`)} data-confirm onKeyDown={onKey}>
-      <p className="ctitle"><b>{t('orders.confirmTitle', verb)}</b> <RiskTag risk={riskOf(o)} t={t} /></p>
-      <p>{t(approval ? 'approvals.target' : recruit ? 'recruit.target' : 'orders.target')} <b className="ux-mono">{target(o)}</b></p>
+      <p className="ctitle"><b>{o.heading ? t('own.ask', o.heading) : t('orders.confirmTitle', verb)}</b> <RiskTag risk={riskOf(o)} t={t} /></p>
+      <p>{t(o.panel ? 'own.project' : approval ? 'approvals.target' : recruit ? 'recruit.target' : 'orders.target')} <b className="ux-mono">{target(o)}</b></p>
       {children}
       {o.verb === 'recruitModel' && o.message ? <p className="oc-hermesmsg" data-hermes-message>{t('recruit.hermesSays')} {o.message}</p> : null}
       <p>{effect}</p>
@@ -231,7 +234,7 @@ function outcomeText(o, t) {
   if (o.cancelled) return o.reason === 'left' ? t('orders.cancelledLeft', what(o, t)) : t(o.reason === 'hidden' ? 'orders.cancelledHidden' : 'orders.cancelled')   // left the page during the 6 s
   if (o.ok) {
     if (o.started) return t(`orders.started.${o.verb}`, target(o))
-    if (PANEL_VERBS.has(o.verb)) return [t('orders.done.panel', what(o, t)), o.replayed ? t('orders.replayed') : '', o.audited ? '' : t('orders.notAudited')].filter(Boolean).join(' ')
+    if (o.panel || PANEL_VERBS.has(o.verb)) return [t('orders.done.panel', what(o, t)), o.replayed ? t('orders.replayed') : '', o.audited ? '' : t('orders.notAudited')].filter(Boolean).join(' ')
     if (o.verb === 'approval') {
       const line = answerReread(o) ? t(`approvals.done.${o.choice}`, target(o)) : t('approvals.notReread', t(`approvals.choice.${o.choice}`), target(o))
       return [line, o.audited ? '' : t('orders.notAudited')].filter(Boolean).join(' ')
@@ -257,7 +260,7 @@ function outcomeText(o, t) {
       : t('orders.done.comment', target(o), o.comments ?? '?')
     return [base, o.replayed ? t('orders.replayed') : '', o.audited ? '' : t('orders.notAudited'), o.liveOk ? '' : t('orders.liveStale')].filter(Boolean).join(' ')
   }
-  const why = t(`orders.reason.${o.reason || 'unknown'}`)
+  const why = reasonText(t, o.verb, o.reason)
   const checkNote = o.reason === 'unknown_outcome' ? t(o.verb === 'recruit' ? 'recruit.checkList' : o.verb === 'revise' ? 'llm.revise.check' : 'orders.checkJournal') : ''
   const notListed = o.reason === 'not_listed' ? t('recruit.createdNotListed', o.code) : ''
   // a campaign that failed on a new project says what became of that project

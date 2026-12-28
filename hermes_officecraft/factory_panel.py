@@ -12,10 +12,12 @@ relative to the factory, served only from ``products/<slug>/design``, ``products
 """
 
 import base64
+import hashlib
 import json
 import logging
 import os
 import re
+import signal
 import subprocess
 import tempfile
 import threading
@@ -29,7 +31,7 @@ from .factory import multiline
 log = logging.getLogger(__name__)
 
 VERSION = 1
-READ_TIMEOUT_S = 30.0
+READ_TIMEOUT_S = 20.0              # well under the 60 s Hermes waits for a route
 WRITE_TIMEOUT_S = 300.0            # a pause takes 2 to 3 s per card
 TTL_S = 10.0                       # a read is not asked again within this time
 FAILURE_TTL_S = 5.0
@@ -80,14 +82,28 @@ def _env(home: Path) -> dict:
     return env
 
 
+def _kill_tree(proc: subprocess.Popen, flags: int) -> None:
+    """End the CLI this module started AND what it started (its own Hermes calls): only that tree, by its process id."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, creationflags=flags, timeout=15, check=False)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)   # its own session (below), never ours
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("hermes-officecraft factory CLI tree not ended: %s", type(exc).__name__)
+    proc.kill()
+
+
 def _spawn(argv: list[str], *, env: dict, cwd: str, timeout: float) -> tuple[int, str, str]:
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err, shell=False, creationflags=flags)
+        proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err, shell=False, creationflags=flags,
+                                start_new_session=os.name != "nt")
         try:
             code = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            _kill_tree(proc, flags)
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
@@ -146,11 +162,20 @@ def _json(root: Path, args: list[str], positional: tuple[str, ...] = (), *, time
 _lock = threading.Lock()
 _cache: dict = {}
 _locks: dict = {}
+_generation = 0     # moved by every write: what a read started before it brings back is not kept
 
 
 def reset() -> None:
+    global _generation
     with _lock:
+        _generation += 1
         _cache.clear()
+
+
+def _keep(key: tuple, generation: int, entry: tuple) -> None:
+    with _lock:
+        if generation == _generation:
+            _cache[key] = entry
 
 
 def _cached(key: tuple, fetch: Callable[[], Any], fresh: bool, ttl: float) -> Any:
@@ -162,12 +187,14 @@ def _cached(key: tuple, fetch: Callable[[], Any], fresh: bool, ttl: float) -> An
             if hit[1]:
                 raise Unavailable(hit[1])
             return hit[2]
+        with _lock:
+            generation = _generation
         try:
             value = fetch()
         except Unavailable as exc:
-            _cache[key] = (time.monotonic(), exc.reason, None)
+            _keep(key, generation, (time.monotonic(), exc.reason, None))
             raise
-        _cache[key] = (time.monotonic(), None, value)
+        _keep(key, generation, (time.monotonic(), None, value))
         return value
 
 
@@ -298,11 +325,33 @@ def _partial(data: dict) -> list[str]:
     return [s for s in (_slug(p) for p in data.get("partial") or []) if s]
 
 
+def _revision(raw: dict) -> str:
+    """A short fingerprint of what the owner reads before answering: an answer carries it, and a decision that says something
+    else by then is not run (``decision_changed``)."""
+    seen = [raw.get(k) for k in ("since", "cause", "warning", "question", "detail")]
+    seen.append([[o.get("id"), o.get("effect"), o.get("steps")] for o in _dicts(raw.get("options"))])
+    text = json.dumps(seen, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:16]
+
+
+def _alert_cards(root: Path) -> dict:
+    """``{card: [alert cards raised about it]}`` from the factory's state, so the page does not show the alert of a decision it
+    already shows. Nothing when it cannot be read: the alert is then drawn too."""
+    out: dict = {}
+    try:
+        for a in factory_view._factory_db(root)["alerts"]:
+            if isinstance(a.get("card"), str) and CARD_RE.fullmatch(a["card"]):
+                out.setdefault(a.get("task_id"), []).append(a["card"])
+    except Exception as exc:   # noqa: BLE001
+        log.debug("hermes-officecraft factory alerts unreadable: %s", type(exc).__name__)
+    return out
+
+
 def _decisions(root: Path) -> dict:
     data = _json(root, ["decisions"])
     if not isinstance(data.get("decisions"), list):
         raise Unavailable("bad_output")
-    out = []
+    out, alerts = [], _alert_cards(root)
     for d in _dicts(data["decisions"]):
         board, card = _slug(d.get("board")), d.get("card")
         if board is None or not isinstance(card, str) or not CARD_RE.fullmatch(card) or d.get("type") not in ("gate", "block"):
@@ -315,6 +364,7 @@ def _decisions(root: Path) -> dict:
                     # a detail of unknown origin is shown as the agent's words, never as the factory's
                     "detailAuthor": "factory" if d.get("detail_author") == "factory" else "agent",
                     "warning": _line(d.get("warning"), 500) or None, "cause": _line(d.get("cause"), 200) or None, "options": options,
+                    "rev": _revision(d), "alerts": alerts.get(card, [])[:20],
                     "files": _files(root, d.get("files"))})
     return {"decisions": out, "partial": _partial(data)}
 

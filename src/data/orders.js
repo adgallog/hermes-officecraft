@@ -18,8 +18,8 @@ export const JOURNAL_POLL_MS = 30_000
 const SEND_TIMEOUT_MS = 15_000
 /** A campaign of 40 cards is written in about a quarter of a second, read back, and its name checked: 30 s is a generous ceiling. */
 const CAMPAIGN_TIMEOUT_MS = 30_000
-/** The factory's CLI may take a while (cancelling a product archives its cards one by one). */
-const FACTORY_TIMEOUT_MS = 310_000
+/** Hermes itself cuts a request at 60 s; a pause, a resume and a cancel answer at once and go on in the background. */
+const FACTORY_TIMEOUT_MS = 60_000
 const SLOW_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
 
 /** Audit journal of the orders (`GET /orders`), only when /health says the agent half serves it. A failed read keeps the last good one. */
@@ -112,7 +112,7 @@ export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) 
       try {
         // a campaign is written by its own route (one transaction, read back, all or nothing); a launch / cancel goes by /orders like any card order
         const route = routeOf(order) === 'campaign' ? '/campaign' : '/orders'
-        const raw = await ctx.rest(route, { method: 'POST', body: orderBody(order), timeoutMs: route === '/campaign' ? CAMPAIGN_TIMEOUT_MS : SLOW_VERBS.has(order.verb) ? FACTORY_TIMEOUT_MS : SEND_TIMEOUT_MS })
+        const raw = await ctx.rest(route, { method: 'POST', body: orderBody(order), timeoutMs: route === '/campaign' ? CAMPAIGN_TIMEOUT_MS : SLOW_VERBS.has(order.verb) || order.rev ? FACTORY_TIMEOUT_MS : SEND_TIMEOUT_MS })
         const answer = route === '/campaign' ? readCampaign(raw) : readAnswer(raw)
         if (answer) dispatch({ type: 'answered', answer })
         else dispatch({ type: 'failed', reason: 'unknown_outcome' })

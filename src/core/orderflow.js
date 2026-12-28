@@ -27,18 +27,18 @@ export const rereadOf = order => ({ recruit: 'roster', revise: 'roster', approva
 export const liveRead = (q, startedAt) => Boolean(q) && q.status !== 'error' && (q.dataUpdatedAt || 0) >= startedAt
 
 /** « Back » on a confirmation: a comment and a recruitment return to their draft; the others give up. */
-export const backAction = order => (order?.verb === 'comment' || order?.verb === 'reject_gate' || order?.verb === 'recruit' ? 'back' : 'cancel')
+export const backAction = order => (order?.verb === 'comment' || order?.verb === 'reject_gate' || order?.verb === 'recruit' || order?.needsText === true ? 'back' : 'cancel')
 
 /**
  * Where the keyboard goes when an order ends (outcome shown or cancelled): the button that launched it, else the panel, else its toggle.
  * { kind: 'recruit' } (the « Recruit » button) or { kind: 'card', verb, board, task } (that card's button).
  */
-export const focusTarget = out => (routeOf(out) === 'recruit' ? { kind: 'recruit' } : routeOf(out) === 'revise' ? { kind: 'revise' } : routeOf(out) === 'campaign' ? { kind: 'campaign' } : { kind: 'card', verb: out?.verb, board: out?.board, task: out?.task })
+export const focusTarget = out => (routeOf(out) === 'recruit' ? { kind: 'recruit' } : routeOf(out) === 'revise' ? { kind: 'revise' } : routeOf(out) === 'campaign' ? { kind: 'campaign' } : { kind: 'card', verb: out?.verb, board: out?.board, task: out?.task || out?.product || out?.idea || out?.task, ...(out?.option ? { option: out.option } : {}) })
 
 /** The same, as a CSS selector of the page (null for the recruitment: its button is found by `[data-recruit-open]`). */
 export const focusSelector = out => {
   const f = focusTarget(out)
-  return f.kind === 'card' ? `[data-order="${f.verb}"][data-board="${f.board}"][data-card="${f.task}"]` : f.kind === 'campaign' ? '[data-campaign-open]' : f.kind === 'revise' ? '[data-revise-open]' : '[data-recruit-open]'
+  return f.kind === 'card' ? `[data-order="${f.verb}"][data-board="${f.board}"][data-card="${f.task}"]${f.option ? `[data-option="${f.option}"]` : ''}` : f.kind === 'campaign' ? '[data-campaign-open]' : f.kind === 'revise' ? '[data-revise-open]' : '[data-recruit-open]'
 }
 
 /* ---------- an order cancelled by leaving the page ---------- */

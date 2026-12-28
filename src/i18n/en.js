@@ -384,6 +384,9 @@ export const en = {
   },
   // the decision box. Orders are imperative; every risk class is a word, never a colour alone.
   own: {
+    ask: h => `${h}?`,
+    project: 'Project:',
+    documentsTitle: n => `Documents (${n})`,
     need: 'Needs your decision',
     loading: 'Asking the factory…',
     stale: 'Could not refresh: this is the last answer read.',
@@ -404,9 +407,7 @@ export const en = {
     features: n => `What it will do (${n})`,
     must: 'essential',
     later: 'for later',
-    documents: names => `Documents: ${names}`,
     seeDesigns: 'See the full designs',
-    effects: 'What each option does',
     cancelWord: 'CANCEL',
     cancelType: word => `This cannot be undone. Type ${word} to confirm.`,
     opt: { approve: 'Approve', reject: 'Reject', cancel: 'Cancel the product', retry: 'Retry', accept: 'Accept as is', answer: 'Answer and continue', quality: 'Accept without the checks', local: 'Ask for local mode', round: 'One more round' },
@@ -415,17 +416,18 @@ export const en = {
     digest: { title: hours => (hours <= 24 ? 'Since yesterday' : `Last ${hours} hours`), finished: 'Finished', running: 'Running', waiting: 'Waits for you', stopped: 'Stopped' },
     more: n => `and ${n} more`,
     projects: 'Projects',
-    job: { pause_product: s => `Pausing… ${s} s. It may take about a minute.`, resume_product: s => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
+    job: { cancel_product: s => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: s => `Pausing… ${s} s. It may take about a minute.`, resume_product: s => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
     ideas: { title: 'Ideas', hint: 'Saving an idea spends no work. The team only starts when you press Start.', label: 'Your idea', save: 'Save idea', start: 'Start', discard: 'Discard', started: names => `Already going: ${names}` }
   },
   orders: {
     started: {
+      decide: n => `Cancelling ${n}. It may take a couple of minutes; the progress shows on the decision.`,
       pause_product: n => `Pausing ${n}. It may take about a minute; the progress shows under Projects.`,
       resume_product: n => `Resuming ${n}. The progress shows under Projects.`
     },
     risk: { safe: 'No risk', rev: 'Reversible', final: 'Final' },
     riskTip: { safe: 'Changes nothing', rev: 'Can be undone afterwards', final: 'Cannot be undone once sent' },
-    verb: { decide: 'Answer', pause_product: 'Pause', resume_product: 'Resume', idea_add: 'Save idea', idea_start: 'Start the idea', idea_discard: 'Discard the idea', unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description', approve_gate: 'Approve', reject_gate: 'Reject…', ack_alert: 'Got it' },
+    verb: { cancel_product: 'Cancel the product', decide: 'Answer', pause_product: 'Pause', resume_product: 'Resume', idea_add: 'Save idea', idea_start: 'Start the idea', idea_discard: 'Discard the idea', unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description', approve_gate: 'Approve', reject_gate: 'Reject…', ack_alert: 'Got it' },
     verbShort: { cancel_campaign: 'Cancel' },
     journalVerb: { approval: 'Approval', recruit: 'Recruit', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Campaign', approve_gate: 'Approve gate', reject_gate: 'Reject gate', ack_alert: 'Alert read' },
     group: code => `Actions for card ${code}`,
@@ -489,7 +491,18 @@ export const en = {
       busy: 'Another action is about to be sent or is being sent. Cancel it or let it finish first.',
       too_late: 'Too late to cancel: the action has already been sent.'
     },
+    notDone: {
+      decide: 'The card did not end as this answer asks. Check it in the Kanban.',
+      pause_product: 'The project did not end up paused. Try again.',
+      resume_product: 'The project is still paused. Try again.',
+      cancel_product: 'The product was not fully cancelled. Check it in the Kanban.',
+      idea_add: 'The idea does not show as saved.',
+      idea_start: 'The idea did not start.',
+      idea_discard: 'The idea was not discarded.'
+    },
     reason: {
+      decision_changed: 'This decision changed while you were looking at it. Read it again.',
+      half_done: 'It stopped half way: your answer was written, but the card did not change as expected. Check it in the Kanban.',
       factory_missing: 'the factory program is not there',
       factory_version: 'the factory version does not match this page',
       factory_error: 'the factory answered with an error',

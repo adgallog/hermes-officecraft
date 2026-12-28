@@ -201,8 +201,8 @@ function dropKey(obj, key) {
 function capRequests(by4) {
   const keys = Object.keys(by4);
   if (keys.length <= REQUESTS_MAX) return by4;
-  const keep = keys.sort((a, b) => by4[b].firstSeenMs - by4[a].firstSeenMs).slice(0, REQUESTS_MAX);
-  return Object.fromEntries(keep.map((k) => [k, by4[k]]));
+  const keep2 = keys.sort((a, b) => by4[b].firstSeenMs - by4[a].firstSeenMs).slice(0, REQUESTS_MAX);
+  return Object.fromEntries(keep2.map((k) => [k, by4[k]]));
 }
 function pendingView(state2, nowMs = 0) {
   return Object.values(state2.byKey).map((r) => ({
@@ -379,7 +379,9 @@ var REASONS = Object.freeze([
   "unknown_option",
   "unknown_product",
   "unknown_idea",
-  "idea_state"
+  "idea_state",
+  "decision_changed",
+  "half_done"
 ]);
 var REASON_SET = new Set(REASONS);
 var reasonOf = (code) => REASON_SET.has(code) ? code : "unknown";
@@ -393,7 +395,7 @@ function classifyError(error) {
 function orderBody(order2) {
   if (order2.verb === "campaign") return order2.body;
   const body = { id: order2.id, verb: order2.verb };
-  for (const k of ["board", "task", "product", "idea", "option"]) if (order2[k]) body[k] = order2[k];
+  for (const k of ["board", "task", "product", "idea", "option", "rev"]) if (order2[k]) body[k] = order2[k];
   if (ORDERS[order2.verb]?.text || ORDERS[order2.verb]?.inline || order2.needsText) body.text = String(order2.text ?? "");
   return body;
 }
@@ -418,6 +420,9 @@ function readAnswer(body) {
   };
 }
 var IDLE = Object.freeze({ phase: "idle", order: null, sendAt: null, left: 0, answer: null, outcome: null, notice: null });
+var keptKey = (o) => `${o.board}/${o.task}/${o.verb}/${o.option || ""}`;
+var keep = (kept2) => kept2 ? { kept: kept2 } : {};
+var panelFacts = (o) => ({ ...o.panel ? { panel: true } : {}, ...o.option ? { option: o.option } : {} });
 var CHOICE_LIST = ["deny", "once", "session", "always"];
 var BUSY = /* @__PURE__ */ new Set(["counting", "sending", "verifying"]);
 var isBusy = (state2) => BUSY.has(state2.phase);
@@ -437,7 +442,8 @@ function orderReducer(state2, action) {
       if (!spec?.writes) return refuse("not_an_order");
       if (isBusy(state2)) return refuse("busy");
       const wantsText = spec.text || o.needsText === true;
-      const base2 = { ...IDLE, order: { ...o, text: wantsText ? "" : spec.inline ? clampText(o.text) : void 0 } };
+      const given = state2.kept && state2.kept.key === keptKey(o) ? state2.kept.text : null;
+      const base2 = { ...IDLE, ...keep(given === null ? state2.kept : null), order: { ...o, text: wantsText ? given ?? "" : spec.inline ? clampText(o.text) : void 0 } };
       if (spec.inline && !textReady(o.text)) return refuse("empty_text");
       if (o.verb === "approval") {
         if (!CHOICE_LIST.includes(o.choice)) return refuse("not_an_order");
@@ -457,7 +463,7 @@ function orderReducer(state2, action) {
       return { ...state2, phase: "confirm", notice: null };
     case "back":
       if (state2.phase !== "confirm") return refuse("wrong_phase");
-      return ORDERS[state2.order.verb].text || state2.order.needsText ? { ...state2, phase: "draft", notice: null } : { ...IDLE };
+      return ORDERS[state2.order.verb].text || state2.order.needsText ? { ...state2, phase: "draft", notice: null } : { ...IDLE, ...keep(state2.kept) };
     case "confirm":
       if (state2.phase !== "confirm") return refuse("wrong_phase");
       return { ...state2, phase: "counting", sendAt: action.now + UNDO_SECONDS * 1e3, left: UNDO_SECONDS, notice: null };
@@ -469,7 +475,16 @@ function orderReducer(state2, action) {
     }
     case "cancel":
       if (!isCancellable(state2)) return refuse(state2.phase === "idle" || state2.phase === "done" ? "wrong_phase" : "too_late");
-      return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state2.order.verb, board: state2.order.board, task: state2.order.task, code: state2.order.code, choice: state2.order.choice, agent: state2.order.agent, title: state2.order.title, label: state2.order.label, product: state2.order.product, idea: state2.order.idea, wasCounting: state2.phase === "counting" } };
+      return { ...IDLE, ...keep(state2.kept), outcome: { ...panelFacts(state2.order), cancelled: true, reason: action.reason ?? null, verb: state2.order.verb, board: state2.order.board, task: state2.order.task, code: state2.order.code, choice: state2.order.choice, agent: state2.order.agent, title: state2.order.title, label: state2.order.label, product: state2.order.product, idea: state2.order.idea, wasCounting: state2.phase === "counting" } };
+    case "changed": {
+      const o = state2.order;
+      if (!o?.rev || !isCancellable(state2)) return refuse("wrong_phase");
+      return {
+        ...IDLE,
+        ...keep(o.text ? { key: keptKey(o), text: o.text } : state2.kept),
+        outcome: { ...panelFacts(o), cancelled: false, ok: false, reason: "decision_changed", verb: o.verb, board: o.board, task: o.task, code: o.code, label: o.label, audited: true, liveOk: true }
+      };
+    }
     case "answered":
       if (state2.phase !== "sending") return refuse("wrong_phase");
       if (!action.answer || typeof action.answer !== "object") return refuse("wrong_phase");
@@ -487,10 +502,12 @@ function orderReducer(state2, action) {
       const unlisted = recruit && a.ok && action.present === false;
       return {
         ...IDLE,
+        ...keep(a.reason === "decision_changed" && o.text ? { key: keptKey(o), text: o.text } : state2.kept),
         phase: "done",
         order: { ...o, text: void 0, draft: void 0, body: void 0, description: void 0 },
         // the text of a comment, the draft of a recruitment, the body of a campaign (titles, instructions) and a revised description are dropped the moment it has left
         outcome: {
+          ...panelFacts(o),
           cancelled: false,
           ok: a.ok && !stuck && !unlisted,
           reason: stuck ? "still_pending" : unlisted ? revise ? "not_applied" : o.verb === "recruitModel" ? "model_not_read" : "not_listed" : a.reason,
@@ -525,7 +542,7 @@ function orderReducer(state2, action) {
     case "restoreLeft":
       return state2.phase === "idle" && action.outcome ? { ...state2, outcome: action.outcome } : state2;
     case "dismiss":
-      return state2.phase === "done" || state2.phase === "idle" ? { ...IDLE } : refuse("busy");
+      return state2.phase === "done" || state2.phase === "idle" ? { ...IDLE, ...keep(state2.kept) } : refuse("busy");
     default:
       return state2;
   }
@@ -1113,12 +1130,12 @@ var Lay = class {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.set(x, y, c);
     return this;
   }
-  ell(cx, cy, rx, ry, c, keep) {
+  ell(cx, cy, rx, ry, c, keep2) {
     for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
       for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
         const a = (x - cx) / rx;
         const b = (y - cy) / ry;
-        if (a * a + b * b <= 1 && (!keep || keep(x, y))) this.set(x, y, c);
+        if (a * a + b * b <= 1 && (!keep2 || keep2(x, y))) this.set(x, y, c);
       }
     }
     return this;
@@ -5555,6 +5572,9 @@ var en = {
   },
   // the decision box. Orders are imperative; every risk class is a word, never a colour alone.
   own: {
+    ask: (h) => `${h}?`,
+    project: "Project:",
+    documentsTitle: (n) => `Documents (${n})`,
     need: "Needs your decision",
     loading: "Asking the factory…",
     stale: "Could not refresh: this is the last answer read.",
@@ -5575,9 +5595,7 @@ var en = {
     features: (n) => `What it will do (${n})`,
     must: "essential",
     later: "for later",
-    documents: (names) => `Documents: ${names}`,
     seeDesigns: "See the full designs",
-    effects: "What each option does",
     cancelWord: "CANCEL",
     cancelType: (word) => `This cannot be undone. Type ${word} to confirm.`,
     opt: { approve: "Approve", reject: "Reject", cancel: "Cancel the product", retry: "Retry", accept: "Accept as is", answer: "Answer and continue", quality: "Accept without the checks", local: "Ask for local mode", round: "One more round" },
@@ -5586,17 +5604,18 @@ var en = {
     digest: { title: (hours) => hours <= 24 ? "Since yesterday" : `Last ${hours} hours`, finished: "Finished", running: "Running", waiting: "Waits for you", stopped: "Stopped" },
     more: (n) => `and ${n} more`,
     projects: "Projects",
-    job: { pause_product: (s) => `Pausing… ${s} s. It may take about a minute.`, resume_product: (s) => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
+    job: { cancel_product: (s) => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: (s) => `Pausing… ${s} s. It may take about a minute.`, resume_product: (s) => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
     ideas: { title: "Ideas", hint: "Saving an idea spends no work. The team only starts when you press Start.", label: "Your idea", save: "Save idea", start: "Start", discard: "Discard", started: (names) => `Already going: ${names}` }
   },
   orders: {
     started: {
+      decide: (n) => `Cancelling ${n}. It may take a couple of minutes; the progress shows on the decision.`,
       pause_product: (n) => `Pausing ${n}. It may take about a minute; the progress shows under Projects.`,
       resume_product: (n) => `Resuming ${n}. The progress shows under Projects.`
     },
     risk: { safe: "No risk", rev: "Reversible", final: "Final" },
     riskTip: { safe: "Changes nothing", rev: "Can be undone afterwards", final: "Cannot be undone once sent" },
-    verb: { decide: "Answer", pause_product: "Pause", resume_product: "Resume", idea_add: "Save idea", idea_start: "Start the idea", idea_discard: "Discard the idea", unblock: "Unblock", comment: "Comment", approval: "Approval", openSession: "Open session", openKanban: "Open kanban", recruit: "Recruit", recruitModel: "Apply model", launch: "Launch", cancel_campaign: "Cancel campaign", campaign: "Create campaign", revise: "Apply description", approve_gate: "Approve", reject_gate: "Reject…", ack_alert: "Got it" },
+    verb: { cancel_product: "Cancel the product", decide: "Answer", pause_product: "Pause", resume_product: "Resume", idea_add: "Save idea", idea_start: "Start the idea", idea_discard: "Discard the idea", unblock: "Unblock", comment: "Comment", approval: "Approval", openSession: "Open session", openKanban: "Open kanban", recruit: "Recruit", recruitModel: "Apply model", launch: "Launch", cancel_campaign: "Cancel campaign", campaign: "Create campaign", revise: "Apply description", approve_gate: "Approve", reject_gate: "Reject…", ack_alert: "Got it" },
     verbShort: { cancel_campaign: "Cancel" },
     journalVerb: { approval: "Approval", recruit: "Recruit", launch: "Launch", cancel_campaign: "Cancel campaign", campaign: "Campaign", approve_gate: "Approve gate", reject_gate: "Reject gate", ack_alert: "Alert read" },
     group: (code) => `Actions for card ${code}`,
@@ -5660,7 +5679,18 @@ var en = {
       busy: "Another action is about to be sent or is being sent. Cancel it or let it finish first.",
       too_late: "Too late to cancel: the action has already been sent."
     },
+    notDone: {
+      decide: "The card did not end as this answer asks. Check it in the Kanban.",
+      pause_product: "The project did not end up paused. Try again.",
+      resume_product: "The project is still paused. Try again.",
+      cancel_product: "The product was not fully cancelled. Check it in the Kanban.",
+      idea_add: "The idea does not show as saved.",
+      idea_start: "The idea did not start.",
+      idea_discard: "The idea was not discarded."
+    },
     reason: {
+      decision_changed: "This decision changed while you were looking at it. Read it again.",
+      half_done: "It stopped half way: your answer was written, but the card did not change as expected. Check it in the Kanban.",
       factory_missing: "the factory program is not there",
       factory_version: "the factory version does not match this page",
       factory_error: "the factory answered with an error",
@@ -7669,6 +7699,9 @@ var es = {
   },
   // la bandeja de decisiones. Las órdenes van en imperativo; cada clase de riesgo es una palabra, nunca solo un color.
   own: {
+    ask: (h) => `¿${h}?`,
+    project: "Proyecto:",
+    documentsTitle: (n) => `Documentos (${n})`,
     need: "Necesita tu decisión",
     loading: "Preguntando a la fábrica…",
     stale: "No se pudo actualizar: ves lo último que se leyó.",
@@ -7689,9 +7722,7 @@ var es = {
     features: (n) => `Lo que va a hacer (${n})`,
     must: "imprescindible",
     later: "para después",
-    documents: (names) => `Documentos: ${names}`,
     seeDesigns: "Ver los diseños completos",
-    effects: "Qué pasa con cada opción",
     cancelWord: "CANCELAR",
     cancelType: (word) => `Esto es definitivo. Escribe ${word} para confirmar.`,
     opt: { approve: "Aprobar", reject: "Rechazar", cancel: "Cancelar el producto", retry: "Reintentar", accept: "Aceptar así", answer: "Responder y continuar", quality: "Aceptar sin las comprobaciones", local: "Pedir modo local", round: "Dar otra ronda" },
@@ -7700,17 +7731,18 @@ var es = {
     digest: { title: (hours) => hours <= 24 ? "Desde ayer" : `Últimas ${hours} horas`, finished: "Terminado", running: "En marcha", waiting: "Espera por ti", stopped: "Parado" },
     more: (n) => `y ${n} más`,
     projects: "Proyectos",
-    job: { pause_product: (s) => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: (s) => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
+    job: { cancel_product: (s) => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: (s) => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: (s) => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
     ideas: { title: "Ideas", hint: "Guardar una idea no gasta trabajo. El equipo solo empieza cuando pulsas Empezar.", label: "Tu idea", save: "Guardar idea", start: "Empezar", discard: "Descartar", started: (names) => `Ya en marcha: ${names}` }
   },
   orders: {
     started: {
+      decide: (n) => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en la decisión.`,
       pause_product: (n) => `Pausando ${n}. Puede tardar cerca de un minuto; el avance se ve en Proyectos.`,
       resume_product: (n) => `Reanudando ${n}. El avance se ve en Proyectos.`
     },
     risk: { safe: "Sin riesgo", rev: "Reversible", final: "Definitivo" },
     riskTip: { safe: "No cambia nada", rev: "Se puede deshacer después", final: "No se puede deshacer una vez enviado" },
-    verb: { decide: "Responder", pause_product: "Pausar", resume_product: "Reanudar", idea_add: "Guardar idea", idea_start: "Empezar la idea", idea_discard: "Descartar la idea", unblock: "Desbloquear", comment: "Comentar", approval: "Aprobación", openSession: "Abrir la sesión", openKanban: "Abrir el kanban", recruit: "Reclutar", recruitModel: "Aplicar el modelo", launch: "Lanzar", cancel_campaign: "Cancelar la campaña", campaign: "Crear la campaña", revise: "Aplicar la descripción", approve_gate: "Aprobar", reject_gate: "Rechazar…", ack_alert: "Entendido" },
+    verb: { cancel_product: "Cancelar el producto", decide: "Responder", pause_product: "Pausar", resume_product: "Reanudar", idea_add: "Guardar idea", idea_start: "Empezar la idea", idea_discard: "Descartar la idea", unblock: "Desbloquear", comment: "Comentar", approval: "Aprobación", openSession: "Abrir la sesión", openKanban: "Abrir el kanban", recruit: "Reclutar", recruitModel: "Aplicar el modelo", launch: "Lanzar", cancel_campaign: "Cancelar la campaña", campaign: "Crear la campaña", revise: "Aplicar la descripción", approve_gate: "Aprobar", reject_gate: "Rechazar…", ack_alert: "Entendido" },
     verbShort: { cancel_campaign: "Cancelar" },
     journalVerb: { approval: "Aprobación", recruit: "Reclutar", launch: "Lanzar", cancel_campaign: "Cancelar campaña", campaign: "Campaña", approve_gate: "Aprobar puerta", reject_gate: "Rechazar puerta", ack_alert: "Alerta leída" },
     group: (code) => `Acciones para la tarjeta ${code}`,
@@ -7774,7 +7806,18 @@ var es = {
       busy: "Hay otra acción a punto de enviarse o enviándose: cancélala o deja que termine.",
       too_late: "Demasiado tarde para cancelar: la acción ya se envió."
     },
+    notDone: {
+      decide: "La tarjeta no quedó como esta respuesta pide. Revísala en el Kanban.",
+      pause_product: "El proyecto no quedó en pausa. Vuelve a intentarlo.",
+      resume_product: "El proyecto sigue en pausa. Vuelve a intentarlo.",
+      cancel_product: "El producto no quedó cancelado del todo. Revísalo en el Kanban.",
+      idea_add: "La idea no aparece guardada.",
+      idea_start: "La idea no llegó a empezar.",
+      idea_discard: "La idea no quedó descartada."
+    },
     reason: {
+      decision_changed: "Esta decisión cambió mientras la mirabas. Léela otra vez.",
+      half_done: "Quedó a medias: tu respuesta se escribió, pero la tarjeta no cambió como se esperaba. Revísala en el Kanban.",
       factory_missing: "no se encuentra el programa de la fábrica",
       factory_version: "la versión de la fábrica no coincide con la de esta página",
       factory_error: "la fábrica devolvió un error",
@@ -9784,6 +9827,9 @@ var fr = {
   },
   // la boîte des décisions. Les ordres sont à l’impératif ; chaque classe de risque est un mot, jamais une couleur seule.
   own: {
+    ask: (h) => `${h} ?`,
+    project: "Projet :",
+    documentsTitle: (n) => `Documents (${n})`,
     need: "Attend votre décision",
     loading: "La fabrique est interrogée…",
     stale: "Actualisation impossible : voici la dernière réponse lue.",
@@ -9804,9 +9850,7 @@ var fr = {
     features: (n) => `Ce qu’elle fera (${n})`,
     must: "indispensable",
     later: "pour plus tard",
-    documents: (names) => `Documents : ${names}`,
     seeDesigns: "Voir les maquettes complètes",
-    effects: "Ce que fait chaque option",
     cancelWord: "ANNULER",
     cancelType: (word) => `C’est définitif. Écrivez ${word} pour confirmer.`,
     opt: { approve: "Approuver", reject: "Refuser", cancel: "Annuler le produit", retry: "Réessayer", accept: "Accepter tel quel", answer: "Répondre et continuer", quality: "Accepter sans les contrôles", local: "Demander le mode local", round: "Un tour de plus" },
@@ -9815,17 +9859,18 @@ var fr = {
     digest: { title: (hours) => hours <= 24 ? "Depuis hier" : `Dernières ${hours} heures`, finished: "Terminé", running: "En cours", waiting: "Vous attend", stopped: "Arrêté" },
     more: (n) => `et ${n} de plus`,
     projects: "Projets",
-    job: { pause_product: (s) => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: (s) => `Reprise… ${s} s.`, failed: (verb, why) => `${verb} : échec, ${why}.` },
+    job: { cancel_product: (s) => `Annulation… ${s} s. Cela peut prendre quelques minutes.`, pause_product: (s) => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: (s) => `Reprise… ${s} s.`, failed: (verb, why) => `${verb} : échec, ${why}.` },
     ideas: { title: "Idées", hint: "Garder une idée ne coûte aucun travail. L’équipe ne commence que lorsque vous la lancez.", label: "Votre idée", save: "Garder l’idée", start: "Lancer", discard: "Écarter", started: (names) => `Déjà en route : ${names}` }
   },
   orders: {
     started: {
+      decide: (n) => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sur la décision.`,
       pause_product: (n) => `Mise en pause de ${n}. Cela peut prendre près d’une minute ; l’avancement se voit dans Projets.`,
       resume_product: (n) => `Reprise de ${n}. L’avancement se voit dans Projets.`
     },
     risk: { safe: "Sans risque", rev: "Réversible", final: "Définitif" },
     riskTip: { safe: "Ne change rien", rev: "Peut être défait ensuite", final: "Ne peut pas être annulé une fois envoyé" },
-    verb: { decide: "Répondre", pause_product: "Mettre en pause", resume_product: "Reprendre", idea_add: "Garder l’idée", idea_start: "Lancer l’idée", idea_discard: "Écarter l’idée", unblock: "Débloquer", comment: "Commenter", approval: "Approbation", openSession: "Ouvrir la session", openKanban: "Ouvrir le kanban", recruit: "Recruter", recruitModel: "Appliquer le modèle", launch: "Lancer", cancel_campaign: "Annuler la campagne", campaign: "Créer la campagne", revise: "Appliquer la description", approve_gate: "Approuver", reject_gate: "Rejeter…", ack_alert: "Compris" },
+    verb: { cancel_product: "Annuler le produit", decide: "Répondre", pause_product: "Mettre en pause", resume_product: "Reprendre", idea_add: "Garder l’idée", idea_start: "Lancer l’idée", idea_discard: "Écarter l’idée", unblock: "Débloquer", comment: "Commenter", approval: "Approbation", openSession: "Ouvrir la session", openKanban: "Ouvrir le kanban", recruit: "Recruter", recruitModel: "Appliquer le modèle", launch: "Lancer", cancel_campaign: "Annuler la campagne", campaign: "Créer la campagne", revise: "Appliquer la description", approve_gate: "Approuver", reject_gate: "Rejeter…", ack_alert: "Compris" },
     verbShort: { cancel_campaign: "Annuler" },
     journalVerb: { approval: "Approbation", recruit: "Recruter", launch: "Lancer", cancel_campaign: "Annuler campagne", campaign: "Campagne", approve_gate: "Approuver la porte", reject_gate: "Rejeter la porte", ack_alert: "Alerte lue" },
     group: (code) => `Actions pour la carte ${code}`,
@@ -9889,7 +9934,18 @@ var fr = {
       busy: "Une autre action est en attente ou en cours d’envoi : annulez-la ou laissez-la se terminer.",
       too_late: "Trop tard pour annuler : l’action est déjà envoyée."
     },
+    notDone: {
+      decide: "La carte n’est pas dans l’état que demande cette réponse. Vérifiez-la dans le Kanban.",
+      pause_product: "Le projet n’est pas en pause. Réessayez.",
+      resume_product: "Le projet est toujours en pause. Réessayez.",
+      cancel_product: "Le produit n’est pas entièrement annulé. Vérifiez dans le Kanban.",
+      idea_add: "L’idée n’apparaît pas comme gardée.",
+      idea_start: "L’idée n’a pas démarré.",
+      idea_discard: "L’idée n’a pas été écartée."
+    },
     reason: {
+      decision_changed: "Cette décision a changé pendant que vous la regardiez. Relisez-la.",
+      half_done: "Arrêt à mi-chemin : votre réponse est écrite, mais la carte n’a pas changé comme prévu. Vérifiez-la dans le Kanban.",
       factory_missing: "le programme de la fabrique est introuvable",
       factory_version: "la version de la fabrique ne correspond pas à cette page",
       factory_error: "la fabrique a répondu par une erreur",
@@ -11898,12 +11954,12 @@ function commandBody(op, { id, agent, stage, text: raw } = {}) {
 function pendingView2(sent, view, nowMs, dismissed = []) {
   const listed = new Set(view.pending.map((c) => c.file));
   const failedFiles = new Set(view.failed.map((c) => c.file));
-  const keep = sent.filter((s) => !failedFiles.has(s.file) && (listed.has(s.file) || nowMs - s.atMs < SENT_GRACE_MS));
-  const extra = keep.filter((s) => !listed.has(s.file)).map((s) => ({ file: s.file, op: s.op, id: s.id ?? null, agent: s.agent ?? null, text: s.text ?? null, error: null }));
+  const keep2 = sent.filter((s) => !failedFiles.has(s.file) && (listed.has(s.file) || nowMs - s.atMs < SENT_GRACE_MS));
+  const extra = keep2.filter((s) => !listed.has(s.file)).map((s) => ({ file: s.file, op: s.op, id: s.id ?? null, agent: s.agent ?? null, text: s.text ?? null, error: null }));
   const waiting = [...view.pending, ...extra];
   const ids = /* @__PURE__ */ new Map();
   for (const c of waiting) if (c.id) ids.set(c.id, [...ids.get(c.id) ?? [], c.op]);
-  return { sent: keep, waiting, ids, adds: waiting.filter((c) => c.op === "add"), failed: view.failed.filter((c) => !dismissed.includes(c.file)) };
+  return { sent: keep2, waiting, ids, adds: waiting.filter((c) => c.op === "add"), failed: view.failed.filter((c) => !dismissed.includes(c.file)) };
 }
 var failedFor = (failed, view, agent) => failed.filter((c) => {
   const a = c.agent ?? view.lessons.find((l) => l.id === c.id)?.agent ?? ALL_TAB;
@@ -15676,10 +15732,10 @@ function findPath(g, from, to, dyn = null) {
   for (let c = to; c !== from; c = back[c]) out.push(back[c]);
   return out.reverse();
 }
-function sees(g, hard, x0, y0, x1, y1, keep = null) {
+function sees(g, hard, x0, y0, x1, y1, keep2 = null) {
   const len = Math.hypot(x1 - x0, y1 - y0);
-  if (keep) {
-    for (const o of keep) {
+  if (keep2) {
+    for (const o of keep2) {
       const t = len ? Math.min(1, Math.max(0, ((o[0] - x0) * (x1 - x0) + (o[1] - y0) * (y1 - y0)) / (len * len))) : 0;
       if (Math.hypot(x0 + (x1 - x0) * t - o[0], y0 + (y1 - y0) * t - o[1]) < CLEAR) return false;
     }
@@ -15732,15 +15788,15 @@ function routeOf(g, a, b, dyn = null) {
   const pts = cells.map((c) => [cellX(g, c), cellY(g, c)]);
   if (sa) pts.unshift(sa.side, [sa.side[0], pts[0][1]]);
   if (sb) pts.push([sb.side[0], pts[pts.length - 1][1]], sb.side);
-  const keep = [pts[0]];
+  const keep2 = [pts[0]];
   let i = 0;
   while (i < pts.length - 1) {
     let j = pts.length - 1;
     while (j > i + 1 && !sees(g, dyn?.hard, pts[i][0], pts[i][1], pts[j][0], pts[j][1], dyn?.keep)) j--;
-    keep.push(pts[j]);
+    keep2.push(pts[j]);
     i = j;
   }
-  const route = [a, ...keep, b];
+  const route = [a, ...keep2, b];
   const out = [route[0]];
   for (const p of route.slice(1)) {
     const q = out[out.length - 1];
@@ -20696,14 +20752,14 @@ function gameFacts(hist, office) {
     for (const t of tasks) if (t?.guard === true) guards.add(`${b.slug}/${t.id}`);
     return { ...b, tasks: tasks.filter((t) => t?.guard !== true) };
   });
-  const keep = (b, id) => !(id && guards.has(`${b.slug}/${id}`));
+  const keep2 = (b, id) => !(id && guards.has(`${b.slug}/${id}`));
   const hb = hist ? {
     ...hist,
     boards: (hist.boards || []).filter((b) => !isSandboxBoard(b?.slug)).map((b) => ({
       ...b,
-      runs: (b.runs || []).filter((r) => r?.profile && keep(b, r.task)),
+      runs: (b.runs || []).filter((r) => r?.profile && keep2(b, r.task)),
       // a run without a profile is a « Lancer », not an execution
-      events: (b.events || []).filter((e) => keep(b, e?.task))
+      events: (b.events || []).filter((e) => keep2(b, e?.task))
     }))
   } : hist;
   return { hist: hb, office: office ? { ...office, boards } : office };
@@ -21308,11 +21364,11 @@ var hiddenCancel = (state2, hidden) => state2.phase === "counting" && hidden ===
 var routeOf2 = (order2) => order2?.verb === "recruit" || order2?.verb === "recruitModel" ? "recruit" : order2?.verb === "revise" ? "revise" : order2?.verb === "approval" ? "approval" : order2?.verb === "campaign" ? "campaign" : "card";
 var rereadOf = (order2) => ({ recruit: "roster", revise: "roster", approval: "queue", card: "live", campaign: "live" })[routeOf2(order2)];
 var liveRead = (q, startedAt) => Boolean(q) && q.status !== "error" && (q.dataUpdatedAt || 0) >= startedAt;
-var backAction = (order2) => order2?.verb === "comment" || order2?.verb === "reject_gate" || order2?.verb === "recruit" ? "back" : "cancel";
-var focusTarget = (out) => routeOf2(out) === "recruit" ? { kind: "recruit" } : routeOf2(out) === "revise" ? { kind: "revise" } : routeOf2(out) === "campaign" ? { kind: "campaign" } : { kind: "card", verb: out?.verb, board: out?.board, task: out?.task };
+var backAction = (order2) => order2?.verb === "comment" || order2?.verb === "reject_gate" || order2?.verb === "recruit" || order2?.needsText === true ? "back" : "cancel";
+var focusTarget = (out) => routeOf2(out) === "recruit" ? { kind: "recruit" } : routeOf2(out) === "revise" ? { kind: "revise" } : routeOf2(out) === "campaign" ? { kind: "campaign" } : { kind: "card", verb: out?.verb, board: out?.board, task: out?.task || out?.product || out?.idea || out?.task, ...out?.option ? { option: out.option } : {} };
 var focusSelector = (out) => {
   const f = focusTarget(out);
-  return f.kind === "card" ? `[data-order="${f.verb}"][data-board="${f.board}"][data-card="${f.task}"]` : f.kind === "campaign" ? "[data-campaign-open]" : f.kind === "revise" ? "[data-revise-open]" : "[data-recruit-open]";
+  return f.kind === "card" ? `[data-order="${f.verb}"][data-board="${f.board}"][data-card="${f.task}"]${f.option ? `[data-option="${f.option}"]` : ""}` : f.kind === "campaign" ? "[data-campaign-open]" : f.kind === "revise" ? "[data-revise-open]" : "[data-recruit-open]";
 };
 function leftBehind(state2) {
   if (!state2 || state2.phase !== "counting" || !state2.order) return null;
@@ -21496,6 +21552,8 @@ var toDecision = (d) => {
     product: slug(d.product),
     productName: line(d.productName, 80) || board,
     paused: d.paused === true,
+    rev: typeof d.rev === "string" && /^[0-9a-f]{16}$/.test(d.rev) ? d.rev : null,
+    alerts: (Array.isArray(d.alerts) ? d.alerts : []).filter((a) => typeof a === "string" && /^t_[0-9a-f]{8}$/.test(a)),
     sinceMs: ms2(d.since),
     title: line(d.title, 200) || card,
     question: line(d.question, 400),
@@ -21531,7 +21589,7 @@ function toDigest(raw) {
     hours: count(raw.hours) || 24,
     groups,
     projects: list(raw.projects).filter((p) => slug(p.slug)).map((p) => ({ slug: p.slug, name: line(p.name, 80) || p.slug, paused: p.paused === true, pausedSinceMs: ms2(p.pausedSince), pauseReason: line(p.pauseReason) })),
-    jobs: list(raw.jobs).filter((j) => slug(j.slug) && (j.verb === "pause_product" || j.verb === "resume_product")).map((j) => ({ slug: j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }))
+    jobs: list(raw.jobs).filter((j) => slug(j.slug) && ["pause_product", "resume_product", "cancel_product"].includes(j.verb)).map((j) => ({ slug: j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }))
   };
 }
 function toIdeas(raw) {
@@ -21543,7 +21601,7 @@ function toIdeas(raw) {
 var toImage = (raw) => raw?.ok === true && typeof raw.dataUrl === "string" && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw.dataUrl) ? { dataUrl: raw.dataUrl } : null;
 function withoutCovered(rowsOfTab, decisions) {
   if (!decisions?.length) return rowsOfTab;
-  const covered = new Set(decisions.map((d) => d.id));
+  const covered = new Set(decisions.flatMap((d) => [d.id, ...d.alerts.map((a) => `factory/${a}`)]));
   return rowsOfTab.filter((r) => {
     const c = r.card ?? r.factory;
     return !c || !covered.has(`${c.board}/${c.id}`);
@@ -21556,9 +21614,13 @@ function optionOrder(decision, option, words) {
   const fields = {
     board: decision.board,
     task: decision.card,
-    code: `« ${decision.productName}: ${decision.title} »`,
+    panel: true,
+    rev: decision.rev,
+    code: decision.productName,
     label: words.label,
     effect: words.effect,
+    // what the confirmation asks: the decision's own title for « approve », else the option and the project
+    heading: verb === "approve_gate" ? decision.title : `${words.label}: ${decision.productName}`,
     ...decision.warning ? { warning: decision.warning } : {},
     ...option.id === "cancel" ? { strong: true } : {}
   };
@@ -21694,7 +21756,7 @@ var ORDERS_KEY = [PLUGIN_ID, "orders"];
 var JOURNAL_POLL_MS = 3e4;
 var SEND_TIMEOUT_MS = 15e3;
 var CAMPAIGN_TIMEOUT_MS = 3e4;
-var FACTORY_TIMEOUT_MS = 31e4;
+var FACTORY_TIMEOUT_MS = 6e4;
 var SLOW_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]);
 function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
   return useQuery7({
@@ -21763,7 +21825,7 @@ function useOrders(ctx, { audit: auditOn = false, replay: replay2 = false } = {}
       }
       try {
         const route = routeOf2(order2) === "campaign" ? "/campaign" : "/orders";
-        const raw = await ctx.rest(route, { method: "POST", body: orderBody(order2), timeoutMs: route === "/campaign" ? CAMPAIGN_TIMEOUT_MS : SLOW_VERBS.has(order2.verb) ? FACTORY_TIMEOUT_MS : SEND_TIMEOUT_MS });
+        const raw = await ctx.rest(route, { method: "POST", body: orderBody(order2), timeoutMs: route === "/campaign" ? CAMPAIGN_TIMEOUT_MS : SLOW_VERBS.has(order2.verb) || order2.rev ? FACTORY_TIMEOUT_MS : SEND_TIMEOUT_MS });
         const answer = route === "/campaign" ? readCampaign(raw) : readAnswer(raw);
         if (answer) dispatch({ type: "answered", answer });
         else dispatch({ type: "failed", reason: "unknown_outcome" });
@@ -22400,7 +22462,7 @@ function LearningPage({ ctx }) {
 
 // src/ui/OfficePage.jsx
 import { EmptyState as EmptyState2, host as host6, useQueryClient as useQueryClient7, useValue as useValue6 } from "@hermes/plugin-sdk";
-import { useCallback as useCallback11, useDeferredValue, useEffect as useEffect35, useMemo as useMemo22, useRef as useRef41, useState as useState41 } from "react";
+import { useCallback as useCallback11, useDeferredValue, useEffect as useEffect36, useMemo as useMemo22, useRef as useRef41, useState as useState41 } from "react";
 
 // src/core/handoff.js
 var panel = null;
@@ -23496,7 +23558,7 @@ function depthOf(cards) {
   cards.forEach(d);
   return depth;
 }
-function foldCards(cards, open = /* @__PURE__ */ new Set(), keep = /* @__PURE__ */ new Set()) {
+function foldCards(cards, open = /* @__PURE__ */ new Set(), keep2 = /* @__PURE__ */ new Set()) {
   if (cards.filter((c) => !isGuard2(c)).length <= FOLD_FROM) return cards;
   const depth = depthOf(cards);
   const groupOf2 = /* @__PURE__ */ new Map();
@@ -23514,7 +23576,7 @@ function foldCards(cards, open = /* @__PURE__ */ new Set(), keep = /* @__PURE__ 
     }
     for (const [k, m] of buckets) {
       const gid = `grp:${m[0].id}`;
-      if (k[0] === "#" || m.length < GROUP_MIN || open.has(gid) || m.some((c) => keep.has(c.id))) {
+      if (k[0] === "#" || m.length < GROUP_MIN || open.has(gid) || m.some((c) => keep2.has(c.id))) {
         for (const c of m) out.push({ ...c, parents: mapP(c) });
         continue;
       }
@@ -23657,8 +23719,8 @@ function edgePath(L2, a, b, lane = 0) {
   const xc = right ? Math.min(L2.W - 6, xmax + 8 + 4 * lane) : xmin - 8 - 4 * lane;
   return { d: rounded([[x1, y1], [x1, ya], [xc, ya], [xc, yb], [x2, yb], [x2, y2 - EDGE_GAP]]), side: true, xc, ya, yb };
 }
-function graphOf(cards, W, { open = /* @__PURE__ */ new Set(), keep = /* @__PURE__ */ new Set() } = {}) {
-  const shown = foldCards(cards, open, keep);
+function graphOf(cards, W, { open = /* @__PURE__ */ new Set(), keep: keep2 = /* @__PURE__ */ new Set() } = {}) {
+  const shown = foldCards(cards, open, keep2);
   const L2 = layout(shown, W);
   const edges = [];
   let lane = 0;
@@ -25505,9 +25567,10 @@ var STATUS = new Set(CARD_STATUSES);
 var statusText = (t, s) => STATUS.has(s) ? t(`status.${s}`) : String(s ?? "");
 var RECRUIT = /* @__PURE__ */ new Set(["recruit", "recruitModel"]);
 var PANEL_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]);
-var target = (o) => PANEL_VERBS.has(o.verb) ? o.code : o.verb === "approval" ? [o.agent, o.title].filter(Boolean).join(" · ") || "—" : RECRUIT.has(o.verb) || o.verb === "revise" ? o.code : `${o.board} · ${o.code}`;
-var verbLabel = (o, t) => o.verb === "approval" ? t("approvals.verbChoice", t(`approvals.choice.${o.choice}`)) : o.verb === "decide" && o.label ? o.label : t(`orders.verb.${o.verb}`);
+var target = (o) => o.panel || PANEL_VERBS.has(o.verb) ? o.code : o.verb === "approval" ? [o.agent, o.title].filter(Boolean).join(" · ") || "—" : RECRUIT.has(o.verb) || o.verb === "revise" ? o.code : `${o.board} · ${o.code}`;
+var verbLabel = (o, t) => o.verb === "approval" ? t("approvals.verbChoice", t(`approvals.choice.${o.choice}`)) : (o.panel || o.verb === "decide") && o.label ? o.label : t(`orders.verb.${o.verb}`);
 var what = (o, t) => `${verbLabel(o, t)} ${target(o)}`;
+var reasonText = (t, verb, reason) => reason === "not_done" && (PANEL_VERBS.has(verb) || verb === "cancel_product") ? t(`orders.notDone.${verb}`) : t(`orders.reason.${reason || "unknown"}`);
 function RiskDot({ risk, t }) {
   return /* @__PURE__ */ jsx15("span", { className: `ux-rk ux-rk-${risk}`, title: t(`orders.riskTip.${risk}`), "data-risk": risk, children: /* @__PURE__ */ jsxs13("span", { className: "ux-vh", children: [
     "(",
@@ -25618,15 +25681,15 @@ function Confirm({ orders, t, blocked: unread = false, children = null }) {
   const verb = verbLabel(o, t);
   const approval = o.verb === "approval";
   const recruit = RECRUIT.has(o.verb);
-  const effect = approval ? t(`approvals.effect.${o.choice}`) : o.verb === "recruit" ? t("recruit.effect", o.code) : o.verb === "recruitModel" ? t("recruit.effectModel", o.code, `${o.model} (${o.provider})`) : o.verb === "comment" ? t("orders.effect.comment", (o.text || "").length) : o.verb === "reject_gate" ? t("orders.effect.reject_gate", (o.text || "").length) : o.verb === "approve_gate" ? t("orders.effect.approve_gate") : o.verb === "launch" ? o.starts?.length ? t("orders.effect.launchNamed", o.starts.join(", ")) : t("orders.effect.launch") : o.verb === "cancel_campaign" ? t("orders.effect.cancel", o.size ?? "?") : PANEL_VERBS.has(o.verb) ? o.effect || t(`orders.effect.${o.verb}`) : t("orders.effect.unblock");
+  const effect = o.effect ? o.effect : approval ? t(`approvals.effect.${o.choice}`) : o.verb === "recruit" ? t("recruit.effect", o.code) : o.verb === "recruitModel" ? t("recruit.effectModel", o.code, `${o.model} (${o.provider})`) : o.verb === "comment" ? t("orders.effect.comment", (o.text || "").length) : o.verb === "reject_gate" ? t("orders.effect.reject_gate", (o.text || "").length) : o.verb === "approve_gate" ? t("orders.effect.approve_gate") : o.verb === "launch" ? o.starts?.length ? t("orders.effect.launchNamed", o.starts.join(", ")) : t("orders.effect.launch") : o.verb === "cancel_campaign" ? t("orders.effect.cancel", o.size ?? "?") : PANEL_VERBS.has(o.verb) ? t(`orders.effect.${o.verb}`) : t("orders.effect.unblock");
   return /* @__PURE__ */ jsxs13("div", { className: "ux-cf oc-confirm", role: "group", "aria-label": t("orders.confirmLabel", `${verb} ${target(o)}`), "data-confirm": true, onKeyDown: onKey, children: [
     /* @__PURE__ */ jsxs13("p", { className: "ctitle", children: [
-      /* @__PURE__ */ jsx15("b", { children: t("orders.confirmTitle", verb) }),
+      /* @__PURE__ */ jsx15("b", { children: o.heading ? t("own.ask", o.heading) : t("orders.confirmTitle", verb) }),
       " ",
       /* @__PURE__ */ jsx15(RiskTag, { risk: riskOf(o), t })
     ] }),
     /* @__PURE__ */ jsxs13("p", { children: [
-      t(approval ? "approvals.target" : recruit ? "recruit.target" : "orders.target"),
+      t(o.panel ? "own.project" : approval ? "approvals.target" : recruit ? "recruit.target" : "orders.target"),
       " ",
       /* @__PURE__ */ jsx15("b", { className: "ux-mono", children: target(o) })
     ] }),
@@ -25690,7 +25753,7 @@ function outcomeText(o, t) {
   if (o.cancelled) return o.reason === "left" ? t("orders.cancelledLeft", what(o, t)) : t(o.reason === "hidden" ? "orders.cancelledHidden" : "orders.cancelled");
   if (o.ok) {
     if (o.started) return t(`orders.started.${o.verb}`, target(o));
-    if (PANEL_VERBS.has(o.verb)) return [t("orders.done.panel", what(o, t)), o.replayed ? t("orders.replayed") : "", o.audited ? "" : t("orders.notAudited")].filter(Boolean).join(" ");
+    if (o.panel || PANEL_VERBS.has(o.verb)) return [t("orders.done.panel", what(o, t)), o.replayed ? t("orders.replayed") : "", o.audited ? "" : t("orders.notAudited")].filter(Boolean).join(" ");
     if (o.verb === "approval") {
       const line2 = answerReread(o) ? t(`approvals.done.${o.choice}`, target(o)) : t("approvals.notReread", t(`approvals.choice.${o.choice}`), target(o));
       return [line2, o.audited ? "" : t("orders.notAudited")].filter(Boolean).join(" ");
@@ -25706,7 +25769,7 @@ function outcomeText(o, t) {
     const base2 = o.verb === "unblock" ? t("orders.done.unblock", target(o), statusText(t, o.after)) : o.verb === "launch" ? t("orders.done.launch", target(o), o.ready ?? "?") : o.verb === "cancel_campaign" ? t("orders.done.cancel", target(o), o.archived ?? "?") : o.verb === "campaign" ? t("orders.done.campaign", o.board, o.detail?.created ?? "?") : o.verb === "approve_gate" || o.verb === "reject_gate" ? t(`orders.done.${o.verb}`, target(o), statusText(t, o.after)) : o.verb === "ack_alert" ? t("orders.done.ack_alert", target(o)) : t("orders.done.comment", target(o), o.comments ?? "?");
     return [base2, o.replayed ? t("orders.replayed") : "", o.audited ? "" : t("orders.notAudited"), o.liveOk ? "" : t("orders.liveStale")].filter(Boolean).join(" ");
   }
-  const why = t(`orders.reason.${o.reason || "unknown"}`);
+  const why = reasonText(t, o.verb, o.reason);
   const checkNote = o.reason === "unknown_outcome" ? t(o.verb === "recruit" ? "recruit.checkList" : o.verb === "revise" ? "llm.revise.check" : "orders.checkJournal") : "";
   const notListed = o.reason === "not_listed" ? t("recruit.createdNotListed", o.code) : "";
   const boardNote = campaignBoardNote(o);
@@ -26609,7 +26672,7 @@ function CampaignDialog({ open, onClose, desks, boards, sceneBy, orders, writes,
 }
 
 // src/ui/HireDialog.jsx
-import { useEffect as useEffect24, useId as useId18, useMemo as useMemo15, useRef as useRef28, useState as useState29 } from "react";
+import { useEffect as useEffect25, useId as useId18, useMemo as useMemo15, useRef as useRef28, useState as useState29 } from "react";
 
 // src/ui/RolePicker.jsx
 import { useId as useId11, useRef as useRef16, useState as useState16 } from "react";
@@ -26910,24 +26973,24 @@ function SoulStep({ n, draft, set, assist, from }) {
   const fid = useId12();
   if (typeof draft.soul !== "string") return null;
   const clone = draft.start === "clone";
-  const keep = clone && draft.soulKeep === true;
+  const keep2 = clone && draft.soulKeep === true;
   const len = draft.soul.length;
   return /* @__PURE__ */ jsxs16(Step, { n, title: /* @__PURE__ */ jsxs16(Fragment11, { children: [
     t("llm.soul.title"),
     " ",
     /* @__PURE__ */ jsx18(Mark, { assist, field: "soul", label: t("llm.soul.title") })
-  ] }), summary: keep ? t("llm.soul.of", from) : t("llm.soul.written", len), "data-lm-soul": true, children: [
+  ] }), summary: keep2 ? t("llm.soul.of", from) : t("llm.soul.written", len), "data-lm-soul": true, children: [
     clone ? /* @__PURE__ */ jsx18(
       Seg,
       {
         label: t("llm.soul.group"),
         attr: "data-lm-soul-choice",
-        value: keep ? "keep" : "new",
+        value: keep2 ? "keep" : "new",
         onPick: (code) => set({ soulKeep: code === "keep" }),
         items: [["new", t("llm.soul.take")], ["keep", t("llm.soul.keep", from)]]
       }
     ) : null,
-    keep ? /* @__PURE__ */ jsx18("small", { className: "oc-lm-note", children: t("llm.soul.noteClone", from) }) : (
+    keep2 ? /* @__PURE__ */ jsx18("small", { className: "oc-lm-note", children: t("llm.soul.noteClone", from) }) : (
       // the <label> holds the name alone: the counter and the note sit beside it and reach the field by aria-describedby
       /* @__PURE__ */ jsxs16("div", { className: "oc-dg-fl oc-lm-soul", children: [
         /* @__PURE__ */ jsxs16("span", { className: "oc-dg-lab", children: [
@@ -26954,7 +27017,7 @@ function SoulStep({ n, draft, set, assist, from }) {
 }
 
 // src/ui/SidePanel.jsx
-import { useEffect as useEffect23, useMemo as useMemo14, useRef as useRef27 } from "react";
+import { useEffect as useEffect24, useMemo as useMemo14, useRef as useRef27 } from "react";
 
 // src/core/designs.js
 var DESIGNS_POLL_MS = 15e3;
@@ -27961,7 +28024,7 @@ function FactoryRow({ row, orders, writes, openCard, grouped, project: project2,
 }
 
 // src/ui/OwnerPanel.jsx
-import { useId as useId16, useRef as useRef23, useState as useState23 } from "react";
+import { useEffect as useEffect21, useId as useId16, useRef as useRef23, useState as useState23 } from "react";
 
 // src/ui/DesignMockups.jsx
 import { useEffect as useEffect20, useRef as useRef22, useState as useState22 } from "react";
@@ -28219,25 +28282,45 @@ function Lightbox({ ctx, shots, index, onIndex, onClose, t }) {
 function Shots({ ctx, decision, kind, t }) {
   const shots = decision.shots[kind];
   const [view, setView] = useState23(null);
+  const opener = useRef23(null);
   if (!shotCount(shots)) return null;
   const all = DEVICES.flatMap((device) => shots[device].map((src, i) => ({ src, device, alt: t("own.shots.alt", `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })));
+  const close = () => {
+    setView(null);
+    setTimeout(() => opener.current?.focus());
+  };
   return /* @__PURE__ */ jsxs24("div", { "data-shots": kind, children: [
     /* @__PURE__ */ jsx27("h4", { children: t(`own.shots.${kind}`) }),
-    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES.filter((d) => shots[d].length).map((device) => /* @__PURE__ */ jsxs24("div", { className: `dev ${device}`, "data-device": device, children: [
-      /* @__PURE__ */ jsxs24("span", { className: "fine", children: [
-        t(`own.shots.${device}`),
-        " (",
-        shots[device].length,
-        ")"
-      ] }),
-      all.filter((s) => s.device === device).slice(0, 2).map((s) => /* @__PURE__ */ jsx27(Thumb, { ctx, src: s.src, alt: s.alt, onOpen: () => setView(all.indexOf(s)), t }, s.src))
-    ] }, device)) }),
-    view != null ? /* @__PURE__ */ jsx27(Lightbox, { ctx, shots: all, index: view, onIndex: setView, onClose: () => setView(null), t }) : null
+    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES.filter((d) => shots[d].length).map((device) => {
+      const first = all.find((s) => s.device === device);
+      return /* @__PURE__ */ jsxs24("div", { className: `dev ${device}`, "data-device": device, children: [
+        /* @__PURE__ */ jsxs24("span", { className: "fine", children: [
+          t(`own.shots.${device}`),
+          " (",
+          shots[device].length,
+          ")"
+        ] }),
+        /* @__PURE__ */ jsx27(Thumb, { ctx, src: first.src, alt: first.alt, onOpen: (e) => {
+          opener.current = e.currentTarget;
+          setView(all.indexOf(first));
+        }, t })
+      ] }, device);
+    }) }),
+    view != null ? /* @__PURE__ */ jsx27(Lightbox, { ctx, shots: all, index: view, onIndex: setView, onClose: close, t }) : null
   ] });
 }
-function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesigns, t }) {
+function Job({ job, nowMs, t }) {
+  if (!job) return null;
+  return job.running ? /* @__PURE__ */ jsxs24("p", { className: "fine", role: "status", "data-job": "running", children: [
+    /* @__PURE__ */ jsx27("span", { className: "ux-spin", "aria-hidden": "true" }),
+    " ",
+    t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1e3)))
+  ] }) : /* @__PURE__ */ jsx27("p", { className: "note", role: "alert", "data-job": "failed", children: t("own.job.failed", t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason)) });
+}
+function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, onDesigns, t }) {
   const titleId = useId16();
   const options = d.options.filter((o) => writes.includes(optionOrder(d, o, {}).verb));
+  const answering = Boolean(orders?.state.order && ordersDecision(orders.state.order, d) && ["draft", "confirm"].includes(orders.state.phase));
   return /* @__PURE__ */ jsxs24("li", { className: "oc-dec", "data-owner-decision": d.id, "data-kind": d.type, "aria-labelledby": titleId, children: [
     /* @__PURE__ */ jsxs24("div", { className: "top", children: [
       /* @__PURE__ */ jsx27("b", { children: d.productName }),
@@ -28246,12 +28329,15 @@ function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesigns, t }
       d.paused ? /* @__PURE__ */ jsx27("span", { className: "oc-badge", "data-paused": true, children: t("own.paused") }) : null
     ] }),
     /* @__PURE__ */ jsx27("p", { className: "q", id: titleId, children: d.question }),
+    d.warning ? /* @__PURE__ */ jsx27("p", { className: "oc-warnline", "data-warning": true, children: d.warning }) : null,
     d.detail ? /* @__PURE__ */ jsxs24("div", { "data-detail": d.byAgent ? "agent" : "factory", children: [
       /* @__PURE__ */ jsx27("p", { className: "fine", children: t(d.byAgent ? "own.agentSays" : "own.detail") }),
-      /* @__PURE__ */ jsx27("pre", { className: "oc-quote", children: d.detail })
+      /* @__PURE__ */ jsx27("pre", { className: "oc-quote", tabIndex: 0, children: d.detail })
     ] }) : null,
-    d.features.length ? /* @__PURE__ */ jsxs24("div", { "data-features": true, children: [
-      /* @__PURE__ */ jsx27("h4", { children: t("own.features", d.features.length) }),
+    /* @__PURE__ */ jsx27(Shots, { ctx, decision: d, kind: "design", t }),
+    /* @__PURE__ */ jsx27(Shots, { ctx, decision: d, kind: "app", t }),
+    d.features.length ? /* @__PURE__ */ jsxs24("details", { "data-features": true, children: [
+      /* @__PURE__ */ jsx27("summary", { children: t("own.features", d.features.length) }),
       /* @__PURE__ */ jsx27("ul", { children: d.features.map((f, i) => /* @__PURE__ */ jsxs24("li", { className: "oc-effects", children: [
         /* @__PURE__ */ jsx27("b", { children: f.name }),
         " ",
@@ -28266,30 +28352,17 @@ function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesigns, t }
         ] }) : null
       ] }, i)) })
     ] }) : null,
-    /* @__PURE__ */ jsx27(Shots, { ctx, decision: d, kind: "design", t }),
-    /* @__PURE__ */ jsx27(Shots, { ctx, decision: d, kind: "app", t }),
-    d.documents.length ? /* @__PURE__ */ jsx27("p", { className: "fine", "data-documents": true, children: t("own.documents", d.documents.join(", ")) }) : null,
-    d.gallery && onDesigns ? /* @__PURE__ */ jsx27("button", { type: "button", className: "ux-lnk", "data-open-designs": true, onClick: () => onDesigns(d.product), children: t("own.seeDesigns") }) : null,
-    d.options.length ? /* @__PURE__ */ jsxs24("div", { children: [
-      /* @__PURE__ */ jsx27("h4", { children: t("own.effects") }),
-      /* @__PURE__ */ jsx27("ul", { className: "oc-effects", children: d.options.map((o) => {
-        const w = optionWords(o, t);
-        return /* @__PURE__ */ jsxs24("li", { children: [
-          /* @__PURE__ */ jsxs24("b", { children: [
-            w.label,
-            ":"
-          ] }),
-          " ",
-          w.effect
-        ] }, o.id);
-      }) })
+    d.documents.length ? /* @__PURE__ */ jsxs24("details", { "data-documents": true, children: [
+      /* @__PURE__ */ jsx27("summary", { children: t("own.documentsTitle", d.documents.length) }),
+      /* @__PURE__ */ jsx27("p", { className: "fine", children: d.documents.join(", ") })
     ] }) : null,
-    d.warning ? /* @__PURE__ */ jsx27("p", { className: "oc-warnline", "data-warning": true, children: d.warning }) : null,
-    orders ? /* @__PURE__ */ jsxs24(Fragment17, { children: [
-      !(orders.state.order && ordersDecision(orders.state.order, d) && ["draft", "confirm"].includes(orders.state.phase)) ? /* @__PURE__ */ jsx27("div", { className: "oc-acts", role: "group", "aria-label": t("orders.group", d.title), children: options.map((o) => {
-        const words = optionWords(o, t);
-        const { verb, fields } = optionOrder(d, o, words);
-        return /* @__PURE__ */ jsx27(
+    d.gallery && onDesigns ? /* @__PURE__ */ jsx27("button", { type: "button", className: "ux-lnk oc-more", "data-open-designs": true, onClick: () => onDesigns(d.product), children: t("own.seeDesigns") }) : null,
+    /* @__PURE__ */ jsx27(Job, { job, nowMs, t }),
+    orders && !answering && !job?.running ? /* @__PURE__ */ jsx27("ul", { className: "oc-opts", role: "group", "aria-label": t("orders.group", d.title), children: options.map((o) => {
+      const words = optionWords(o, t);
+      const { verb, fields } = optionOrder(d, o, words);
+      return /* @__PURE__ */ jsxs24("li", { children: [
+        /* @__PURE__ */ jsx27(
           OrderButton2,
           {
             verb,
@@ -28297,24 +28370,33 @@ function OwnerDecision({ decision: d, ctx, orders, writes, nowMs, onDesigns, t }
             t,
             orders,
             "data-option": o.id,
+            "data-board": d.board,
+            "data-card": d.card,
             className: o.id === "cancel" ? "danger" : o.id === "approve" || o.id === "accept" || o.id === "answer" ? "pri" : "",
             onClick: () => orders.requestOwner(verb, fields)
-          },
-          o.id
-        );
-      }) }) : null,
-      /* @__PURE__ */ jsx27(OrderSlot, { id: d.card, orders, match: (o) => ordersDecision(o, d), t })
-    ] }) : null
+          }
+        ),
+        /* @__PURE__ */ jsx27("span", { className: "oc-effects", children: words.effect })
+      ] }, o.id);
+    }) }) : null,
+    orders ? /* @__PURE__ */ jsx27(OrderSlot, { id: d.card, orders, match: (o) => ordersDecision(o, d), t }) : null
   ] });
 }
 function OwnerDecisions({ owner, orders, writes, nowMs, project: project2, rows: rows2, t }) {
+  const order2 = orders?.state.order;
+  const current = order2?.rev && owner.decisions.data?.ok ? owner.decisions.data.decisions.find((d) => ordersDecision(order2, d)) : null;
+  const stale = Boolean(current && current.rev !== order2.rev && ["draft", "confirm", "counting"].includes(orders.state.phase));
+  useEffect21(() => {
+    if (stale) orders.act("changed");
+  }, [stale]);
+  const jobs = owner.digest.data?.jobs ?? [];
   return /* @__PURE__ */ jsxs24("section", { "data-own-decisions": true, "aria-label": t("own.need"), children: [
     /* @__PURE__ */ jsx27("h3", { children: t("own.need") }),
     owner.decisions.data?.running === false ? /* @__PURE__ */ jsx27("p", { className: "note", role: "status", "data-factory-off": true, children: t("own.off") }) : null,
     /* @__PURE__ */ jsx27(ReadState, { query: owner.decisions, name: "decisions", t, children: (data) => {
-      const shown = data.decisions.filter((d) => !project2 || d.board === project2);
+      const shown = data.decisions.filter((d) => !project2 || d.board === project2 || d.product === project2);
       if (!shown.length) return rows2 ? null : /* @__PURE__ */ jsx27("p", { className: "ux-empty", "data-own-empty": "decisions", children: t("own.empty.decisions") });
-      return /* @__PURE__ */ jsx27("ul", { children: shown.map((d) => /* @__PURE__ */ jsx27(OwnerDecision, { decision: d, ctx: owner.ctx, orders, writes, nowMs, onDesigns: owner.onDesigns, t }, d.id)) });
+      return /* @__PURE__ */ jsx27("ul", { children: shown.map((d) => /* @__PURE__ */ jsx27(OwnerDecision, { decision: d, job: jobs.find((j) => j.slug === d.product), ctx: owner.ctx, orders, writes, nowMs, onDesigns: owner.onDesigns, t }, d.id)) });
     } })
   ] });
 }
@@ -28341,14 +28423,10 @@ function Project({ project: p, job, orders, writes, nowMs, t }) {
     /* @__PURE__ */ jsxs24("div", { className: "row", children: [
       /* @__PURE__ */ jsx27("b", { children: p.name }),
       p.paused ? /* @__PURE__ */ jsx27("span", { className: "oc-badge", children: t("own.paused") }) : null,
-      !running && orders && writes.includes(verb) ? /* @__PURE__ */ jsx27(OrderButton2, { verb, label: t(`orders.verb.${verb}`), t, orders, onClick: () => orders.requestOwner(verb, { product: p.slug, code: p.name }) }) : null
+      !running && orders && writes.includes(verb) ? /* @__PURE__ */ jsx27(OrderButton2, { verb, label: t(`orders.verb.${verb}`), t, orders, "data-board": "", "data-card": p.slug, onClick: () => orders.requestOwner(verb, { product: p.slug, code: p.name }) }) : null
     ] }),
     p.paused ? /* @__PURE__ */ jsx27("p", { className: "fine", children: [p.pausedSinceMs != null ? t("own.since", t.ago(p.pausedSinceMs, nowMs)) : "", p.pauseReason].filter(Boolean).join(" · ") }) : null,
-    running ? /* @__PURE__ */ jsxs24("p", { className: "fine", role: "status", "data-job": "running", children: [
-      /* @__PURE__ */ jsx27("span", { className: "ux-spin", "aria-hidden": "true" }),
-      " ",
-      t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1e3)))
-    ] }) : job ? /* @__PURE__ */ jsx27("p", { className: "note", role: "alert", "data-job": "failed", children: t("own.job.failed", t(`orders.verb.${job.verb}`), t(`orders.reason.${job.reason || "unknown"}`)) }) : null,
+    /* @__PURE__ */ jsx27(Job, { job, nowMs, t }),
     orders ? /* @__PURE__ */ jsx27(OrderSlot, { id: p.slug, orders, match, t }) : null
   ] });
 }
@@ -28392,8 +28470,8 @@ function Ideas({ owner, orders, writes, t }) {
           /* @__PURE__ */ jsx27("b", { children: i.title }),
           i.text !== i.title ? /* @__PURE__ */ jsx27("pre", { className: "oc-quote", children: i.text }) : null,
           orders ? /* @__PURE__ */ jsxs24("div", { className: "oc-acts", children: [
-            writes.includes("idea_start") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_start", label: t("own.ideas.start"), t, orders, onClick: () => orders.requestOwner("idea_start", { idea: i.id, code: i.title }) }) : null,
-            writes.includes("idea_discard") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_discard", label: t("own.ideas.discard"), t, orders, className: "ghost", onClick: () => orders.requestOwner("idea_discard", { idea: i.id, code: i.title }) }) : null
+            writes.includes("idea_start") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_start", "data-board": "", "data-card": i.id, label: t("own.ideas.start"), t, orders, onClick: () => orders.requestOwner("idea_start", { idea: i.id, code: i.title }) }) : null,
+            writes.includes("idea_discard") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_discard", "data-board": "", "data-card": i.id, label: t("own.ideas.discard"), t, orders, className: "ghost", onClick: () => orders.requestOwner("idea_discard", { idea: i.id, code: i.title }) }) : null
           ] }) : null,
           orders ? /* @__PURE__ */ jsx27(OrderSlot, { id: i.id, orders, match: (o) => o.idea === i.id, t }) : null
         ] }, i.id)) }) : /* @__PURE__ */ jsx27("p", { className: "fine", "data-own-empty": "ideas", children: t("own.empty.ideas") }),
@@ -28564,7 +28642,7 @@ function FilterChip({ slug: slug2, onClear, t }) {
 }
 
 // src/ui/DesignsTab.jsx
-import { useEffect as useEffect21, useMemo as useMemo9, useRef as useRef25, useState as useState25 } from "react";
+import { useEffect as useEffect22, useMemo as useMemo9, useRef as useRef25, useState as useState25 } from "react";
 
 // src/ui/DesignDocs.jsx
 import { Fragment as Fragment18, useRef as useRef24, useState as useState24 } from "react";
@@ -28693,7 +28771,7 @@ function DesignsTab({ designs, orders, writes, t }) {
   const counts = useMemo9(() => platformCounts(product?.files.mockups ?? []), [product]);
   const outcome = orders?.state.outcome;
   const refetch = q.refetch;
-  useEffect21(() => {
+  useEffect22(() => {
     if (outcome?.ok && /_gate$/.test(outcome.verb ?? "")) refetch();
   }, [outcome]);
   const viewerList = viewer ? viewer.group === "mockups" ? mockups : product?.files[viewer.group] ?? [] : [];
@@ -29097,12 +29175,12 @@ function NightCardHost({ night, t }) {
 }
 
 // src/ui/ModelsTab.jsx
-import { useEffect as useEffect22, useMemo as useMemo12, useRef as useRef26, useState as useState27 } from "react";
+import { useEffect as useEffect23, useMemo as useMemo12, useRef as useRef26, useState as useState27 } from "react";
 import { Fragment as Fragment22, jsx as jsx35, jsxs as jsxs31 } from "react/jsx-runtime";
 var provOf = (id) => id.split(":", 1)[0];
 function useNow2(stepMs = 1e3) {
   const [now, setNow] = useState27(() => Date.now());
-  useEffect22(() => {
+  useEffect23(() => {
     const id = setInterval(() => setNow(Date.now()), stepMs);
     return () => clearInterval(id);
   }, [stepMs]);
@@ -29199,7 +29277,7 @@ function ModelsTab({ models: view, sceneBy = null, t }) {
   const [sel, setSel] = useState27(null);
   const roleName = useRoleName(t);
   const seen = useRef26(/* @__PURE__ */ new Set());
-  useEffect22(() => {
+  useEffect23(() => {
     if (!data?.configured) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const keys = expiredKeys([...data.models, ...data.providers], nowMs, seen.current);
@@ -29484,7 +29562,7 @@ function SidePanel({
   const designCount = designs ? designGateCount(office) : 0;
   const tab = TABS2.includes(tabAsked) ? tabAsked : "decisions";
   const tabsRef = useRef27(null);
-  useEffect23(() => {
+  useEffect24(() => {
     const row = tabsRef.current;
     const el = row?.querySelector(`[data-tab="${tab}"]`);
     if (!row || !el) return;
@@ -29495,7 +29573,7 @@ function SidePanel({
     if (!calm && typeof row.scrollTo === "function") row.scrollTo({ left: to, behavior: "smooth" });
     else row.scrollLeft = to;
   }, [tab, TABS2.length]);
-  useEffect23(() => {
+  useEffect24(() => {
     const row = tabsRef.current;
     if (!row) return;
     const mark = () => {
@@ -29627,17 +29705,17 @@ function HireDialog({ open, onClose, profiles, orders, onSeeBot = null }) {
   const phase = orders.state.phase;
   const o = orders.state.order;
   const confirming = phase === "confirm" && o && RECRUIT2.has(o.verb);
-  useEffect24(() => {
+  useEffect25(() => {
     setDraft((d) => profiles.some((p) => p.name === d.from) ? d : { ...d, from: hireDraft(profiles).from });
   }, [profiles]);
-  useEffect24(() => {
+  useEffect25(() => {
     if (open && WORKING.has(phase) && o && RECRUIT2.has(o.verb)) onClose();
   }, [open, phase, o, onClose]);
-  useEffect24(() => {
+  useEffect25(() => {
     if (open && !confirming) setTimeout(() => titleRef.current?.focus(), 0);
   }, [open, confirming]);
   const outcome = orders.state.outcome;
-  useEffect24(() => {
+  useEffect25(() => {
     if (outcome?.verb === "recruit" && !outcome.cancelled && outcome.ok) {
       setDraft(hireDraft(profiles));
       setTouched(false);
@@ -29819,7 +29897,7 @@ var SHEET_AT = 600;
 var settingsSheet = (width) => width > 0 && width <= SHEET_AT;
 
 // src/ui/OfficeScene.jsx
-import { useCallback as useCallback9, useEffect as useEffect25, useId as useId19, useLayoutEffect as useLayoutEffect8, useMemo as useMemo16, useRef as useRef29, useState as useState30, useSyncExternalStore as useSyncExternalStore3 } from "react";
+import { useCallback as useCallback9, useEffect as useEffect26, useId as useId19, useLayoutEffect as useLayoutEffect8, useMemo as useMemo16, useRef as useRef29, useState as useState30, useSyncExternalStore as useSyncExternalStore3 } from "react";
 
 // src/core/dpr.js
 function watchDpr(win, onChange) {
@@ -30202,7 +30280,7 @@ var baseKeyOf = (layout2, model) => layout2.plan ? planBaseKey(layout2, model) :
 ]);
 function useMedia(query) {
   const [on, setOn] = useState30(() => typeof matchMedia === "function" ? matchMedia(query).matches : false);
-  useEffect25(() => {
+  useEffect26(() => {
     if (typeof matchMedia !== "function") return void 0;
     const mq = matchMedia(query);
     const h = () => setOn(mq.matches);
@@ -30214,7 +30292,7 @@ function useMedia(query) {
 }
 function usePageVisible() {
   const [visible, setVisible] = useState30(() => typeof document === "undefined" ? true : !document.hidden);
-  useEffect25(() => {
+  useEffect26(() => {
     const h = () => setVisible(!document.hidden);
     document.addEventListener("visibilitychange", h);
     h();
@@ -30332,8 +30410,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect25(() => watchDpr(window, setDpr), []);
-  useEffect25(() => forgetAccent, []);
+  useEffect26(() => watchDpr(window, setDpr), []);
+  useEffect26(() => forgetAccent, []);
   const packs = useSyncExternalStore3(subscribePacks, packsVersion);
   const fresh = useMemo16(() => toSceneModel(office, { nowMs, night, profiles, decor: decor || void 0, seating, officeSize }), [office, profiles, nowMs, night, decor, seating, officeSize]);
   const factsKey = useMemo16(() => sceneFacts(fresh), [fresh]);
@@ -30356,7 +30434,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     SESSION_ZOOM.view = v;
     setZoomState(v);
   }, [zoomKey]);
-  useEffect25(() => {
+  useEffect26(() => {
     if (SESSION_ZOOM.size !== zoomKey) {
       SESSION_ZOOM.size = zoomKey;
       SESSION_ZOOM.view = null;
@@ -30367,7 +30445,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const zoomed = Boolean(zvRaw) && !(fitted.mode === "scene" && zvRaw.S <= fitted.scale * 1.04);
   const zv = zoomed ? zvRaw : null;
   const crop = zoomed ? cropOf(zv, geo) : null;
-  useEffect25(() => {
+  useEffect26(() => {
     if (zoomState && size.w > 0 && size.h > 0 && !zoomed) setZoom(null);
   }, [zoomState, zoomed, size.w, size.h, setZoom]);
   const view = zoomed ? { mode: "scene", scale: zv.S, ...densityOf(zv.S, people) } : fitted;
@@ -30399,7 +30477,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const [ground, setGround] = useState30(null);
   const back = useMemo16(() => backingOf({ W: layout2.W, H: layout2.H, S, dpr }), [layout2.W, layout2.H, S, dpr]);
   const gback = useMemo16(() => ground ? backingOf({ W: ground.w, H: ground.h, S, dpr }) : null, [ground, S, dpr]);
-  useEffect25(() => {
+  useEffect26(() => {
     if (!bleed || groundBuf.current?.key === groundKey) return void 0;
     const id = setTimeout(() => {
       const cur = live.current;
@@ -30415,7 +30493,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     if (!cv || !ground || !buf || buf.key !== ground.key) return;
     blit(cv, buf.d, ground.w, ground.h, groundStore);
   }, [ground, asScene, gback?.w, gback?.h]);
-  useEffect25(() => {
+  useEffect26(() => {
     if (!exportRef) return void 0;
     exportRef.current = () => postcardBuffer(live.current.layout, live.current.model);
     return () => {
@@ -30466,7 +30544,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   useLayoutEffect8(() => {
     if (asScene && cropKey && !recrop()) paint2(frameRef.current);
   }, [asScene, cropKey, recrop, paint2]);
-  useEffect25(() => {
+  useEffect26(() => {
     if (!roaming) {
       setWalkers("");
       return void 0;
@@ -30492,7 +30570,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     };
   }, [roaming, layout2, model, paint2]);
   const animate = shouldAnimate({ needs: needsAnimation(model) || roaming && walkers !== "", visible, reducedMotion: reduced }) && asScene;
-  useEffect25(() => {
+  useEffect26(() => {
     if (!animate) return void 0;
     const ticker = createTicker({
       paint: (f) => {
@@ -30649,7 +30727,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     }
     c.setZoom(zoomAt(cur, to, px ?? c.geo.vw / 2, py ?? c.geo.vh / 2, c.geo));
   }, []);
-  useEffect25(() => {
+  useEffect26(() => {
     const el = boxRef.current;
     if (!el) return void 0;
     let acc = null;
@@ -30725,7 +30803,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const d = dragRef.current;
     if (d && d.id === e.pointerId) endDrag(d);
   };
-  useEffect25(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect26(() => () => cancelAnimationFrame(raf.current), []);
   const swallowClick = (e) => {
     const since = performance.now() - dragged.current;
     if (since < (e.type === "dblclick" ? 600 : 80)) {
@@ -30766,8 +30844,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     clearTimeout(leaving.current);
     leaving.current = 0;
   };
-  useEffect25(() => keepTip, []);
-  useEffect25(() => {
+  useEffect26(() => keepTip, []);
+  useEffect26(() => {
     if (!tip) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -31071,11 +31149,11 @@ function dockBoards(boards) {
 import { useLayoutEffect as useLayoutEffect9, useRef as useRef31 } from "react";
 
 // src/ui/Legend.jsx
-import { useEffect as useEffect26, useId as useId20, useRef as useRef30, useState as useState31 } from "react";
+import { useEffect as useEffect27, useId as useId20, useRef as useRef30, useState as useState31 } from "react";
 import { jsx as jsx40, jsxs as jsxs36 } from "react/jsx-runtime";
 function Swatch({ rgb }) {
   const ref = useRef30(null);
-  useEffect26(() => {
+  useEffect27(() => {
     const g = ref.current?.getContext("2d");
     if (!g || !rgb) return;
     const img = g.createImageData(10, 10);
@@ -31101,7 +31179,7 @@ function Legend() {
   const id = useId20();
   const wrap = useRef30(null);
   const rows2 = legendRows(HALO, { workingMs: WORKER_LIVE_WINDOW_MS, staleMs: STALE_AFTER_MS, activeMs: RECENT_WINDOW_MS });
-  useEffect26(() => {
+  useEffect27(() => {
     if (!open) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -31990,7 +32068,7 @@ var VITRINE_CSS = `
 `;
 
 // src/ui/UsageDialog.jsx
-import { useEffect as useEffect28, useId as useId21, useMemo as useMemo20, useState as useState33 } from "react";
+import { useEffect as useEffect29, useId as useId21, useMemo as useMemo20, useState as useState33 } from "react";
 
 // src/core/usage.js
 var USAGE_WINDOWS = Object.freeze(["24h", "7d", "30d"]);
@@ -32293,7 +32371,7 @@ var percentLabel = (p) => p == null || !Number.isFinite(p) ? null : String(Math.
 
 // src/data/usage.js
 import { useQuery as useQuery12 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect27, useRef as useRef33 } from "react";
+import { useEffect as useEffect28, useRef as useRef33 } from "react";
 var USAGE_POLL_MS = 6e4;
 var QUOTA_POLL_MS = 12e4;
 var QUOTA_RETRY_MS = 8e3;
@@ -32385,7 +32463,7 @@ function useQuota({ enabled }) {
 function useQuotaRetry(query, hasWindows) {
   const tried = useRef33(false);
   const at2 = query.dataUpdatedAt;
-  useEffect27(() => {
+  useEffect28(() => {
     if (!at2 || hasWindows || tried.current) return void 0;
     tried.current = true;
     const id = setTimeout(() => {
@@ -32557,7 +32635,7 @@ function UsageDialog({ open, onClose, ctx, usageServed, replayServed }) {
   const [metric, setMetric] = useState33("fresh");
   const [day, setDay] = useState33(null);
   const [nowMs, setNowMs] = useState33(() => Date.now());
-  useEffect28(() => {
+  useEffect29(() => {
     if (open) setNowMs(Date.now());
   }, [open]);
   const on = Boolean(open && usageServed);
@@ -32877,7 +32955,7 @@ var USAGE_CSS = `
 `;
 
 // src/ui/SeatingDialog.jsx
-import { useEffect as useEffect29, useId as useId22, useRef as useRef34, useState as useState34 } from "react";
+import { useEffect as useEffect30, useId as useId22, useRef as useRef34, useState as useState34 } from "react";
 import { Fragment as Fragment28, jsx as jsx47, jsxs as jsxs43 } from "react/jsx-runtime";
 function SeatingDialog({ open, onClose, weights, choice, onChoice }) {
   const t = useT();
@@ -32888,10 +32966,10 @@ function SeatingDialog({ open, onClose, weights, choice, onChoice }) {
   const [text5, setText] = useState34("");
   const [pending, setPending] = useState34(false);
   const [answer, setAnswer] = useState34(null);
-  useEffect29(() => {
+  useEffect30(() => {
     if (open) setTimeout(() => areaRef.current?.focus(), 0);
   }, [open]);
-  useEffect29(() => {
+  useEffect30(() => {
     if (open) setAnswer(null);
   }, [open]);
   const state2 = query.data ?? null;
@@ -33015,11 +33093,11 @@ import { useCallback as useCallback10, useRef as useRef39, useState as useState3
 
 // src/ui/SettingsDialog.jsx
 import * as sdk3 from "@hermes/plugin-sdk";
-import { useEffect as useEffect34, useId as useId26, useRef as useRef38 } from "react";
+import { useEffect as useEffect35, useId as useId26, useRef as useRef38 } from "react";
 
 // src/ui/SettingsForm.jsx
 import { useValue as useValue4 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect33, useId as useId25, useState as useState38 } from "react";
+import { useEffect as useEffect34, useId as useId25, useState as useState38 } from "react";
 
 // src/core/settings.js
 var SETTINGS_TABS = Object.freeze(["general", "notify", "llm"]);
@@ -33049,7 +33127,7 @@ function ringDash(pct, r) {
 }
 
 // src/ui/SettingsFormLlm.jsx
-import { useEffect as useEffect31, useId as useId24, useMemo as useMemo21, useRef as useRef36, useState as useState36 } from "react";
+import { useEffect as useEffect32, useId as useId24, useMemo as useMemo21, useRef as useRef36, useState as useState36 } from "react";
 
 // src/core/llmSettings.js
 var GRANT_COMMAND = "hermes plugins enable hermes-officecraft";
@@ -33151,7 +33229,7 @@ function pickFromValue(value, choices) {
 }
 
 // src/ui/SettingsKit.jsx
-import { useEffect as useEffect30, useId as useId23, useLayoutEffect as useLayoutEffect10, useRef as useRef35, useState as useState35 } from "react";
+import { useEffect as useEffect31, useId as useId23, useLayoutEffect as useLayoutEffect10, useRef as useRef35, useState as useState35 } from "react";
 import { jsx as jsx48, jsxs as jsxs44 } from "react/jsx-runtime";
 var ICONS2 = {
   gear: "M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z M12 2.5l1.4 2.4 2.7-.6.9 2.6 2.6.9-.6 2.7L21.5 12l-2.5 1.5.6 2.7-2.6.9-.9 2.6-2.7-.6L12 21.5l-1.4-2.4-2.7.6-.9-2.6-2.6-.9.6-2.7L2.5 12 5 10.5l-.6-2.7 2.6-.9.9-2.6 2.7.6Z",
@@ -33205,7 +33283,7 @@ function HelpTip({ name: name5, children }) {
     if (r.bottom > limit && rowTop + 4 - r.height >= Math.max(scroller?.top ?? 0, 0) + 4) setUp(true);
     else if (r.bottom > limit) el.scrollIntoView?.({ block: "nearest" });
   }, [open]);
-  useEffect30(() => {
+  useEffect31(() => {
     if (!open) return void 0;
     const onDown = (e) => {
       if (wrap.current && !wrap.current.contains(e.target)) setOpen(false);
@@ -33372,12 +33450,12 @@ function SettingsFormLlm({ actions = null }) {
   const list2 = useMemo21(() => modelChoices(modelOpts), [modelOpts]);
   const errorRef = useRef36(null);
   const id = useId24();
-  useEffect31(() => {
+  useEffect32(() => {
     if (!state2) return;
     setUsdText(String(state2.settings.capUsd));
     setCallsText(String(state2.settings.callCap));
   }, [state2?.settings.capUsd, state2?.settings.callCap]);
-  useEffect31(() => {
+  useEffect32(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx49(WhereLine, { where: "server", name: t("llm.title"), tip: t("llm.hint") });
@@ -33614,7 +33692,7 @@ function SettingsFormLlm({ actions = null }) {
 
 // src/ui/SettingsFormNotify.jsx
 import { host as host3 } from "@hermes/plugin-sdk";
-import { useEffect as useEffect32, useRef as useRef37, useState as useState37 } from "react";
+import { useEffect as useEffect33, useRef as useRef37, useState as useState37 } from "react";
 import { Fragment as Fragment30, jsx as jsx50, jsxs as jsxs46 } from "react/jsx-runtime";
 var MESSAGING_PATH = "/messaging";
 var selectStyle = {
@@ -33644,7 +33722,7 @@ function Bubble({ text: text5, ...rest3 }) {
 }
 function useNow3(until) {
   const [now, setNow] = useState37(() => Date.now());
-  useEffect32(() => {
+  useEffect33(() => {
     setNow(Date.now());
     if (!(until > Date.now())) return void 0;
     const id = setInterval(() => {
@@ -33666,11 +33744,11 @@ function SettingsFormNotify() {
   const [tests, setTests] = useState37({});
   const [cool, setCool] = useState37(0);
   const now = useNow3(Math.max(cool, ...Object.values(tests).map((s) => s?.kind === "wait" ? s.until : 0)));
-  useEffect32(() => {
+  useEffect33(() => {
     if (query.data) setState(query.data);
   }, [query.data]);
   const errorRef = useRef37(null);
-  useEffect32(() => {
+  useEffect33(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx50(WhereLine, { where: "server" });
@@ -34215,10 +34293,10 @@ function SettingsForm({ llm = null }) {
   const officeSize = useValue4($officeSize);
   const detected = resolveLocale("auto", useAppLocale(), systemLocales());
   const counts = { llm: llmTabBadge(useLlm()), notify: notifyTabBadge(useNotify()) };
-  useEffect33(() => {
+  useEffect34(() => {
     document.getElementById(`${base2}-tab-${tab}`)?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [base2, tab]);
-  useEffect33(() => {
+  useEffect34(() => {
     const panel2 = document.getElementById(`${base2}-panel`);
     if (panel2) panel2.scrollTop = 0;
   }, [base2, tab]);
@@ -34397,7 +34475,7 @@ function SettingsDialog({ onClose, llm = null, href = null, sheet = false }) {
   const ref = useRef38(null);
   const id = useId26();
   const motion = sdk3.useValue($motionPref);
-  useEffect34(() => {
+  useEffect35(() => {
     const dlg = ref.current;
     if (!dlg) return;
     if (!dlg.open) {
@@ -34684,7 +34762,7 @@ function OfficePage({ ctx }) {
   } : null, [llmOn, liveOffice.agents, decorReady, llmShown]);
   const unlockedKey = game.achievements.filter((a) => a.unlocked).map((a) => a.id).join(",");
   const complete = !sober && history.data?.ok === true && liveOffice.mode === "full";
-  useEffect35(() => {
+  useEffect36(() => {
     if (!complete) return;
     const res = unlockAnnouncement(readSeen(), game);
     writeSeen(res.next);
@@ -34706,7 +34784,7 @@ function OfficePage({ ctx }) {
   const seenStates = useRef41(null);
   const seenQuiet = useRef41(null);
   const [announce, setAnnounce] = useState41("");
-  useEffect35(() => {
+  useEffect36(() => {
     if (replayOn) {
       seenBadges.current = null;
       seenStates.current = null;
@@ -34741,11 +34819,11 @@ function OfficePage({ ctx }) {
     giveFocusBack("[data-replay-open]");
   }, [queryClient, giveFocusBack]);
   const [replayAsk, setReplayAsk] = useState41(null);
-  useEffect35(() => {
+  useEffect36(() => {
     const r = takeReplayRequest();
     if (r) setReplayAsk(r);
   }, []);
-  useEffect35(() => {
+  useEffect36(() => {
     if (!replayAsk || !replayServed || !desks.length || busy) return;
     setReplayAsk(null);
     enterReplay("night", replayAsk.group);
@@ -34755,7 +34833,7 @@ function OfficePage({ ctx }) {
     setCursor(null);
   }, []);
   const dialogOpen = hireOpen || decorOpen || seatOpen || campaignOpen;
-  useEffect35(() => {
+  useEffect36(() => {
     if (!replayOn) return void 0;
     const onKey = (e) => {
       const settings = Boolean(document.querySelector("[data-settings-panel]"));
@@ -34765,7 +34843,7 @@ function OfficePage({ ctx }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [replayOn, dialogOpen, replayPanelShown, narrow, exitReplay]);
   const focused = useRef41(false);
-  useEffect35(() => {
+  useEffect36(() => {
     if (!replayOn) {
       focused.current = false;
       return;
@@ -34776,7 +34854,7 @@ function OfficePage({ ctx }) {
     }
   }, [replayOn, replayData]);
   const edge = useRef41(null);
-  useEffect35(() => {
+  useEffect36(() => {
     if (!replayData) {
       edge.current = null;
       return;
@@ -34825,7 +34903,7 @@ function OfficePage({ ctx }) {
     setHireOpen(true);
   };
   const hireList = useMemo22(() => hireProfiles(desks, profiles), [desks, profiles]);
-  useEffect35(() => {
+  useEffect36(() => {
     if (!(narrow && replayPanelShown)) return void 0;
     headRef.current?.focus();
     const onKey = (e) => {
@@ -34981,7 +35059,7 @@ function OfficePage({ ctx }) {
 
 // src/ui/PanelPage.jsx
 import { EmptyState as EmptyState3, host as host7, useValue as useValue7 } from "@hermes/plugin-sdk";
-import { useCallback as useCallback12, useEffect as useEffect36, useMemo as useMemo23, useRef as useRef42, useState as useState42 } from "react";
+import { useCallback as useCallback12, useEffect as useEffect37, useMemo as useMemo23, useRef as useRef42, useState as useState42 } from "react";
 
 // src/data/factory.js
 import { useQuery as useQuery13 } from "@hermes/plugin-sdk";
@@ -35044,18 +35122,27 @@ var OWNER_CSS = `
 .oc-effects{font-size:12.5px;line-height:1.45}
 .oc-effects b{font-weight:600}
 .oc-warnline{margin:0;padding:8px 10px;border:1px solid ${ORANGE11};border-left-width:4px;border-radius:6px;font-size:12.5px;font-weight:600;color:var(--foreground);overflow-wrap:anywhere}
-.oc-shots{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.oc-shots{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:6px}
 .oc-shots .dev{display:flex;flex-direction:column;gap:4px;min-width:0}
-.oc-shots .dev.phone{flex:1 1 110px;max-width:180px}
-.oc-shots .dev.tablet{flex:1 1 160px}
-.oc-shots .dev.pc{flex:3 1 200px}
-.oc-thumb{position:relative;display:block;width:100%;padding:0;border:1px solid ${EDGE};border-radius:8px;background:transparent;overflow:hidden;cursor:zoom-in}
-.oc-thumb img{display:block;width:100%;height:auto;max-height:260px;object-fit:cover;object-position:top}
-.oc-thumb .wait{display:block;height:80px}
-.oc-thumb:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.oc-shots .dev.phone{flex:0 0 88px}
+.oc-shots .dev.tablet{flex:0 1 150px}
+.oc-shots .dev.pc{flex:1 1 130px;max-width:300px}
+.oc-thumb{position:relative;display:block;width:100%;height:170px;padding:0;border:1px solid ${EDGE};border-radius:8px;background:transparent;overflow:hidden;cursor:zoom-in}
+.oc-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:top left}
+.oc-thumb .wait{display:block}
+.oc-thumb:focus-visible,.oc-dec summary:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-big{display:block;max-width:100%;height:auto;margin:0 auto}
 .oc-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.oc-acts .danger{margin-left:auto;border-color:${RED9}}
+.oc-dec details{font-size:12px}
+.oc-dec summary{cursor:pointer;font-weight:600}
+.oc-dec details > ul,.oc-dec details > p{margin-top:6px}
+.oc-dec .oc-more{align-self:flex-start}
+.oc-dec .oc-quote{max-height:6em}
+.oc-dec .oc-opts{gap:8px}
+.oc-opts li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.oc-opts li .ux-b{flex:0 0 auto;min-width:170px;justify-content:center}
+.oc-opts li .oc-effects{flex:1 1 190px;min-width:0;color:${SOFT6}}
+.oc-opts .danger{border-color:${RED9}}
 .oc-strong{display:flex;flex-direction:column;gap:4px}
 .oc-strong input{min-height:28px}
 .oc-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
@@ -35187,7 +35274,7 @@ function PanelPage({ ctx }) {
   const setTab = useCallback12((k) => {
     if (isTab(k)) setTabState(k);
   }, []);
-  useEffect36(() => {
+  useEffect37(() => {
     const apply = (req) => {
       if (!req) return;
       if (req.agent) setSelected(req.agent);
@@ -35369,7 +35456,7 @@ function StatusChip() {
 
 // src/ui/WorkPage.jsx
 import { EmptyState as EmptyState4 } from "@hermes/plugin-sdk";
-import { useCallback as useCallback13, useEffect as useEffect37, useMemo as useMemo24, useRef as useRef43, useState as useState43 } from "react";
+import { useCallback as useCallback13, useEffect as useEffect38, useMemo as useMemo24, useRef as useRef43, useState as useState43 } from "react";
 
 // src/core/work.js
 var WORK_POLL_MS = 5e3;
@@ -35543,7 +35630,7 @@ import { Fragment as Fragment32, jsx as jsx59, jsxs as jsxs53 } from "react/jsx-
 var STEP_ICON = { write: "edit", terminal: "terminal", read: "eye", search: "search", message: "msg", thinking: "spark", tool: "gear" };
 function useNow4(stepMs = 1e3) {
   const [now, setNow] = useState43(() => Date.now());
-  useEffect37(() => {
+  useEffect38(() => {
     const id = setInterval(() => setNow(Date.now()), stepMs);
     return () => clearInterval(id);
   }, [stepMs]);
@@ -35563,7 +35650,7 @@ function Step2({ step, t }) {
 function CopyPath({ path, t }) {
   const [state2, setState] = useState43(null);
   const timer = useRef43(0);
-  useEffect37(() => () => clearTimeout(timer.current), []);
+  useEffect38(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(path);
@@ -35662,7 +35749,7 @@ function WorkPage({ ctx }) {
   const data = query.data ?? null;
   const nowMs = useNow4();
   const recheckAt = useRef43(0);
-  useEffect37(() => {
+  useEffect38(() => {
     const now = Date.now();
     if (!shouldRecheckHealth(health.data, query.error, recheckAt.current, now)) return;
     recheckAt.current = now;
@@ -35675,7 +35762,7 @@ function WorkPage({ ctx }) {
   const sceneBy = useMemo24(() => new Map(toSceneModel(office, { nowMs: nowOffice, profiles }).agents.map((a) => [a.name, a])), [office, profiles, nowOffice]);
   const minimal = useMemo24(() => new Map(toSceneModel({ agents: agents.filter((a) => !sceneBy.has(a.name)).map((a) => ({ name: a.name, state: a.working ? "working" : "idle" })) }, {}).agents.map((a) => [a.name, a])), [agents, sceneBy]);
   const sceneOf = (a) => sceneBy.get(a.name) ?? minimal.get(a.name) ?? null;
-  useEffect37(() => {
+  useEffect38(() => {
     const row = rowRef.current;
     const el = row?.querySelector(`[data-wk-tab="${esc2(tab ?? "")}"]`);
     if (!row || !el) return;
