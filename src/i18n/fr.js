@@ -385,10 +385,49 @@ export const fr = {
     more: n => `${n} ${n === 1 ? 'autre' : 'autres'}`
   },
   // la boîte des décisions. Les ordres sont à l’impératif ; chaque classe de risque est un mot, jamais une couleur seule.
+  own: {
+    need: 'Attend votre décision',
+    loading: 'La fabrique est interrogée…',
+    stale: 'Actualisation impossible : voici la dernière réponse lue.',
+    partial: 'Un tableau n’a pas pu être lu.',
+    off: 'La fabrique semble éteinte : votre réponse est notée et avancera à son redémarrage.',
+    unavailable: {
+      missing: 'La fabrique installée n’a pas encore le programme que cette page interroge. Mettez-la à jour.',
+      version: 'La version de la fabrique ne correspond pas à cette page. Mettez les deux à jour.',
+      timeout: 'La fabrique met trop de temps à répondre. Nouvel essai à suivre.',
+      failed: 'Impossible d’interroger la fabrique. Nouvel essai à suivre.',
+      bad_output: 'La réponse de la fabrique est illisible. Mettez à jour la fabrique ou cette page.'
+    },
+    empty: { decisions: 'Rien n’attend votre décision.', projects: 'Aucun projet actif.', ideas: 'Aucune idée gardée.' },
+    paused: 'En pause',
+    since: ago => `Depuis ${ago}`,
+    agentSays: 'Ce que dit l’agent',
+    detail: 'Détail',
+    features: n => `Ce qu’elle fera (${n})`,
+    must: 'indispensable',
+    later: 'pour plus tard',
+    documents: names => `Documents : ${names}`,
+    seeDesigns: 'Voir les maquettes complètes',
+    effects: 'Ce que fait chaque option',
+    cancelWord: 'ANNULER',
+    cancelType: word => `C’est définitif. Écrivez ${word} pour confirmer.`,
+    opt: { approve: 'Approuver', reject: 'Refuser', cancel: 'Annuler le produit', retry: 'Réessayer', accept: 'Accepter tel quel', answer: 'Répondre et continuer', quality: 'Accepter sans les contrôles', local: 'Demander le mode local', round: 'Un tour de plus' },
+    eff: { approve: 'L’équipe continue.', reject: 'L’équipe refait cette partie avec vos commentaires.', cancel: 'Tout ce qui attend est archivé et plus rien n’est construit.', retry: 'La fabrique réessaie.', accept: 'On continue sans nouvelle revue.', answer: 'L’agent lit votre réponse et continue.', quality: 'Le travail est intégré malgré les contrôles échoués.', local: 'L’équipe le fait fonctionner sans cette clé.', round: 'Nouveau contrôle avec deux corrections de plus.' },
+    shots: { design: 'Captures de la maquette', app: 'Captures de l’application', phone: 'Téléphone', tablet: 'Tablette', pc: 'PC', open: alt => `Agrandir : ${alt}`, alt: (what, title) => `${what} : ${title}`, error: 'Impossible d’ouvrir l’image', count: (i, n) => `${i} sur ${n}`, prev: 'Précédente', next: 'Suivante' },
+    digest: { title: hours => (hours <= 24 ? 'Depuis hier' : `Dernières ${hours} heures`), finished: 'Terminé', running: 'En cours', waiting: 'Vous attend', stopped: 'Arrêté' },
+    more: n => `et ${n} de plus`,
+    projects: 'Projets',
+    job: { pause_product: s => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: s => `Reprise… ${s} s.`, failed: (verb, why) => `${verb} : échec, ${why}.` },
+    ideas: { title: 'Idées', hint: 'Garder une idée ne coûte aucun travail. L’équipe ne commence que lorsque vous la lancez.', label: 'Votre idée', save: 'Garder l’idée', start: 'Lancer', discard: 'Écarter', started: names => `Déjà en route : ${names}` }
+  },
   orders: {
+    started: {
+      pause_product: n => `Mise en pause de ${n}. Cela peut prendre près d’une minute ; l’avancement se voit dans Projets.`,
+      resume_product: n => `Reprise de ${n}. L’avancement se voit dans Projets.`
+    },
     risk: { safe: 'Sans risque', rev: 'Réversible', final: 'Définitif' },
     riskTip: { safe: 'Ne change rien', rev: 'Peut être défait ensuite', final: 'Ne peut pas être annulé une fois envoyé' },
-    verb: { unblock: 'Débloquer', comment: 'Commenter', approval: 'Approbation', openSession: 'Ouvrir la session', openKanban: 'Ouvrir le kanban', recruit: 'Recruter', recruitModel: 'Appliquer le modèle', launch: 'Lancer', cancel_campaign: 'Annuler la campagne', campaign: 'Créer la campagne', revise: 'Appliquer la description', approve_gate: 'Approuver', reject_gate: 'Rejeter…', ack_alert: 'Compris' },
+    verb: { decide: 'Répondre', pause_product: 'Mettre en pause', resume_product: 'Reprendre', idea_add: 'Garder l’idée', idea_start: 'Lancer l’idée', idea_discard: 'Écarter l’idée', unblock: 'Débloquer', comment: 'Commenter', approval: 'Approbation', openSession: 'Ouvrir la session', openKanban: 'Ouvrir le kanban', recruit: 'Recruter', recruitModel: 'Appliquer le modèle', launch: 'Lancer', cancel_campaign: 'Annuler la campagne', campaign: 'Créer la campagne', revise: 'Appliquer la description', approve_gate: 'Approuver', reject_gate: 'Rejeter…', ack_alert: 'Compris' },
     verbShort: { cancel_campaign: 'Annuler' },
     journalVerb: { approval: 'Approbation', recruit: 'Recruter', launch: 'Lancer', cancel_campaign: 'Annuler campagne', campaign: 'Campagne', approve_gate: 'Approuver la porte', reject_gate: 'Rejeter la porte', ack_alert: 'Alerte lue' },
     group: code => `Actions pour la carte ${code}`,
@@ -403,6 +442,12 @@ export const fr = {
     confirmTitle: verb => `${verb} ?`,
     target: 'Cible :',
     effect: {
+      decide: 'La fabrique reçoit votre réponse.',
+      pause_product: 'Aucun nouveau travail de ce projet n’est distribué. Ce qui est en cours finit sa carte. Cela peut prendre près d’une minute.',
+      resume_product: 'L’équipe retravaille sur ce projet.',
+      idea_add: 'L’idée est gardée. Elle ne coûte aucun travail tant que vous ne la lancez pas.',
+      idea_start: 'L’idée part à l’équipe, qui commence à y travailler. Cela coûte du travail.',
+      idea_discard: 'L’idée est écartée. Ses fichiers sont conservés.',
       approve_gate: 'La porte passe à « terminée » : la fabrique poursuit avec les cartes qui attendaient votre approbation. Impossible de l’annuler d’ici.',
       reject_gate: n => `La porte passe à « bloquée » avec votre motif (${n} ${n === 1 ? 'caractère' : 'caractères'}). La fabrique le lit quelques minutes plus tard et crée une carte de révision. Impossible de l’annuler d’ici.`,
       unblock: 'La carte passe de « bloquée » à « prête » (ou « à faire » tant qu’une carte dont elle dépend n’est pas terminée) et peut être reprise. Il n’existe pas de moyen simple de la rebloquer.',
@@ -421,6 +466,7 @@ export const fr = {
     verifying: what => `Vérification du résultat : ${what}…`,
     tag: { ok: 'Fait', ko: 'Échec', cancel: 'Annulé', unknown: 'Inconnu' },
     done: {
+      panel: what => `Fait : ${what}.`,
       approve_gate: (target, status) => `${target} approuvée : elle est maintenant « ${status} » (vérifié).`,
       reject_gate: (target, status) => `${target} rejetée : elle est maintenant « ${status} » et la fabrique lira votre motif (vérifié).`,
       ack_alert: target => `Alerte ${target} lue et archivée.`,
@@ -446,6 +492,14 @@ export const fr = {
       too_late: 'Trop tard pour annuler : l’action est déjà envoyée.'
     },
     reason: {
+      factory_missing: 'le programme de la fabrique est introuvable',
+      factory_version: 'la version de la fabrique ne correspond pas à cette page',
+      factory_error: 'la fabrique a répondu par une erreur',
+      unknown_decision: 'cette décision n’est plus en attente',
+      unknown_option: 'cette option n’existe plus',
+      unknown_product: 'la fabrique ne connaît pas ce projet',
+      unknown_idea: 'la fabrique ne connaît pas cette idée',
+      idea_state: 'l’idée a déjà changé d’état',
       rejected_gate: 'Cette porte a déjà été rejetée et attend la révision de la fabrique : elle ne se débloque pas d’ici.',
       triaged: 'Hermes a envoyé la porte en triage au lieu de la bloquer (trop de blocages à la suite). Vérifiez-la dans le Kanban.',
       not_done: 'Hermes n’a pas laissé la porte terminée. Vérifiez-la dans le Kanban.',
@@ -1983,7 +2037,7 @@ export const fr = {
         rejected: 'Rejeté : en attente de la reprise',
         unknown: status => `État de la porte de design : ${status}`,
         off: 'Approuver et rejeter ne sont pas disponibles pour le moment.',
-        cancelHint: phrase => `Pour annuler tout le projet, écrivez "${phrase}"`,
+        cancelHint: () => 'Refuser demande seulement des changements, sans jamais annuler. Pour annuler le projet, utilisez « Annuler le produit » dans Décisions.',
         chipDesktop: 'Refaire pour le bureau (fenêtre 1280×800)',
         chipTip: 'Ajoute cette demande au motif'
       }

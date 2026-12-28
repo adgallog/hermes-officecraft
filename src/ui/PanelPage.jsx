@@ -13,14 +13,17 @@ import { isTab } from '../core/tabs.js'
 import { designsOn } from '../core/designs.js'
 import { factoryOn } from '../core/factory.js'
 import { modelsOn } from '../core/modelsTab.js'
+import { gateCount, ownerOn } from '../core/owner.js'
 import { $motionPref, $nightPref } from '../data/prefs.js'
 import { useDesigns } from '../data/designs.js'
 import { useFactory } from '../data/factory.js'
 import { useModelsView } from '../data/modelsTab.js'
+import { useOwnerDecisions, useOwnerDigest, useOwnerIdeas } from '../data/owner.js'
 import { useReplay } from '../data/replay.js'
 import { EmptyOffice } from './EmptyOffice.jsx'
 import { HireDialog, hireProfiles } from './HireDialog.jsx'
 import { OrderBar } from './Orders.jsx'
+import { OWNER_CSS } from './ownerStyles.js'
 import { PageHeader } from './PageHeader.jsx'
 import { MODELS_CSS } from './modelsStyles.js'
 import { PAGE_CSS } from './pageStyles.js'
@@ -67,6 +70,13 @@ export function PanelPage({ ctx }) {
   const hasModels = modelsOn(health.data)
   const modelsQuery = useModelsView(ctx, { enabled: hasModels && tab === 'models' })
   const modelsView = hasModels ? { query: modelsQuery } : null
+  // the owner's panel of the factory, inside the decisions tab: read only while that tab is shown
+  const hasOwner = ownerOn(health.data)
+  const askOwner = { enabled: hasOwner && tab === 'decisions' }
+  const ownerDecisions = useOwnerDecisions(ctx, askOwner)
+  const ownerDigest = useOwnerDigest(ctx, askOwner)
+  const ownerIdeas = useOwnerIdeas(ctx, askOwner)
+  const owner = hasOwner ? { decisions: ownerDecisions, digest: ownerDigest, ideas: ownerIdeas, ctx } : null
   const [project, setProject] = useState(null)   // the project filter of the lists and the journal
   const [sortPref, setSortPref] = useState('project')
   const sort = isSort(sortPref) ? sortPref : 'project'
@@ -94,7 +104,7 @@ export function PanelPage({ ctx }) {
   const stats = topStats(office)
   const counts = summarizeOffice(office)
   // what waits for you: the blocked cards (when the agent half is there) plus the approvals Hermes asks for
-  const decisionCount = stats.decisions == null ? (approvals.view.length || null) : stats.decisions + approvals.view.length
+  const decisionCount = stats.decisions == null ? (approvals.view.length || null) : stats.decisions + approvals.view.length + (hasOwner ? gateCount(ownerDecisions.data) : 0)
   // « open » orders of a waiting card: its worker's session (when the app has one), the kanban (no deep link to a card)
   const openCard = useMemo(() => ({
     session: card => {
@@ -162,6 +172,7 @@ export function PanelPage({ ctx }) {
           factory={factory}
           designs={designs}
           models={modelsView}
+          owner={owner}
         />
         <OrderBar orders={orders} onFocusBack={focusAfterOrder} onModelFollowUp={followUpModel} />
       </div>
@@ -170,7 +181,7 @@ export function PanelPage({ ctx }) {
   return (
     <ProjectColors value={projectColors}>
       <div className="ux" style={s.page} lang={t.lang} ref={pageRef} data-motion={motionPref}>
-        <style>{PANEL_CSS + REPLAY_CSS + PAGE_CSS + MODELS_CSS}</style>
+        <style>{PANEL_CSS + REPLAY_CSS + PAGE_CSS + MODELS_CSS + OWNER_CSS}</style>
         <PageHeader t={t} title={t('navPanel')} counts={counts} decisionCount={desks.length ? decisionCount : null} onGo={setTab} />
         {health.data?.reason === 'wrong_profile' ? <ProfileNotice ctx={ctx} t={t} /> : null}
         {body}

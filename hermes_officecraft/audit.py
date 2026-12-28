@@ -27,9 +27,11 @@ MAX_LIMIT = 50
 
 # the only keys a line can carry (and the only ones served back)
 FIELDS = ("ts", "id", "verb", "risk", "board", "task", "result", "reason", "before", "after", "len", "choice", "profile", "source", "request",
-          "created", "links", "guards", "archived", "boardCreated", "boardArchived")   # counts and flags of a campaign, never a text
+          "created", "links", "guards", "archived", "boardCreated", "boardArchived",   # counts and flags of a campaign, never a text
+          "product", "idea", "option")   # the owner's panel: a product slug, an idea id, the option of a decision
 VERBS = ("unblock", "comment", "approval", "recruit", "revise", "campaign", "launch", "cancel_campaign", "notify_test",
-         "approve_gate", "reject_gate", "ack_alert")
+         "approve_gate", "reject_gate", "ack_alert",
+         "decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard")
 COUNTS = ("created", "links", "guards", "archived")
 FLAGS = ("boardCreated", "boardArchived")
 RISKS = ("safe", "rev", "reversible", "final")   # `rev` = the page's reversible class (revise lines); `reversible` kept for old lines
@@ -44,7 +46,9 @@ REQUEST_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 # text (a board slug refused for its shape, a reason typed by hand) ever reaches the journal or is served back from it
 _SHAPES = {"id": re.compile(r"^[A-Za-z0-9_#:.-]{1,128}$"),   # a uuid, or the short handle of a recipient (« platform#hash »)
            "board": re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$"), "profile": re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$"),
-           "task": re.compile(r"^[A-Za-z0-9_-]{1,64}$"), "reason": re.compile(r"^[a-z][a-z0-9_]{0,63}$")}
+           "task": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
+           "product": re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$"), "idea": re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$"),
+           "option": re.compile(r"^[A-Za-z][A-Za-z _-]{0,39}$"), "reason": re.compile(r"^[a-z][a-z0-9_]{0,63}$")}
 
 _write_lock = threading.Lock()
 

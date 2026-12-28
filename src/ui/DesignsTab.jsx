@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { CANCEL_PHRASE, addFeedback, defaultProduct, filterMockups, gateItem, gatePanel, platformCounts, startFilter } from '../core/designs.js'
+import { addFeedback, defaultProduct, filterMockups, gateItem, gatePanel, platformCounts, startFilter } from '../core/designs.js'
 import { COMMENT_MAX } from '../core/orders.js'
 import { AssetsGrid, DocsViewer } from './DesignDocs.jsx'
 import { MockupCard, MockupViewer } from './DesignMockups.jsx'
@@ -41,7 +41,7 @@ export function GatePanel({ gate, orders, writes, t }) {
       {orders ? <CardOrders item={item} orders={orders} writes={phase === 'ready' ? writes : []} t={t} /> : null}
       {drafting ? (
         <div className="oc-ds-hint" data-reject-hint>
-          <p className="fine">{t('ux.des.gate.cancelHint', CANCEL_PHRASE)}</p>
+          <p className="fine">{t('ux.des.gate.cancelHint')}</p>
           <button type="button" className="ux-b sm" data-feedback-chip="desktop" title={t('ux.des.gate.chipTip')} onClick={() => insert(t('ux.des.gate.chipDesktop'))}>{t('ux.des.gate.chipDesktop')}</button>
         </div>
       ) : null}

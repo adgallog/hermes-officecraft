@@ -9,6 +9,7 @@ import { JOURNAL_FETCH, classifyError, initialOrderState, orderBody, orderReduce
 import { clearLeft, countdownWait, hiddenCancel, leftBehind, leftOutcome, leftSent, liveRead, peekLeft, rememberLeft, rereadOf, routeOf } from '../core/orderflow.js'
 import { isGone, sendApproval } from './approvals.js'
 import { depart, verifyRecruit, verifyRevise } from './recruit.js'
+import { OWNER_KEY } from './owner.js'
 import { LIVE_KEY, ROSTER_KEY } from './queries.js'
 
 export const ORDERS_KEY = [PLUGIN_ID, 'orders']
@@ -17,6 +18,9 @@ export const JOURNAL_POLL_MS = 30_000
 const SEND_TIMEOUT_MS = 15_000
 /** A campaign of 40 cards is written in about a quarter of a second, read back, and its name checked: 30 s is a generous ceiling. */
 const CAMPAIGN_TIMEOUT_MS = 30_000
+/** The factory's CLI may take a while (cancelling a product archives its cards one by one). */
+const FACTORY_TIMEOUT_MS = 310_000
+const SLOW_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
 
 /** Audit journal of the orders (`GET /orders`), only when /health says the agent half serves it. A failed read keeps the last good one. */
 export function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
@@ -108,7 +112,7 @@ export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) 
       try {
         // a campaign is written by its own route (one transaction, read back, all or nothing); a launch / cancel goes by /orders like any card order
         const route = routeOf(order) === 'campaign' ? '/campaign' : '/orders'
-        const raw = await ctx.rest(route, { method: 'POST', body: orderBody(order), timeoutMs: route === '/campaign' ? CAMPAIGN_TIMEOUT_MS : SEND_TIMEOUT_MS })
+        const raw = await ctx.rest(route, { method: 'POST', body: orderBody(order), timeoutMs: route === '/campaign' ? CAMPAIGN_TIMEOUT_MS : SLOW_VERBS.has(order.verb) ? FACTORY_TIMEOUT_MS : SEND_TIMEOUT_MS })
         const answer = route === '/campaign' ? readCampaign(raw) : readAnswer(raw)
         if (answer) dispatch({ type: 'answered', answer })
         else dispatch({ type: 'failed', reason: 'unknown_outcome' })
@@ -144,7 +148,7 @@ export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) 
         if (live) dispatch({ type: 'read', liveOk: true, present: res.present, audited: res.audited })
         return
       }
-      await Promise.allSettled([queryClient.refetchQueries({ queryKey: LIVE_KEY }), queryClient.refetchQueries({ queryKey: ORDERS_KEY })])
+      await Promise.allSettled([queryClient.refetchQueries({ queryKey: LIVE_KEY }), queryClient.refetchQueries({ queryKey: ORDERS_KEY }), queryClient.refetchQueries({ queryKey: OWNER_KEY })])
       const q = queryClient.getQueryState(LIVE_KEY)
       // /live counts as re-read only when it answered after the order left (a failed refetch keeps the older data)
       const liveOk = liveRead(q, startedAt)
@@ -170,7 +174,9 @@ export function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) 
     const board = draft.boardMode === 'new' ? draft.nb.slug : draft.board
     return ask({ id, verb: 'campaign', board, task: '', code: String(draft.goal).trim(), body: toRequest(draft, id), size: summary(draft).cards, preconfirmed: true, ...names })
   }, [ask])
+  // an order of the owner's panel: its card or its product / idea, its readable name (`code`) and what the confirmation must say
+  const requestOwner = useCallback((verb, fields) => ask({ board: '', task: '', ...fields, id: randomUuid(), verb }), [ask])
   const act = useCallback(type => dispatch({ type, now: Date.now() }), [])
   const setText = useCallback(text => dispatch({ type: 'text', text }), [])
-  return { state, request, requestApproval, requestRecruit, requestRevise, requestGuard, requestCampaign, act, setText, dispatch }
+  return { state, request, requestApproval, requestRecruit, requestRevise, requestGuard, requestCampaign, requestOwner, act, setText, dispatch }
 }

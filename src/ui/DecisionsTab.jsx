@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 
 import { guardName } from '../core/campaign.js'
 import { decisionRows, factoryRows, groupRows, onlyProject } from '../core/decisions.js'
+import { withoutCovered } from '../core/owner.js'
 import { boardsKnown, factoryItems, inboxItems, inboxView } from '../core/panel.js'
 import { holdsBack, waitIndex } from '../core/queue.js'
 import { holdsLine } from '../core/queueText.js'
@@ -11,6 +12,7 @@ import { DecisionFrame } from './DecisionCard.jsx'
 import { FactoryRow } from './FactoryRows.jsx'
 import { Icon } from './icons.jsx'
 import { CardOpen, CardOrders } from './Orders.jsx'
+import { OwnerDecisions, OwnerSections } from './OwnerPanel.jsx'
 import { PixelBadge } from './PixelBadge.jsx'
 import { Help } from './Popover.jsx'
 import { useProjectStyle } from './ProjectChip.jsx'
@@ -59,11 +61,13 @@ function ListHelp({ t }) {
  * brings the project chip back on each card. A card: project stripe, code, age, title, agent, then its orders; the confirmation, the 6 s
  * window and the outcome open INSIDE the card. At most ~50 rows are drawn, the rest is counted.
  */
-export function DecisionsTab({ office, history, orders, writes, openCard, approvals = [], answer = null, nowMs, project, onProject, sort, onSort, sceneBy, onModelFollowUp, t }) {
+export function DecisionsTab({ office, history, orders, writes, openCard, approvals = [], answer = null, nowMs, project, onProject, sort, onSort, sceneBy, onModelFollowUp, owner = null, t }) {
   const items = useMemo(() => inboxItems(office, history), [office, history])
   const view = useMemo(() => inboxView(items, approvals), [items, approvals])   // ~50 rows, then « N more »
   const factory = useMemo(() => factoryItems(office), [office])   // the software factory's gates and alerts: no cap, they are few
-  const rows = useMemo(() => [...decisionRows(view, office), ...factoryRows(factory)], [view, office, factory])
+  // a card the factory's panel asks about is drawn by the panel (with its options and screenshots), not twice
+  const asked = owner?.decisions.data?.ok ? owner.decisions.data.decisions : null
+  const rows = useMemo(() => withoutCovered([...decisionRows(view, office), ...factoryRows(factory)], asked), [view, office, factory, asked])
   const shown = useMemo(() => onlyProject(rows, project), [rows, project])
   // the card an order is counting / travelling for stays marked, so the floating bar's « t_… » points at something on screen
   // what a blocked card holds back: the cards that wait behind it and the bots that own them (src/core/queue.js)
@@ -119,7 +123,9 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
   const empty = !shown.length
   return (
     <section data-inbox data-count={view.total + factory.length} aria-label={t('ux.tab.decisions')}>
-      <div className={`ux-pbar${project ? ' flt' : ''}`}>
+      {owner ? <div className="oc-own"><OwnerDecisions owner={owner} orders={orders} writes={writes} nowMs={nowMs} project={project} rows={shown.length} t={t} /></div> : null}
+      {/* with the panel above and no other row, there is nothing to sort */}
+      {!owner || shown.length || project ? <div className={`ux-pbar${project ? ' flt' : ''}`}>
         <span className={project ? 'lbl ux-vh' : 'lbl'} id="ux-sort-l">{t('ux.dec.sort')}</span>
         <span className="ux-seg" role="group" aria-labelledby="ux-sort-l">
           <button type="button" aria-pressed={sort === 'project'} data-sort="project" aria-label={t('ux.dec.byProject')} onClick={() => onSort('project')}><span className="full" aria-hidden="true">{t('ux.dec.byProject')}</span><span className="short" aria-hidden="true">{t('ux.dec.byProjectShort')}</span></button>
@@ -127,8 +133,8 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
         </span>
         {/* the filter's chip and the « ? » wrap together, so the « ? » is never alone on a line */}
         <span className={project ? 'ux-fltg' : 'grow'}>{project ? <FilterChip slug={project} onClear={() => onProject(null)} t={t} /> : null}<ListHelp t={t} /></span>
-      </div>
-      {empty ? (
+      </div> : null}
+      {empty && !owner ? (
         <p className="ux-empty" data-empty>
           <Icon name="inbox" size={32} />
           <span>{!known ? t('panel.needsAgentHalf') : project && rows.length ? t('ux.dec.emptyFiltered') : t(office.boards.length ? 'inbox.empty' : 'inbox.noBoard')}</span>
@@ -138,9 +144,10 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
           <GroupHead slug={g.slug} count={g.count} t={t} />
           {list(g.rows)}
         </div>
-      )) : list(shown)}
+      )) : shown.length ? list(shown) : null}
       {view.more ? <p className="ux-more" data-inbox-more>{t('inbox.more', view.more)}</p> : null}
       {next ? <p className="ux-more" data-factory-next title={t('ux.dec.nextTip')}>{t('ux.dec.next', next)}</p> : null}
+      {owner ? <OwnerSections owner={owner} orders={orders} writes={writes} nowMs={nowMs} t={t} /> : null}
     </section>
   )
 }

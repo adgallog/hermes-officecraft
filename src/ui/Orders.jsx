@@ -12,9 +12,10 @@ const STATUS = new Set(CARD_STATUSES)
 const statusText = (t, s) => (STATUS.has(s) ? t(`status.${s}`) : String(s ?? ''))
 // an approval names the agent and the session; every other order names its board and card
 const RECRUIT = new Set(['recruit', 'recruitModel'])
-const target = o => (o.verb === 'approval' ? [o.agent, o.title].filter(Boolean).join(' · ') || '—' : RECRUIT.has(o.verb) || o.verb === 'revise' ? o.code : `${o.board} · ${o.code}`)
+const PANEL_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
+const target = o => (PANEL_VERBS.has(o.verb) ? o.code : o.verb === 'approval' ? [o.agent, o.title].filter(Boolean).join(' · ') || '—' : RECRUIT.has(o.verb) || o.verb === 'revise' ? o.code : `${o.board} · ${o.code}`)
 // « Approbation : Refuser » (French puts a space before the colon): the pattern is translated, not glued in code
-const verbLabel = (o, t) => (o.verb === 'approval' ? t('approvals.verbChoice', t(`approvals.choice.${o.choice}`)) : t(`orders.verb.${o.verb}`))
+const verbLabel = (o, t) => (o.verb === 'approval' ? t('approvals.verbChoice', t(`approvals.choice.${o.choice}`)) : o.verb === 'decide' && o.label ? o.label : t(`orders.verb.${o.verb}`))
 const what = (o, t) => `${verbLabel(o, t)} ${target(o)}`
 
 /**
@@ -79,6 +80,7 @@ function Draft({ item, orders, t }) {
   return (
     <div className="ux-cf" role="group" aria-label={t('orders.draftLabel', target(state.order))} data-draft>
       <label htmlFor={`oc-text-${item.id}`} className="fine">{t(reject ? 'orders.reasonLabel' : 'orders.textLabel', target(state.order))}</label>
+      {state.order.warning ? <p className="oc-warnline" data-order-warning>{state.order.warning}</p> : null}
       <textarea
         id={`oc-text-${item.id}`}
         ref={ref}
@@ -109,14 +111,19 @@ export function OrderConfirm({ orders, blocked = false, children = null }) {
 }
 
 /** The explicit confirmation of a final order: names the project and the card (or the agent and the session), says what happens, then Confirm or Back. */
-function Confirm({ orders, t, blocked = false, children = null }) {
+function Confirm({ orders, t, blocked: unread = false, children = null }) {
   const { state, act } = orders
   const o = state.order
   const ref = useRef(null)
   // `blocked`: what the caller shows above has not been read to its end; Confirm is announced unavailable, does nothing, and
   // takes the focus only once it can be used (the caller keeps the focus on what is left to read)
-  useEffect(() => { if (!blocked) ref.current?.focus() }, [blocked])
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); act('cancel') } }
+  // a definitive order (`o.strong`: cancelling a product) asks for a typed word on top of the click
+  const [typed, setTyped] = useState('')
+  const word = o.strong ? t('own.cancelWord') : null
+  const blocked = unread || (word !== null && typed.trim().toUpperCase() !== word)
+  // only what is read moves the focus: typing the word never pulls it out of the field
+  useEffect(() => { if (!blocked) ref.current?.focus() }, [unread])
   const verb = verbLabel(o, t)
   const approval = o.verb === 'approval'
   const recruit = RECRUIT.has(o.verb)
@@ -127,7 +134,8 @@ function Confirm({ orders, t, blocked = false, children = null }) {
     : o.verb === 'reject_gate' ? t('orders.effect.reject_gate', (o.text || '').length)
     : o.verb === 'approve_gate' ? t('orders.effect.approve_gate')
     : o.verb === 'launch' ? (o.starts?.length ? t('orders.effect.launchNamed', o.starts.join(', ')) : t('orders.effect.launch'))
-    : o.verb === 'cancel_campaign' ? t('orders.effect.cancel', o.size ?? '?') : t('orders.effect.unblock')
+    : o.verb === 'cancel_campaign' ? t('orders.effect.cancel', o.size ?? '?')
+    : PANEL_VERBS.has(o.verb) ? (o.effect || t(`orders.effect.${o.verb}`)) : t('orders.effect.unblock')
   return (
     <div className="ux-cf oc-confirm" role="group" aria-label={t('orders.confirmLabel', `${verb} ${target(o)}`)} data-confirm onKeyDown={onKey}>
       <p className="ctitle"><b>{t('orders.confirmTitle', verb)}</b> <RiskTag risk={riskOf(o)} t={t} /></p>
@@ -135,6 +143,12 @@ function Confirm({ orders, t, blocked = false, children = null }) {
       {children}
       {o.verb === 'recruitModel' && o.message ? <p className="oc-hermesmsg" data-hermes-message>{t('recruit.hermesSays')} {o.message}</p> : null}
       <p>{effect}</p>
+      {o.warning ? <p className="oc-warnline" data-order-warning>{o.warning}</p> : null}
+      {word !== null ? (
+        <label className="fine oc-strong">{t('own.cancelType', word)}
+          <input className="oc-text" type="text" value={typed} autoComplete="off" spellCheck={false} autoFocus data-strong-word onChange={e => setTyped(e.target.value)} />
+        </label>
+      ) : null}
       <p className="fine">{t('orders.undoNote', UNDO_SECONDS)}</p>
       <div className="row">
         <button type="button" className="ux-b sm" data-order-back onClick={() => act(backAction(o))}>{t('orders.back')}</button>
@@ -198,12 +212,26 @@ export function CardOrders({ item, orders, writes, t, onModelFollowUp }) {
   )
 }
 
+/** The draft, the confirmation, the 6 s window and the outcome of an order that has no card row of its own (the owner's panel). */
+export function OrderSlot({ id, orders, match, t }) {
+  const { state } = orders
+  const mine = Boolean(state.order && match(state.order))
+  const out = state.outcome
+  const phase = state.phase
+  if (mine && phase === 'draft') return <Draft item={{ id }} orders={orders} t={t} />
+  if (mine && phase === 'confirm') return <Confirm orders={orders} t={t} />
+  if ((mine && ['counting', 'sending', 'verifying', 'done'].includes(phase)) || (phase === 'idle' && out && match(out))) return <OrderProgress orders={orders} />
+  return null
+}
+
 /** The line an outcome says, in the page's language. Only facts read back; the reason is a translated code. */
 function outcomeText(o, t) {
   const verb = verbLabel(o, t)
   if (o.leftSent) return [t('orders.sentLeft', what(o, t)), t(o.verb === 'revise' ? 'llm.revise.check' : o.verb === 'recruit' || o.verb === 'recruitModel' ? 'recruit.checkList' : 'orders.checkJournal')].join(' ')   // the page was left while the order was on its way
   if (o.cancelled) return o.reason === 'left' ? t('orders.cancelledLeft', what(o, t)) : t(o.reason === 'hidden' ? 'orders.cancelledHidden' : 'orders.cancelled')   // left the page during the 6 s
   if (o.ok) {
+    if (o.started) return t(`orders.started.${o.verb}`, target(o))
+    if (PANEL_VERBS.has(o.verb)) return [t('orders.done.panel', what(o, t)), o.replayed ? t('orders.replayed') : '', o.audited ? '' : t('orders.notAudited')].filter(Boolean).join(' ')
     if (o.verb === 'approval') {
       const line = answerReread(o) ? t(`approvals.done.${o.choice}`, target(o)) : t('approvals.notReread', t(`approvals.choice.${o.choice}`), target(o))
       return [line, o.audited ? '' : t('orders.notAudited')].filter(Boolean).join(' ')
@@ -340,7 +368,7 @@ export function orderRows(journal, office, t) {
   for (const b of office?.boards || []) for (const c of b.tasks) known.set(`${b.slug}/${c.id}`, c)
   return (journal.data?.entries ?? []).slice(0, JOURNAL_SHOWN).map(e => {
     const card = known.get(`${e.board}/${e.task}`)
-    const ref = card ? cardRef(card) : e.verb === 'recruit' ? e.profile : e.task
+    const ref = card ? cardRef(card) : e.verb === 'recruit' ? e.profile : e.subject || e.task
     const verb = e.verb === 'approval'
       ? (e.choice ? t('approvals.verbChoice', t(`approvals.choice.${e.choice}`)) : t('approvals.verb'))
       : ORDERS[e.verb] ? t(`orders.verb.${e.verb}`) : t(`orders.journalVerb.${e.verb}`)

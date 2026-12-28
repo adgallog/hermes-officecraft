@@ -396,10 +396,11 @@ def timezone_info(now: Optional[float] = None) -> dict:
 # ------------------------------------------------------------------ facts (pure)
 def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional[list] = None,
            gateway_return: Optional[dict] = None, extras: Optional[list] = None, llm: Optional[dict] = None,
-           trophies: Optional[list] = None) -> list[dict]:
+           trophies: Optional[list] = None, panel: Optional[dict] = None) -> list[dict]:
     """The facts true NOW, in the whitelisted fields only. Reads cards by id, title, status, assignee and heartbeat,
     never a body or a result (the snapshot does not even carry them). ``extras`` = ``snapshot.hermes_notify_extras()``
-    (when a card was blocked, reviews, campaigns), ``llm`` = ``{spend, settings}``, ``trophies`` = the recorded ones."""
+    (when a card was blocked, reviews, campaigns), ``llm`` = ``{spend, settings}``, ``trophies`` = the recorded ones,
+    ``panel`` = what the software factory says waits for the owner (``_read_panel``)."""
     facts: list[dict] = []
     extra_by_board = {e.get("slug"): e for e in extras or [] if isinstance(e, dict)}
     for board in boards or []:
@@ -414,6 +415,8 @@ def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional
             status, task = t.get("status"), t.get("id")
             if is_test_title(t.get("title")):
                 continue
+            if status == "blocked" and (t.get("gate") or {}).get("rejected"):
+                continue   # a gate the owner already rejected waits for the factory, not for the owner
             base = {"board": slug, "task": task, "title": t.get("title") or "", "agent": t.get("assignee")}
             if status == "blocked":
                 fact = {**base, "type": "decision", "key": f"decision:{slug}:{task}", "state": "blocked"}
@@ -443,6 +446,7 @@ def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional
             if c.get("done"):
                 facts.append({"type": "campaign", "key": f"campaign:{slug}:{c.get('id')}:done", "state": "camp_done",
                               "board": slug, "name": c.get("name"), "count": c.get("cards")})
+    facts = owner_facts(facts, panel)
     for request in approvals or []:
         facts.append({"type": "decision", "key": f"approval:{request}", "state": "approval"})
     gw = (ops or {}).get("gateway") or {}
@@ -462,6 +466,31 @@ def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional
             facts.append({"type": "trophy", "key": f"trophy:{tr.get('id')}:{tr.get('tier') or '-'}", "state": "trophy",
                           "name": tr.get("name"), "tier": tr.get("tier")})
     return facts
+
+
+def owner_facts(facts: list[dict], panel: Optional[dict]) -> list[dict]:
+    """The factory's pending decisions as ``decision`` facts, one per card (the same key as a blocked card: never told twice),
+    titled with what is decided and for which project. A paused product's cards are ``muted``: kept as facts, never sent."""
+    if not isinstance(panel, dict):
+        return facts
+    mine = {}
+    for d in panel.get("decisions") or []:
+        key = f"decision:{d['board']}:{d['card']}"
+        fact = {"type": "decision", "key": key, "state": "blocked", "board": d["board"], "task": d["card"], "title": d["title"], "agent": None}
+        if d.get("since") is not None:
+            fact["since"] = int(d["since"])
+        if d.get("paused"):
+            fact["muted"] = True
+        mine[key] = fact
+    paused = set(panel.get("pausedBoards") or [])
+    out = []
+    for f in facts:
+        if f["key"] in mine:
+            continue
+        if f["type"] == "decision" and f.get("board") in paused:
+            f = {**f, "muted": True}
+        out.append(f)
+    return out + list(mine.values())
 
 
 def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
@@ -491,7 +520,7 @@ def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
 
 
 def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float, *, quiet_now: bool = False,
-         urgent: tuple = (), quiet: Optional[dict] = None, absent: frozenset = frozenset()) -> tuple[list[dict], dict]:
+         urgent: tuple = (), quiet: Optional[dict] = None, absent: frozenset = frozenset(), unread: frozenset = frozenset()) -> tuple[list[dict], dict]:
     """What to send now: ``(dispatches, new_state)``. Pure. ``routes`` = ``{type: [recipient key]}`` (what the user routed),
     ``state`` = ``{armed, seen, sent, retry_after, held}`` each ``{recipient: ...}``. A dispatch = ``{to, facts, quiet, held}``:
     one per recipient per call, either the SUMMARY of the end of quiet hours (``quiet`` set: ``{from, to, resolved}``) or the
@@ -501,6 +530,11 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
       ``hermes_targets`` then returns fewer recipients, or none). They get nothing now and their memory is left as it is, so that
       the facts that appear meanwhile are new for them when they are back. A type is disarmed only when the user removes the
       route or turns the type off;
+
+    * ``unread`` = the types whose source could not be read whole at this pass: their facts are not forgotten (a failed read
+      must not make the same decision new again);
+
+    * a ``muted`` fact (a paused product) is never sent, and not marked as told: it is told once if it is still there later;
 
     * a type just routed to a recipient is ARMED for it with its present facts as the baseline (no message for the past);
     * ``seen[recipient]`` keeps the facts already notified for as long as they last: no repeat; a resolved fact leaves it,
@@ -537,10 +571,10 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
                     seen[f["key"]] = int(now)
                 continue
             keys = {f["key"] for f in mine}
-            for k in [k for k in seen if k.startswith(owns) and k not in keys]:
+            for k in [k for k in seen if k.startswith(owns) and k not in keys and t not in unread]:
                 del seen[k]
             for f in mine:
-                if f["key"] in seen:
+                if f["key"] in seen or f.get("muted"):
                     continue
                 if f.get("covered_by") in types_r:       # said by another type this recipient gets: not twice
                     seen[f["key"]] = int(now)
@@ -551,7 +585,8 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
                     new.append(f)
         blocked = len(state["sent"].get(r, [])) >= HOURLY_CAP or now < (state["retry_after"].get(r) or 0)
         if held and not quiet_now:
-            still = [f for k, f in held.items() if k in present]
+            muted = {f["key"] for f in facts if f.get("muted")}
+            still = [f for k, f in held.items() if k in present and k not in muted]
             if not still:
                 held.clear()                              # everything was resolved while it was quiet: nothing to say
             elif not blocked:
@@ -702,9 +737,10 @@ class Notifier:
         self._gateway_return(state, enabled, now)
         extra = self.extras(boards, reachable) or {}
         facts = detect(boards, ops, now, approvals=list(self._approvals), gateway_return=state.get("return"),
-                       extras=extra.get("extras"), llm=extra.get("llm"), trophies=extra.get("trophies"))
+                       extras=extra.get("extras"), llm=extra.get("llm"), trophies=extra.get("trophies"), panel=extra.get("panel"))
         quiet = settings["quiet"]
-        dispatches, state = plan(facts, routes, enabled, state, now, quiet_now=in_quiet(quiet, now), urgent=tuple(quiet["urgent"]), quiet=quiet, absent=absent)
+        dispatches, state = plan(facts, routes, enabled, state, now, quiet_now=in_quiet(quiet, now), urgent=tuple(quiet["urgent"]), quiet=quiet, absent=absent,
+                                 unread=frozenset({"decision"}) if extra.get("panelUnread") else frozenset())
         result = None
         if dispatches and not self._save(store, state):
             return None   # what was sent could not be remembered: nothing is sent, or the same message would leave at every pass
@@ -782,6 +818,8 @@ def _read_extras(boards: list, enabled: set) -> dict:
             out["extras"] = hermes_notify_extras()
         except Exception as exc:   # noqa: BLE001
             log.debug("hermes-officecraft notify extras unreadable: %s", type(exc).__name__)
+    if "decision" in enabled:
+        out.update(_read_panel())
     if "llm_cap" in enabled:
         try:
             from . import llm
@@ -795,6 +833,28 @@ def _read_extras(boards: list, enabled: set) -> dict:
         except Exception as exc:   # noqa: BLE001
             log.debug("hermes-officecraft notify trophies unreadable: %s", type(exc).__name__)
     return out
+
+
+PANEL_TTL_S = 60.0          # the factory's CLI is asked at most this often for the notifications
+
+
+def _read_panel() -> dict:
+    """What the software factory says waits for the owner. No factory: nothing. A factory that cannot be asked, or that could
+    not read a board: ``panelUnread`` (what was already told stays told)."""
+    from . import factory_panel, factory_view
+    try:
+        root = factory_view.factory_root()
+        if root is None:
+            return {}
+        data = factory_panel.decisions(root, ttl=PANEL_TTL_S)
+        paused = {p["slug"] for p in factory_panel.digest(root, ttl=PANEL_TTL_S)["products"] if p["paused"] and p["slug"]}
+        return {"panel": {"decisions": data["decisions"], "pausedBoards": sorted(paused)}, "panelUnread": bool(data["partial"])}
+    except factory_panel.Unavailable as exc:
+        # a factory without this CLI (or another contract) has nothing to add, ever; a read that failed will be read again
+        return {} if exc.reason in ("missing", "version") else {"panelUnread": True}
+    except Exception as exc:   # noqa: BLE001
+        log.debug("hermes-officecraft notify factory panel unreadable: %s", type(exc).__name__)
+        return {"panelUnread": True}
 
 
 _notifier: Optional[Notifier] = None

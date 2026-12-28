@@ -1,4 +1,4 @@
-"""Kanban orders: ``unblock``, ``comment``, the campaign's and the factory's (``approve_gate``, ``reject_gate``, ``ack_alert``), executed by Hermes' own ``kanban_db``.
+"""Kanban orders: ``unblock``, ``comment``, the campaign's and the factory's (``approve_gate``, ``reject_gate``, ``ack_alert``) and the owner's panel's (``panel_orders.py``), executed by Hermes' own ``kanban_db``.
 
 The desktop half cannot reach the kanban routes (``ctx.rest`` is confined to this plugin's namespace), so the
 agent half writes the card itself, with the rules the official kanban plugin applies: the board is explicit
@@ -31,9 +31,13 @@ from . import audit
 
 log = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert")   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
+PRODUCT_VERBS = ("pause_product", "resume_product")
+IDEA_VERBS = ("idea_add", "idea_start", "idea_discard")
+VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert")
+PANEL_VERBS: tuple[str, ...] = ("decide", *PRODUCT_VERBS, *IDEA_VERBS)   # the owner's panel: offered only with a factory   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
 RISK = {"unblock": "final", "comment": "final", "launch": "final", "cancel_campaign": "final", "campaign": "final",
-        "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe"}   # a gate answered moves the factory on; archiving an alert nobody reads back changes nothing for the factory; unblocking has no clean inverse once sent
+        "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe",
+        "decide": "final", "pause_product": "rev", "resume_product": "rev", "idea_add": "safe", "idea_start": "final", "idea_discard": "final"}   # a gate answered moves the factory on; archiving an alert nobody reads back changes nothing for the factory; unblocking has no clean inverse once sent
 AUTHOR = "officecraft"                             # the official plugin writes `dashboard`
 MAX_TEXT = 4000
 MAX_BODY_BYTES = 24 * 1024
@@ -41,9 +45,11 @@ REMEMBERED = 512
 REASONS = ("unknown_board", "archived_board", "unknown_task", "not_blocked", "running", "archived_task",
            "empty_text", "hermes_error", "id_conflict",
            "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked",
-           "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done", "alert_card")   # the guards of a campaign (campaign.py); the gates and alerts of the factory (factory.py)
+           "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done", "alert_card",
+           "factory_missing", "factory_version", "factory_error", "unknown_decision", "unknown_option", "unknown_product", "unknown_idea", "idea_state", "unknown_outcome")   # the guards of a campaign (campaign.py); the gates, alerts and panel of the factory (factory.py, panel_orders.py)
 
-TEXT_VERBS = ("comment", "reject_gate")   # the orders that carry a text (a comment; the reason of a rejected gate)
+TEXT_VERBS = ("comment", "reject_gate", "idea_add")   # the orders that carry a text (a comment; the reason of a rejected gate; an idea)
+OPTION_RE = r"^[A-Za-z][A-Za-z _-]{0,39}$"
 BOARD_RE = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 TASK_RE = r"^t_[0-9a-f]{8}$"
 ID_RE = r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"   # a v4 UUID (`randomUuid` of the SDK)
@@ -53,17 +59,32 @@ class OrderIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
     id: str = Field(pattern=ID_RE)
-    verb: Literal["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert"]
-    board: str = Field(pattern=BOARD_RE)
-    task: str = Field(pattern=TASK_RE)
+    verb: Literal["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert",
+                  "decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]
+    board: Optional[str] = Field(default=None, pattern=BOARD_RE)
+    task: Optional[str] = Field(default=None, pattern=TASK_RE)
+    product: Optional[str] = Field(default=None, pattern=BOARD_RE)   # pause / resume
+    idea: Optional[str] = Field(default=None, pattern=BOARD_RE)      # start / discard
+    option: Optional[str] = Field(default=None, pattern=OPTION_RE)   # decide
     text: Optional[str] = Field(default=None, max_length=MAX_TEXT)
 
+    @property
+    def target(self) -> Optional[str]:
+        """What the order acts on, besides the board: the card, the product or the idea."""
+        return self.task or self.product or self.idea
+
     @model_validator(mode="after")
-    def _text_only_for_comment(self):
+    def _closed_shape(self):
+        card = self.verb not in PRODUCT_VERBS + IDEA_VERBS
+        wanted = {"board": card, "task": card, "product": self.verb in PRODUCT_VERBS,
+                  "idea": self.verb in ("idea_start", "idea_discard"), "option": self.verb == "decide"}
+        for name, needed in wanted.items():
+            if needed != (getattr(self, name) is not None):
+                raise ValueError(f"{self.verb} {'needs' if needed else 'takes no'} `{name}`")
         if self.verb in TEXT_VERBS and self.text is None:
             raise ValueError(f"{self.verb} needs `text`")
-        if self.verb not in TEXT_VERBS and self.text is not None:
-            raise ValueError("only `comment` and `reject_gate` take `text`")
+        if self.verb not in TEXT_VERBS + ("decide",) and self.text is not None:
+            raise ValueError("only `comment`, `reject_gate`, `idea_add` and `decide` take `text`")
         return self
 
 
@@ -131,7 +152,7 @@ def _answer_from_journal(entry: dict) -> dict:
     if after is not None:
         after["comments"] = None   # the journal keeps statuses only
     answer = {"ok": result == "done", "id": entry["id"], "verb": entry.get("verb"), "board": entry.get("board"),
-              "task": entry.get("task"), "risk": entry.get("risk"), "result": result, "before": entry.get("before"),
+              "task": entry.get("task") or entry.get("product") or entry.get("idea"), "risk": entry.get("risk"), "result": result, "before": entry.get("before"),
               "after": after, "at": entry.get("ts"), "audited": True}
     if entry.get("reason"):
         answer["reason"] = entry["reason"]
@@ -216,6 +237,9 @@ def _refuse_on_status(verb: str, status: str) -> Optional[str]:
 
 def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optional[dict]]:
     """Run one order. Returns ``(result, reason, before_status, after)``; never raises for a decision."""
+    if order.verb in PRODUCT_VERBS + IDEA_VERBS:
+        from . import panel_orders
+        return panel_orders.execute_factory(order, lambda *outcome: _journal(order, *outcome))
     kb, kbc = _hermes()
     try:
         slug = kb._normalize_board_slug(order.board)
@@ -237,6 +261,9 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
             return "refused", reason, before, {"status": before, "comments": _count_comments(conn, order.task)}
 
         from . import campaign, factory   # a guard is launched (`complete_task`), never unblocked
+        if order.verb == "decide":
+            from . import panel_orders
+            return panel_orders.execute_decide(kb, conn, order, before)
         if order.verb in ("approve_gate", "reject_gate"):
             return factory.execute_gate(kb, conn, order, before)
         if order.verb == "ack_alert":
@@ -274,44 +301,54 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
     return "done", None, before, after
 
 
+def _journal(order: OrderIn, result: str, reason: Optional[str], before: Optional[str], after: Optional[dict]) -> tuple[bool, int]:
+    """The journal line of an order (names, codes and the length of its text, never the text): ``(written, when)``."""
+    entry = {"id": order.id, "verb": order.verb, "risk": RISK[order.verb], "board": order.board, "task": order.task,
+             "product": order.product, "idea": order.idea, "option": order.option,
+             "result": result, "reason": reason, "before": {"status": before} if before else None,
+             "after": {"status": after["status"]} if after and after.get("status") else None,
+             "len": len(order.text) if order.text is not None else None,
+             "archived": after.get("archived") if after and order.verb == "cancel_campaign" else None,
+             "source": "agent"}
+    try:
+        return True, audit.append(entry).get("ts")
+    except Exception as exc:   # noqa: BLE001 - the order is done: say the journal missed it rather than hide the result
+        log.warning("hermes-officecraft audit write failed: %s", type(exc).__name__)
+        return False, int(time.time())
+
+
 def run_order(order: OrderIn) -> tuple[int, dict]:
     """``(http_status, body)``. 200 for every decision (done / refused / failed), 409 when busy."""
     _load_journal()
-    again = _replayed(order.id, order.verb, order.board, order.task)
+    again = _replayed(order.id, order.verb, order.board, order.target)
     if again is not None:
         return (409 if again.get("reason") == "id_conflict" else 200), again
     if not _run_lock.acquire(blocking=False):
         with _state_lock:
             running = _inflight.get(order.id)
-        if running == (order.verb, order.board, order.task):   # the same order again (a retry, a double click), not another one
-            return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.task,
+        if running == (order.verb, order.board, order.target):   # the same order again (a retry, a double click), not another one
+            return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.target,
                          "risk": RISK[order.verb], "result": "in_progress", "reason": "in_progress"}
-        return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.task,
+        return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.target,
                      "risk": RISK[order.verb], "result": "busy"}
     try:
-        again = _replayed(order.id, order.verb, order.board, order.task)   # a twin that finished while we waited for the lock
+        again = _replayed(order.id, order.verb, order.board, order.target)   # a twin that finished while we waited for the lock
         if again is not None:
             return (409 if again.get("reason") == "id_conflict" else 200), again
         with _state_lock:
-            _inflight[order.id] = (order.verb, order.board, order.task)
+            _inflight[order.id] = (order.verb, order.board, order.target)
         try:
             result, reason, before, after = _execute(order)
         except Exception as exc:   # noqa: BLE001 - Hermes refused (fence, locked database...): said as a code, details in the log
-            log.warning("hermes-officecraft order %s %s failed: %s", order.verb, order.task, type(exc).__name__)
+            log.warning("hermes-officecraft order %s %s failed: %s", order.verb, order.target, type(exc).__name__)
             result, reason, before, after = "failed", "hermes_error", None, None
-        entry = {"id": order.id, "verb": order.verb, "risk": RISK[order.verb], "board": order.board, "task": order.task,
-                 "result": result, "reason": reason, "before": {"status": before} if before else None,
-                 "after": {"status": after["status"]} if after and after.get("status") else None,
-                 "len": len(order.text) if order.verb in TEXT_VERBS and order.text is not None else None,
-                 "archived": after.get("archived") if after and order.verb == "cancel_campaign" else None,
-                 "source": "agent"}
-        try:
-            written = audit.append(entry)
-            audited, at = True, written.get("ts")
-        except Exception as exc:   # noqa: BLE001 - the order is done: say the journal missed it rather than hide the result
-            log.warning("hermes-officecraft audit write failed: %s", type(exc).__name__)
-            audited, at = False, int(time.time())
-        answer = {"ok": result == "done", "id": order.id, "verb": order.verb, "board": order.board, "task": order.task,
+        if result == "started":   # a background job (a pause): its end is journaled by the job
+            audited, at = True, int(time.time())
+        else:
+            audited, at = _journal(order, result, reason, before, after)
+        from . import factory_panel
+        factory_panel.reset()   # whatever the order did, the next read of the panel asks the factory again
+        answer = {"ok": result in ("done", "started"), "id": order.id, "verb": order.verb, "board": order.board, "task": order.target,
                   "risk": RISK[order.verb], "result": result, "before": {"status": before} if before else None,
                   "after": after, "at": at, "audited": audited}
         if reason:

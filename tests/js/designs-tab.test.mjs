@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 import { stripComments } from '../../dev/check.mjs'
 import {
-  CANCEL_PHRASE, IMAGE_URL, PREVIEW_CSP, VIEWPORT, addFeedback, colorValue, defaultProduct, designGateCount, designsOn, filterMockups, frameProps, gateItem, gatePanel, gatePhase,
+  IMAGE_URL, PREVIEW_CSP, VIEWPORT, addFeedback, colorValue, defaultProduct, designGateCount, designsOn, filterMockups, frameProps, gateItem, gatePanel, gatePhase,
   isTokensFile, mdBlocks, mdInline, neighbour, parseTokensCss, parseTokensJson, platformCounts, previewDoc, scaleFor, startFilter, toDesignFile, toDesigns
 } from '../../src/core/designs.js'
 import { DESIGNS_TAB, FACTORY_TAB, TABS, isTab, tabsFor } from '../../src/core/tabs.js'
@@ -220,18 +220,17 @@ test('the gate panel offers approve and reject only while the gate is ready', ()
   assert.match(tab, /<CardOrders item=\{item\} orders=\{orders\} writes=\{phase === 'ready' \? writes : \[\]\}/, 'the existing order buttons, and none outside « ready »')
 })
 
-test('the reject box says how to cancel the whole project and offers a quick request that never overflows the reason', () => {
-  assert.equal(CANCEL_PHRASE, 'CANCELAR PROYECTO')
+test('the reject box says that rejecting never cancels and offers a quick request that never overflows the reason', () => {
   assert.equal(addFeedback('', 'Rediseña para escritorio', 100), 'Rediseña para escritorio')
   assert.equal(addFeedback('Más contraste.  ', 'Rediseña para escritorio', 100), 'Más contraste.\nRediseña para escritorio')
   assert.equal(addFeedback('Rediseña para escritorio', 'Rediseña para escritorio', 100), 'Rediseña para escritorio', 'never twice')
   assert.equal(addFeedback('x'.repeat(90), 'Rediseña para escritorio', 100), 'x'.repeat(90), 'never past the cap')
   for (const lang of ['es', 'en', 'fr']) {
     const des = messages[lang].ux.des
-    assert.match(des.gate.cancelHint(CANCEL_PHRASE), /CANCELAR PROYECTO/)
+    assert.doesNotMatch(des.gate.cancelHint(), /CANCELAR PROYECTO/)
     assert.match(des.gate.chipDesktop, /1280×800/)
   }
-  assert.match(messages.es.ux.des.gate.cancelHint('CANCELAR PROYECTO'), /^Para cancelar el proyecto entero escribe "CANCELAR PROYECTO"$/)
+  assert.match(messages.es.ux.des.gate.cancelHint(), /^Rechazar solo pide cambios, nunca cancela\./)
   assert.equal(messages.es.ux.des.gate.chipDesktop, 'Rediseña para escritorio (ventana 1280×800)')
   const tab = src('src/ui/DesignsTab.jsx')
   assert.match(tab, /o\.verb === 'reject_gate' && orders\.state\.phase === 'draft'/, 'only while the reason is being written')

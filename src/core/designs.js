@@ -187,8 +187,6 @@ export const gateItem = gate => ({ board: gate.board, id: gate.id, kind: 'gate',
 
 /** Feedback the owner often writes: one tap puts it in the reason box (the reason is still the owner's to edit; the cap is the order's). */
 export const QUICK_FEEDBACK = Object.freeze(['desktop'])
-/** The rejection that cancels the whole project (read by the factory, never by this page). */
-export const CANCEL_PHRASE = 'CANCELAR PROYECTO'
 
 /** The reason box text after a quick insert: appended on its own line, never twice, never past the cap (`max`). */
 export function addFeedback(text, line, max) {

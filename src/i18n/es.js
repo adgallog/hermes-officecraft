@@ -382,10 +382,49 @@ export const es = {
     more: n => `${n} más`
   },
   // la bandeja de decisiones. Las órdenes van en imperativo; cada clase de riesgo es una palabra, nunca solo un color.
+  own: {
+    need: 'Necesita tu decisión',
+    loading: 'Preguntando a la fábrica…',
+    stale: 'No se pudo actualizar: ves lo último que se leyó.',
+    partial: 'Falta información de algún tablero.',
+    off: 'La fábrica parece apagada: lo que respondas queda anotado y avanza cuando vuelva a arrancar.',
+    unavailable: {
+      missing: 'La fábrica instalada no tiene todavía el programa que responde a esta página. Actualízala.',
+      version: 'La versión de la fábrica no coincide con la de esta página. Actualiza las dos.',
+      timeout: 'La fábrica tarda demasiado en responder. Se volverá a intentar.',
+      failed: 'No se pudo preguntar a la fábrica. Se volverá a intentar.',
+      bad_output: 'La fábrica respondió algo que no se entiende. Actualiza la fábrica o esta página.'
+    },
+    empty: { decisions: 'Nada espera tu decisión.', projects: 'No hay proyectos con actividad.', ideas: 'No hay ideas guardadas.' },
+    paused: 'En pausa',
+    since: ago => `Desde ${ago}`,
+    agentSays: 'Lo que dice el agente',
+    detail: 'Detalle',
+    features: n => `Lo que va a hacer (${n})`,
+    must: 'imprescindible',
+    later: 'para después',
+    documents: names => `Documentos: ${names}`,
+    seeDesigns: 'Ver los diseños completos',
+    effects: 'Qué pasa con cada opción',
+    cancelWord: 'CANCELAR',
+    cancelType: word => `Esto es definitivo. Escribe ${word} para confirmar.`,
+    opt: { approve: 'Aprobar', reject: 'Rechazar', cancel: 'Cancelar el producto', retry: 'Reintentar', accept: 'Aceptar así', answer: 'Responder y continuar', quality: 'Aceptar sin las comprobaciones', local: 'Pedir modo local', round: 'Dar otra ronda' },
+    eff: { approve: 'El equipo sigue adelante.', reject: 'El equipo rehace esta parte con tus comentarios.', cancel: 'Se archiva todo lo pendiente y no se construye nada más.', retry: 'La fábrica lo intenta otra vez.', accept: 'Se sigue sin volver a revisar.', answer: 'El agente lee tu respuesta y sigue.', quality: 'Se integra aunque no pasó las comprobaciones.', local: 'El equipo hace que funcione sin esa clave.', round: 'Se comprueba otra vez con dos arreglos más.' },
+    shots: { design: 'Capturas del diseño', app: 'Capturas de la aplicación', phone: 'Celular', tablet: 'Tableta', pc: 'PC', open: alt => `Ampliar: ${alt}`, alt: (what, title) => `${what}: ${title}`, error: 'No se pudo abrir la imagen', count: (i, n) => `${i} de ${n}`, prev: 'Anterior', next: 'Siguiente' },
+    digest: { title: hours => (hours <= 24 ? 'Desde ayer' : `Últimas ${hours} horas`), finished: 'Terminado', running: 'En marcha', waiting: 'Espera por ti', stopped: 'Parado' },
+    more: n => `y ${n} más`,
+    projects: 'Proyectos',
+    job: { pause_product: s => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: s => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
+    ideas: { title: 'Ideas', hint: 'Guardar una idea no gasta trabajo. El equipo solo empieza cuando pulsas Empezar.', label: 'Tu idea', save: 'Guardar idea', start: 'Empezar', discard: 'Descartar', started: names => `Ya en marcha: ${names}` }
+  },
   orders: {
+    started: {
+      pause_product: n => `Pausando ${n}. Puede tardar cerca de un minuto; el avance se ve en Proyectos.`,
+      resume_product: n => `Reanudando ${n}. El avance se ve en Proyectos.`
+    },
     risk: { safe: 'Sin riesgo', rev: 'Reversible', final: 'Definitivo' },
     riskTip: { safe: 'No cambia nada', rev: 'Se puede deshacer después', final: 'No se puede deshacer una vez enviado' },
-    verb: { unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción', approve_gate: 'Aprobar', reject_gate: 'Rechazar…', ack_alert: 'Entendido' },
+    verb: { decide: 'Responder', pause_product: 'Pausar', resume_product: 'Reanudar', idea_add: 'Guardar idea', idea_start: 'Empezar la idea', idea_discard: 'Descartar la idea', unblock: 'Desbloquear', comment: 'Comentar', approval: 'Aprobación', openSession: 'Abrir la sesión', openKanban: 'Abrir el kanban', recruit: 'Reclutar', recruitModel: 'Aplicar el modelo', launch: 'Lanzar', cancel_campaign: 'Cancelar la campaña', campaign: 'Crear la campaña', revise: 'Aplicar la descripción', approve_gate: 'Aprobar', reject_gate: 'Rechazar…', ack_alert: 'Entendido' },
     verbShort: { cancel_campaign: 'Cancelar' },
     journalVerb: { approval: 'Aprobación', recruit: 'Reclutar', launch: 'Lanzar', cancel_campaign: 'Cancelar campaña', campaign: 'Campaña', approve_gate: 'Aprobar puerta', reject_gate: 'Rechazar puerta', ack_alert: 'Alerta leída' },
     group: code => `Acciones para la tarjeta ${code}`,
@@ -400,6 +439,12 @@ export const es = {
     confirmTitle: verb => `¿${verb}?`,
     target: 'Destino:',
     effect: {
+      decide: 'La fábrica recibe tu respuesta.',
+      pause_product: 'No se reparte trabajo nuevo de este proyecto. Lo que está en marcha termina su tarjeta. Puede tardar cerca de un minuto.',
+      resume_product: 'El equipo vuelve a trabajar en este proyecto.',
+      idea_add: 'La idea se guarda. No gasta trabajo hasta que pulses Empezar.',
+      idea_start: 'La idea pasa al equipo, que empieza a trabajar en ella. Esto sí gasta trabajo.',
+      idea_discard: 'La idea se descarta. Sus archivos se conservan.',
       approve_gate: 'La puerta pasa a «hecha»: la fábrica sigue con las tarjetas que esperaban tu aprobación. No se puede deshacer desde aquí.',
       reject_gate: n => `La puerta pasa a «bloqueada» con tu motivo (${n} ${n === 1 ? 'carácter' : 'caracteres'}). La fábrica lo lee unos minutos después y crea una tarjeta de revisión. No se puede deshacer desde aquí.`,
       unblock: 'La tarjeta deja de estar «bloqueada» y pasa a «lista» (o a «por hacer» mientras siga abierta una tarjeta de la que depende); ya se puede retomar. No hay una forma limpia de volver a bloquearla.',
@@ -418,6 +463,7 @@ export const es = {
     verifying: what => `Verificando el estado tras: ${what}…`,
     tag: { ok: 'Hecho', ko: 'Fallo', cancel: 'Cancelado', unknown: 'Desconocido' },
     done: {
+      panel: what => `Hecho: ${what}.`,
       approve_gate: (target, status) => `${target} aprobada: ahora está «${status}» (verificado).`,
       reject_gate: (target, status) => `${target} rechazada: ahora está «${status}» y la fábrica leerá tu motivo (verificado).`,
       ack_alert: target => `Alerta ${target} leída y archivada.`,
@@ -443,6 +489,14 @@ export const es = {
       too_late: 'Demasiado tarde para cancelar: la acción ya se envió.'
     },
     reason: {
+      factory_missing: 'no se encuentra el programa de la fábrica',
+      factory_version: 'la versión de la fábrica no coincide con la de esta página',
+      factory_error: 'la fábrica devolvió un error',
+      unknown_decision: 'esta decisión ya no está pendiente',
+      unknown_option: 'esa opción ya no existe',
+      unknown_product: 'la fábrica no conoce ese proyecto',
+      unknown_idea: 'la fábrica no conoce esa idea',
+      idea_state: 'la idea ya cambió de estado',
       rejected_gate: 'Esa puerta ya se rechazó y espera la revisión de la fábrica: no se desbloquea desde aquí.',
       triaged: 'Hermes envió la puerta a triaje en vez de bloquearla (demasiados bloqueos seguidos). Revísala en el Kanban.',
       not_done: 'Hermes no dejó la puerta en «hecha». Revísala en el Kanban.',
@@ -1980,7 +2034,7 @@ export const es = {
         rejected: 'Rechazado: esperando rework',
         unknown: status => `Estado de la puerta de diseño: ${status}`,
         off: 'Aprobar y rechazar no están disponibles ahora.',
-        cancelHint: phrase => `Para cancelar el proyecto entero escribe "${phrase}"`,
+        cancelHint: () => 'Rechazar solo pide cambios, nunca cancela. Para cancelar el proyecto usa "Cancelar el producto" en Decisiones.',
         chipDesktop: 'Rediseña para escritorio (ventana 1280×800)',
         chipTip: 'Añade esta petición al motivo'
       }

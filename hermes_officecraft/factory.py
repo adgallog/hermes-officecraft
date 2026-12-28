@@ -38,6 +38,9 @@ BODY_MAX = 16000                # characters of a gate's / alert's body served t
 COMMENTS_MAX = 3                # latest comments served with a gate
 COMMENT_MAX = 600
 APPROVE_RESULT = "Approved by the owner (Officecraft)."
+# The factory reads a reason that STARTS with a cancel verb (« Cancela la app vieja del menú ») as « cancel the whole product ». A
+# rejection only asks for changes, so it never starts with the owner's words; cancelling is its own order.
+REJECT_PREFIX = "Cambios pedidos: "
 
 _ack_lock = threading.Lock()
 
@@ -252,7 +255,7 @@ def execute_gate(kb, conn, order, before: str) -> tuple[str, Optional[str], Opti
         if not reason:
             return "refused", "empty_text", before, _after(conn, order.task)
         # the `reason` of the `blocked` event is where the watcher reads it first (watch.py `_owner_reason`)
-        done = kb.block_task(conn, order.task, reason=reason, kind="needs_input")
+        done = kb.block_task(conn, order.task, reason=REJECT_PREFIX + reason, kind="needs_input")
         want, bad = "blocked", "triaged"
     after = _after(conn, order.task)
     if not done:

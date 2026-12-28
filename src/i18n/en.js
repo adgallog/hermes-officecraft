@@ -383,10 +383,49 @@ export const en = {
     more: n => `${n} more`
   },
   // the decision box. Orders are imperative; every risk class is a word, never a colour alone.
+  own: {
+    need: 'Needs your decision',
+    loading: 'Asking the factory…',
+    stale: 'Could not refresh: this is the last answer read.',
+    partial: 'Some board could not be read.',
+    off: 'The factory seems to be off: what you answer is recorded and moves on when it starts again.',
+    unavailable: {
+      missing: 'The installed factory does not have the program this page asks yet. Update it.',
+      version: 'The factory version does not match this page. Update both.',
+      timeout: 'The factory takes too long to answer. It will be asked again.',
+      failed: 'The factory could not be asked. It will be asked again.',
+      bad_output: 'The factory answered something unreadable. Update the factory or this page.'
+    },
+    empty: { decisions: 'Nothing waits for your decision.', projects: 'No project has any activity.', ideas: 'No saved idea.' },
+    paused: 'Paused',
+    since: ago => `Since ${ago}`,
+    agentSays: 'What the agent says',
+    detail: 'Detail',
+    features: n => `What it will do (${n})`,
+    must: 'essential',
+    later: 'for later',
+    documents: names => `Documents: ${names}`,
+    seeDesigns: 'See the full designs',
+    effects: 'What each option does',
+    cancelWord: 'CANCEL',
+    cancelType: word => `This cannot be undone. Type ${word} to confirm.`,
+    opt: { approve: 'Approve', reject: 'Reject', cancel: 'Cancel the product', retry: 'Retry', accept: 'Accept as is', answer: 'Answer and continue', quality: 'Accept without the checks', local: 'Ask for local mode', round: 'One more round' },
+    eff: { approve: 'The team goes on.', reject: 'The team redoes this part with your comments.', cancel: 'Everything pending is archived and nothing more is built.', retry: 'The factory tries again.', accept: 'It goes on without another review.', answer: 'The agent reads your answer and goes on.', quality: 'The work is merged although it failed the checks.', local: 'The team makes it work without that key.', round: 'It is checked again with two more fixes.' },
+    shots: { design: 'Design screenshots', app: 'App screenshots', phone: 'Phone', tablet: 'Tablet', pc: 'PC', open: alt => `Enlarge: ${alt}`, alt: (what, title) => `${what}: ${title}`, error: 'The picture could not be opened', count: (i, n) => `${i} of ${n}`, prev: 'Previous', next: 'Next' },
+    digest: { title: hours => (hours <= 24 ? 'Since yesterday' : `Last ${hours} hours`), finished: 'Finished', running: 'Running', waiting: 'Waits for you', stopped: 'Stopped' },
+    more: n => `and ${n} more`,
+    projects: 'Projects',
+    job: { pause_product: s => `Pausing… ${s} s. It may take about a minute.`, resume_product: s => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
+    ideas: { title: 'Ideas', hint: 'Saving an idea spends no work. The team only starts when you press Start.', label: 'Your idea', save: 'Save idea', start: 'Start', discard: 'Discard', started: names => `Already going: ${names}` }
+  },
   orders: {
+    started: {
+      pause_product: n => `Pausing ${n}. It may take about a minute; the progress shows under Projects.`,
+      resume_product: n => `Resuming ${n}. The progress shows under Projects.`
+    },
     risk: { safe: 'No risk', rev: 'Reversible', final: 'Final' },
     riskTip: { safe: 'Changes nothing', rev: 'Can be undone afterwards', final: 'Cannot be undone once sent' },
-    verb: { unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description', approve_gate: 'Approve', reject_gate: 'Reject…', ack_alert: 'Got it' },
+    verb: { decide: 'Answer', pause_product: 'Pause', resume_product: 'Resume', idea_add: 'Save idea', idea_start: 'Start the idea', idea_discard: 'Discard the idea', unblock: 'Unblock', comment: 'Comment', approval: 'Approval', openSession: 'Open session', openKanban: 'Open kanban', recruit: 'Recruit', recruitModel: 'Apply model', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Create campaign', revise: 'Apply description', approve_gate: 'Approve', reject_gate: 'Reject…', ack_alert: 'Got it' },
     verbShort: { cancel_campaign: 'Cancel' },
     journalVerb: { approval: 'Approval', recruit: 'Recruit', launch: 'Launch', cancel_campaign: 'Cancel campaign', campaign: 'Campaign', approve_gate: 'Approve gate', reject_gate: 'Reject gate', ack_alert: 'Alert read' },
     group: code => `Actions for card ${code}`,
@@ -401,6 +440,12 @@ export const en = {
     confirmTitle: verb => `${verb}?`,
     target: 'Target:',
     effect: {
+      decide: 'The factory receives your answer.',
+      pause_product: 'No new work of this project is handed out. What is running finishes its card. It may take about a minute.',
+      resume_product: 'The team works on this project again.',
+      idea_add: 'The idea is saved. It spends no work until you press Start.',
+      idea_start: 'The idea goes to the team, which starts working on it. This does spend work.',
+      idea_discard: 'The idea is discarded. Its files are kept.',
       approve_gate: 'The gate becomes done: the factory carries on with the cards that waited for your approval. It cannot be undone from here.',
       reject_gate: n => `The gate becomes blocked with your reason (${n} ${n === 1 ? 'character' : 'characters'}). The factory reads it a few minutes later and creates a revision card. It cannot be undone from here.`,
       unblock: 'The card moves from “blocked” to “ready” (or “to do” while a parent is still open) and can be picked up again. There is no clean way to block it again.',
@@ -419,6 +464,7 @@ export const en = {
     verifying: what => `Verifying: ${what}…`,
     tag: { ok: 'Done', ko: 'Failed', cancel: 'Canceled', unknown: 'Unknown' },
     done: {
+      panel: what => `Done: ${what}.`,
       approve_gate: (target, status) => `${target} approved: it is now "${status}" (verified).`,
       reject_gate: (target, status) => `${target} rejected: it is now "${status}" and the factory will read your reason (verified).`,
       ack_alert: target => `Alert ${target} read and archived.`,
@@ -444,6 +490,14 @@ export const en = {
       too_late: 'Too late to cancel: the action has already been sent.'
     },
     reason: {
+      factory_missing: 'the factory program is not there',
+      factory_version: 'the factory version does not match this page',
+      factory_error: 'the factory answered with an error',
+      unknown_decision: 'this decision is no longer pending',
+      unknown_option: 'that option is gone',
+      unknown_product: 'the factory does not know this project',
+      unknown_idea: 'the factory does not know this idea',
+      idea_state: 'the idea has already changed state',
       rejected_gate: 'That gate was already rejected and waits for the factory\'s revision: it is not unblocked from here.',
       triaged: 'Hermes sent the gate to triage instead of blocking it (too many blocks in a row). Check it in the Kanban.',
       not_done: 'Hermes did not leave the gate done. Check it in the Kanban.',
@@ -1981,7 +2035,7 @@ export const en = {
         rejected: 'Rejected: waiting for the rework',
         unknown: status => `Design gate state: ${status}`,
         off: 'Approve and reject are not available right now.',
-        cancelHint: phrase => `To cancel the whole project, write "${phrase}"`,
+        cancelHint: () => 'Rejecting only asks for changes, it never cancels. To cancel the project use "Cancel the product" under Decisions.',
         chipDesktop: 'Redesign for desktop (1280×800 window)',
         chipTip: 'Add this request to the reason'
       }

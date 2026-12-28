@@ -24,7 +24,7 @@ const ICON = { decisions: 'inbox', agent: 'users', projects: 'folder', journal: 
 export function SidePanel({
   office, history, profiles, selected, nowMs, onOpen, canOpen, game = null, readMs = null, tab: tabAsked, onTab, headRef,
   orders = null, writes = [], openCard = null, journal = { served: false }, approvals = [], answer = null, night = null,
-  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null, models = null
+  project = null, onProject, sort, onSort, jfilter, onJfilter, decisions = null, onModelFollowUp, onPick, bots = null, factory = null, designs = null, models = null, owner = null
 }) {
   const t = useT()
   const TABS = tabsFor(Boolean(factory), Boolean(designs), Boolean(models))   // the factory's and the designs' tabs only while a factory is configured
@@ -106,6 +106,7 @@ export function SidePanel({
       <DecisionsTab
         office={office} history={history} orders={orders} writes={writes} openCard={openCard} approvals={approvals} answer={answer} nowMs={nowMs}
         project={project} onProject={onProject} sort={sort} onSort={onSort} sceneBy={sceneBy} onModelFollowUp={onModelFollowUp} t={t}
+        owner={owner ? { ...owner, onDesigns: designs ? slug => { if (slug) designs.onSlug(slug); onTab('designs') } : null } : null}
       />
     )
   }

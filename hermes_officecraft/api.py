@@ -17,6 +17,8 @@
 - ``GET /models`` : the factory router's models, their status, quota countdowns and who used what (``models_view.py``); announced in ``reads`` only when a factory is configured.
 - ``GET /learning`` and ``POST /learning/command`` : the lessons, scorecard and pending commands of the factory's agents, and the owner's commands
   (one small file into ``state/commands/``; ``learning_view.py``); same condition.
+- ``GET /panel/decisions|digest|ideas`` and ``GET /panel/image?path=`` : the owner's panel, read from the factory's CLI (``factory_panel.py``); its
+  writes go through ``POST /orders``; same condition.
 - ``GET /work`` : what each factory agent is doing now: card, slice, model, worktree files and commits, latest steps (``work_view.py``); same condition.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
@@ -46,7 +48,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, audit, campaign, designs, factory_view, learning_view, llm, models_view, notify, orders, replay, sprites, usage, work_view
+from . import __version__, audit, campaign, designs, factory_panel, factory_view, learning_view, llm, models_view, notify, orders, panel_orders, replay, sprites, usage, work_view
 
 API_VERSION = 1
 CAPABILITIES: tuple[str, ...] = (*orders.VERBS, "campaign")   # the orders, plus the route that creates a campaign
@@ -65,8 +67,8 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs", "models", "work", "learning"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
-        "capabilities": [*CAPABILITIES, *(f"llm:{f}" for f in llm.engine().features_available()),
+        "reads": [*READS, *(["factory", "designs", "models", "work", "learning", "panel"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
+        "capabilities": [*CAPABILITIES, *(orders.PANEL_VERBS if factory_view.configured() else ()), *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
 
@@ -195,6 +197,51 @@ def get_design_file(slug: str = PathParam(..., pattern=orders.BOARD_RE), path: s
         raise HTTPException(status_code=status, detail=exc.reason)
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="factory state unavailable")
+    except OSError:
+        raise HTTPException(status_code=404, detail="not_found")
+
+
+def _panel(fn) -> dict:
+    """A read of the owner's panel. No factory, no CLI, another contract: each is an answer the page words, never an HTTP error."""
+    root = factory_view.factory_root()
+    if root is None:
+        return {"ok": True, "configured": False, "at": time.time()}
+    try:
+        return {"ok": True, "configured": True, "at": time.time(), "running": factory_panel.running(root), **fn(root)}
+    except factory_panel.Unavailable as exc:
+        return {"ok": False, "configured": True, "at": time.time(), "reason": exc.reason}
+    except Exception as exc:   # noqa: BLE001 - a read must never take the page down
+        log.warning("hermes-officecraft panel read failed: %s", type(exc).__name__)
+        return {"ok": False, "configured": True, "at": time.time(), "reason": "failed"}
+
+
+# plain `def` routes: FastAPI runs them in its thread pool, so the CLI never holds the event loop
+@router.get("/panel/decisions")
+def panel_decisions() -> dict:
+    return _panel(lambda root: factory_panel.public_decisions(factory_panel.decisions(root)))
+
+
+@router.get("/panel/digest")
+def panel_digest() -> dict:
+    """The last 24 hours, and the projects that can be paused."""
+    return _panel(lambda root: {**factory_panel.digest(root), "projects": factory_panel.projects(root), "jobs": panel_orders.jobs()})
+
+
+@router.get("/panel/ideas")
+def panel_ideas() -> dict:
+    return _panel(lambda root: {"ideas": factory_panel.ideas(root)})
+
+
+@router.get("/panel/image")
+def panel_image(path: str = Query(..., max_length=400)) -> dict:
+    """ONE screenshot or design picture as a data URL, confined to the four folders ``factory_panel.py`` names."""
+    root = factory_view.factory_root()
+    if root is None:
+        raise HTTPException(status_code=404, detail="no factory")
+    try:
+        return {"ok": True, **factory_panel.read_image(root, path)}
+    except factory_panel.Refused as exc:
+        raise HTTPException(status_code={"not_found": 404, "too_large": 413}.get(exc.reason, 400), detail=exc.reason)
     except OSError:
         raise HTTPException(status_code=404, detail="not_found")
 

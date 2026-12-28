@@ -52,7 +52,16 @@ export const ORDERS = Object.freeze({
   // comment) moves the factory on; an alert acknowledged is archived (the factory reads nothing back from it): no confirmation, no 6 s.
   approve_gate: { risk: 'final', writes: true, confirm: true },
   reject_gate: { risk: 'final', writes: true, confirm: true, text: true },
-  ack_alert: { risk: 'safe', writes: true, confirm: false, instant: true }
+  ack_alert: { risk: 'safe', writes: true, confirm: false, instant: true },
+  // the owner's panel (hermes_officecraft/panel_orders.py). `decide` answers a decision with one of the factory's options (a text only when the
+  // option asks for one: `order.needsText`); a pause and a resume run in the background on the server (`started`); saving an idea spends nothing
+  // and carries its text from the form (`inline`), starting it is what costs work
+  decide: { risk: 'final', writes: true, confirm: true },
+  pause_product: { risk: 'rev', writes: true, confirm: true },
+  resume_product: { risk: 'rev', writes: true, confirm: true },
+  idea_add: { risk: 'safe', writes: true, confirm: true, inline: true },
+  idea_start: { risk: 'final', writes: true, confirm: true },
+  idea_discard: { risk: 'final', writes: true, confirm: true }
 })
 
 /** The verbs POST /orders serves (and /health `capabilities` lists): the orders that go through the agent half. */
@@ -89,7 +98,9 @@ export const REASONS = Object.freeze([
   'board_exists', 'bad_slug', 'no_workdir', 'unknown_profile', 'cycle', 'no_head_guard', 'bad_guard', 'unguarded', 'too_many_cards', 'bad_parent',
   'readback_mismatch', 'already_created', 'guard', 'not_a_guard', 'phase_not_done', 'launched', 'linked', 'partial',
   // the factory: not a gate / not an alert, a gate that is not `ready` (its parents are not done, or it was already answered)
-  'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done', 'alert_card'
+  'not_a_gate', 'not_ready', 'not_an_alert', 'rejected_gate', 'triaged', 'not_done', 'alert_card',
+  // the owner's panel
+  'factory_missing', 'factory_version', 'factory_error', 'unknown_decision', 'unknown_option', 'unknown_product', 'unknown_idea', 'idea_state'
 ])
 const REASON_SET = new Set(REASONS)
 export const reasonOf = code => (REASON_SET.has(code) ? code : 'unknown')
@@ -113,8 +124,9 @@ export function classifyError(error) {
 /** Order of the machine -> body of POST /orders (closed fields; `text` only for a comment and the reason of a rejected gate). */
 export function orderBody(order) {
   if (order.verb === 'campaign') return order.body   // the closed body `toRequest` built (src/core/campaign.js), held by the order for its 6 s only
-  const body = { id: order.id, verb: order.verb, board: order.board, task: order.task }
-  if (ORDERS[order.verb]?.text) body.text = String(order.text ?? '')
+  const body = { id: order.id, verb: order.verb }
+  for (const k of ['board', 'task', 'product', 'idea', 'option']) if (order[k]) body[k] = order[k]
+  if (ORDERS[order.verb]?.text || ORDERS[order.verb]?.inline || order.needsText) body.text = String(order.text ?? '')
   return body
 }
 
@@ -125,10 +137,12 @@ export function orderBody(order) {
 export function readAnswer(body) {
   if (!body || typeof body !== 'object' || typeof body.result !== 'string') return null
   const status = x => (typeof x?.status === 'string' ? x.status : null)
+  const ok = body.result === 'done' || body.result === 'started'
   return {
-    ok: body.result === 'done',
-    result: ['done', 'refused', 'failed', 'busy'].includes(body.result) ? body.result : 'failed',
-    reason: body.result === 'done' ? null : reasonOf(body.reason),
+    ok,
+    result: ['done', 'started', 'refused', 'failed', 'busy'].includes(body.result) ? body.result : 'failed',
+    ...(body.result === 'started' ? { started: true } : {}),
+    reason: ok ? null : reasonOf(body.reason),
     before: status(body.before),
     after: status(body.after),
     comments: Number.isInteger(body.after?.comments) ? body.after.comments : null,
@@ -199,7 +213,9 @@ export function orderReducer(state, action) {
       const spec = ORDERS[o?.verb]
       if (!spec?.writes) return refuse('not_an_order')
       if (isBusy(state)) return refuse('busy')   // the second order is refused, the first one is untouched
-      const base = { ...IDLE, order: { ...o, text: spec.text ? '' : undefined } }
+      const wantsText = spec.text || o.needsText === true
+      const base = { ...IDLE, order: { ...o, text: wantsText ? '' : spec.inline ? clampText(o.text) : undefined } }
+      if (spec.inline && !textReady(o.text)) return refuse('empty_text')
       if (o.verb === 'approval') {
         if (!CHOICE_LIST.includes(o.choice)) return refuse('not_an_order')
         // refusing changes nothing: no confirmation, straight to the 6 s window; every other answer lets the command run
@@ -212,7 +228,7 @@ export function orderReducer(state, action) {
       // hiding an alert changes nothing outside this page: it leaves at once (no confirmation, no window)
       if (spec.instant) return { ...base, phase: 'sending' }
       if (o.preconfirmed && (o.verb === 'campaign' || o.verb === 'revise')) return { ...base, phase: 'counting', sendAt: action.now + UNDO_SECONDS * 1000, left: UNDO_SECONDS }
-      return spec.text ? { ...base, phase: 'draft' } : { ...base, phase: 'confirm' }
+      return wantsText ? { ...base, phase: 'draft' } : { ...base, phase: 'confirm' }
     }
     case 'text':
       if (state.phase !== 'draft') return refuse('wrong_phase')
@@ -223,7 +239,7 @@ export function orderReducer(state, action) {
       return { ...state, phase: 'confirm', notice: null }
     case 'back':
       if (state.phase !== 'confirm') return refuse('wrong_phase')
-      return ORDERS[state.order.verb].text ? { ...state, phase: 'draft', notice: null } : { ...IDLE }
+      return ORDERS[state.order.verb].text || state.order.needsText ? { ...state, phase: 'draft', notice: null } : { ...IDLE }
     case 'confirm':
       // the explicit confirmation of a final order; nothing leaves without it
       if (state.phase !== 'confirm') return refuse('wrong_phase')
@@ -236,7 +252,7 @@ export function orderReducer(state, action) {
     }
     case 'cancel':
       if (!isCancellable(state)) return refuse(state.phase === 'idle' || state.phase === 'done' ? 'wrong_phase' : 'too_late')
-      return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state.order.verb, board: state.order.board, task: state.order.task, code: state.order.code, choice: state.order.choice, agent: state.order.agent, title: state.order.title, wasCounting: state.phase === 'counting' } }
+      return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state.order.verb, board: state.order.board, task: state.order.task, code: state.order.code, choice: state.order.choice, agent: state.order.agent, title: state.order.title, label: state.order.label, product: state.order.product, idea: state.order.idea, wasCounting: state.phase === 'counting' } }
     case 'answered':
       if (state.phase !== 'sending') return refuse('wrong_phase')
       if (!action.answer || typeof action.answer !== 'object') return refuse('wrong_phase')   // no answer is not an answer (`failed` says a call failed)
@@ -262,7 +278,7 @@ export function orderReducer(state, action) {
         order: { ...o, text: undefined, draft: undefined, body: undefined, description: undefined },   // the text of a comment, the draft of a recruitment, the body of a campaign (titles, instructions) and a revised description are dropped the moment it has left
         outcome: {
           cancelled: false, ok: a.ok && !stuck && !unlisted, reason: stuck ? 'still_pending' : unlisted ? (revise ? 'not_applied' : o.verb === 'recruitModel' ? 'model_not_read' : 'not_listed') : a.reason, verb: o.verb, board: o.board, task: o.task, code: o.code,
-          choice: o.choice, agent: o.agent, title: o.title, gone: o.verb === 'approval' ? (action.gone ?? null) : null,
+          choice: o.choice, agent: o.agent, title: o.title, label: o.label, product: o.product, idea: o.idea, started: a.started === true, gone: o.verb === 'approval' ? (action.gone ?? null) : null,
           present: recruit ? (action.present ?? null) : null, detail: a.detail ?? null,
           ready: a.ready ?? null, archived: a.archived ?? null, starts: o.starts, size: o.size, head: o.head,
           before: a.before, after: a.after, comments: a.comments, replayed: a.replayed, audited: action.audited ?? a.audited, liveOk: action.liveOk !== false
@@ -302,7 +318,8 @@ export const recruitTarget = (draft, id, held = null) => (held
 
 /* ---------- the journal ---------- */
 
-const JOURNAL_VERBS = new Set(['unblock', 'comment', 'approval', 'recruit', 'revise', 'campaign', 'launch', 'cancel_campaign', 'approve_gate', 'reject_gate', 'ack_alert'])
+const JOURNAL_VERBS = new Set(['unblock', 'comment', 'approval', 'recruit', 'revise', 'campaign', 'launch', 'cancel_campaign', 'approve_gate', 'reject_gate', 'ack_alert',
+  'decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
 const JOURNAL_RESULTS = new Set(['done', 'refused', 'failed'])
 const cut = (s, n = 64) => String(s ?? '').slice(0, n)
 
@@ -328,6 +345,7 @@ export function toJournal(body, limit = JOURNAL_SHOWN) {
       len: Number.isInteger(e.len) ? e.len : null,
       choice: ['deny', 'once', 'session', 'always'].includes(e.choice) ? e.choice : null,
       profile: typeof e.profile === 'string' ? cut(e.profile) : null,
+      ...(typeof e.product === 'string' ? { subject: cut(e.product) } : typeof e.idea === 'string' ? { subject: cut(e.idea) } : {}),
       source: e.source === 'page' ? 'page' : 'agent',
       // the Hermes request the page saw and answered (approval lines); only when it has the shape of such an id
       ...(typeof e.request === 'string' && REQUEST_RE.test(e.request) ? { request: e.request } : {})

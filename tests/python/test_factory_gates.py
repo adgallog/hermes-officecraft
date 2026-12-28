@@ -144,7 +144,8 @@ def test_reject_blocks_the_gate_and_the_reason_lands_in_the_blocked_event(fac):
     assert body["result"] == "done" and body["after"]["status"] == "blocked"
     # the watcher's `_owner_reason` reads the `reason` of the card's `blocked` event (watch.py:600-604)
     rows = fac.fake.rows("contador-agua", "SELECT kind, payload FROM task_events WHERE task_id='t_aaaaaaa1'")
-    assert [(k, json.loads(p)["reason"]) for k, p in rows if k == "blocked"] == [("blocked", reason)]
+    # never the owner's words first: the factory reads a leading cancel verb as « cancel the whole product »
+    assert [(k, json.loads(p)["reason"]) for k, p in rows if k == "blocked"] == [("blocked", "Cambios pedidos: " + reason)]
     last = journal(fac)[-1]
     assert last["verb"] == "reject_gate" and last["len"] == len(reason) and reason not in json.dumps(last)
 

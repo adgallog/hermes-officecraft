@@ -37,6 +37,7 @@ TTL_S = 60.0
 TIMEOUT_S = 10.0
 CRASH_OUTCOMES = ("crashed", "timed_out", "spawn_failed")
 WORKER_OUTCOMES = ("completed", "crashed", "timed_out", "spawn_failed", "gave_up", "reclaimed")
+PAUSE_NOTE = "factory: paused by the owner"   # factory/board/pause.py: a run `pause --now` ended is not an attempt
 FLAG_STRIKES = 2                  # factory/board/scorecard.py FLAG_STRIKES
 BLOCKED_LONG_S = 24 * 3600        # a card blocked for longer than this is « not done »
 REPEAT_WINDOW_S = 7 * 86400       # « repeats » looks at the last week
@@ -124,7 +125,8 @@ def _factory_db(root: Path) -> dict:
         out["products"] = [{"slug": r[0], "name": r[1], "board": r[2], "status": r[3]} for r in rows("SELECT slug, name, board, status FROM products ORDER BY created_at")]
         out["strikes"] = [{"agent": r[0], "task_id": r[1], "kind": r[2], "ts": r[3]} for r in rows("SELECT agent, task_id, kind, ts FROM strikes")]
         out["alerts"] = [{"ts": r[0], "product": r[1], "task_id": r[2], "message": r[3], "card": r[4], "seen": bool(r[5]), "key": r[6]} for r in rows("SELECT ts, product, task_id, message, alert_card, seen, key FROM alerts ORDER BY ts DESC LIMIT 200")]
-        out["cards"] = {r[0]: {"product": r[1], "kind": r[2], "stage": r[3], "state": r[4]} for r in rows("SELECT task_id, product, kind, stage, state FROM cards")}
+        agent = "agent" if "agent" in {r[1] for r in con.execute("PRAGMA table_info(cards)")} else "NULL"
+        out["cards"] = {r[0]: {"product": r[1], "kind": r[2], "stage": r[3], "state": r[4], "agent": r[5]} for r in rows(f"SELECT task_id, product, kind, stage, state, {agent} FROM cards")}
     finally:
         con.close()
     return out
@@ -188,7 +190,8 @@ def read_board_facts(path: Path) -> dict:
                 r = dict(zip(wanted, row))
                 out["runs"].setdefault(r["task_id"], []).append({
                     "profile": r.get("profile") or None, "outcome": r.get("outcome"), "started": _epoch(r.get("started_at")), "ended": _epoch(r.get("ended_at")),
-                    "pid": r.get("worker_pid"), "protocol": _is_protocol(r.get("metadata"), r.get("error"))})
+                    "pid": r.get("worker_pid"), "protocol": _is_protocol(r.get("metadata"), r.get("error")),
+                    "paused": r.get("outcome") == "reclaimed" and PAUSE_NOTE in str(r.get("error") or "")})
         if {"task_id", "kind", "created_at"} <= _cols(con, "task_events"):
             for tid, kind, at in con.execute("SELECT task_id, kind, created_at FROM task_events WHERE kind IN ('blocked', 'gave_up') ORDER BY id"):
                 if kind == "blocked":
@@ -216,7 +219,7 @@ def _is_worker_run(run: dict) -> bool:
     """A real attempt by a worker; a zero-length synthetic run (a card completed or blocked by hand) is not one (``scorecard._is_worker_run``)."""
     if run["outcome"] == "blocked":
         return bool(run["pid"])
-    return run["outcome"] in WORKER_OUTCOMES
+    return run["outcome"] in WORKER_OUTCOMES and not run.get("paused")
 
 
 # ---------------------------------------------------------------- the numbers
@@ -262,6 +265,8 @@ def build(root: Path, product: Optional[str] = None, now: Optional[float] = None
         for t in facts["tasks"]:
             runs_all = facts["runs"].get(t["id"], [])
             title = _text(t["title"])
+            if not t["assignee"]:   # a paused product's card is unassigned for the pause: the factory's record says whose it is
+                t = {**t, "assignee": (fdb["cards"].get(t["id"]) or {}).get("agent") or None}
             # gates: unassigned, so they are not in the scorecard; a rejected one is « not done » until the factory has revised the work
             if not t["assignee"]:
                 registered = fdb["cards"].get(t["id"])

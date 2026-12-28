@@ -306,3 +306,22 @@ def test_an_internal_key_error_is_not_an_unknown_product(world, monkeypatch):
     monkeypatch.setattr(fv, "build", broken)
     body = fv.read(now=NOW)
     assert body["reason"] == "KeyError" and _client().get(f"{BASE}/factory").status_code == 200
+
+
+def test_a_paused_run_is_not_an_attempt_and_an_unassigned_card_keeps_its_agent(world):
+    """A pause reclaims the running attempt and unassigns the card: neither may change the agent's scorecard."""
+    boards = world.parent / "boards"
+    con = sqlite3.connect(boards / "contador-agua.db")
+    for sql, args in (card("t_00000020", "frontend: screen", "todo", None),
+                      run("t_00000020", "otter", "reclaimed", NOW - 900, NOW - 800, error="factory: paused by the owner"),
+                      run("t_00000020", "otter", "completed", NOW - 700, NOW - 600)):
+        con.execute(sql, args)
+    con.commit()
+    con.close()
+    state = sqlite3.connect(world / "state" / "factory.sqlite")
+    state.execute("INSERT INTO cards (task_id, board, product, kind, stage, agent) VALUES ('t_00000020', 'contador-agua', 'contador-agua', 'stage', 'frontend', 'otter')")
+    state.commit()
+    state.close()
+    fv.reset()
+    otter = by_agent(fv.read(now=NOW))["otter"]
+    assert (otter["cards"], otter["runs"], otter["retries"]) == (1, 1, 0)
