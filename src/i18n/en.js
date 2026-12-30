@@ -115,8 +115,8 @@ export const en = {
     title: name => `Officecraft works with the ${name} profile`,
     body: name => `Another profile is active right now, so I cannot read the decisions, the Factory or the designs. Go back to ${name} to see everything.`,
     back: name => `Back to ${name}`,
-    fallback: name => `Open Profiles in the sidebar and pick ${name}.`,
-    hint: name => `Pick ${name} in the profiles list.`
+    fallback: name => 'Go to Agents → jaguar → Chat with agent.',
+    hint: name => 'Follow these steps: Agents → jaguar → Chat with agent.'
   },
   insp: {
     title: 'Selection',

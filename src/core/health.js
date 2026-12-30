@@ -20,8 +20,29 @@ export function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
   return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS)
 }
 
-/** The profile the Officecraft backend is installed in (the app sends every call to its ACTIVE profile; a plugin cannot choose). */
+/** The profile the Officecraft backend is installed in (the app sends every call to its ACTIVE profile): its id and its name. */
+export const HOME_PROFILE = 'jaguar'
 export const HOME_PROFILE_LABEL = 'Jaguar'
+
+/**
+ * The way back to that profile. A fresh chat on it (`host.newChat`, the app's own per-profile « + ») makes it the active one: `switched`.
+ * An app without it, or that refuses: its agents list is opened (`opened`, the owner picks there), else `refused`. Never throws.
+ */
+export async function goHome(host, ctx) {
+  try {
+    if (typeof host?.newChat === 'function') {
+      await host.newChat(HOME_PROFILE)
+      return 'switched'
+    }
+  } catch { /* the list is the way left */ }
+  try {
+    if (typeof ctx?.runAction !== 'function') return 'refused'
+    const out = await ctx.runAction('nav.profiles')   // `runAction` never throws and may answer now or later
+    return out?.ok !== false ? 'opened' : 'refused'
+  } catch {
+    return 'refused'
+  }
+}
 
 /** While the active profile has no backend, /health is a cheap 404: asked every 5 s so the page recovers once the user switches. */
 export const WRONG_PROFILE_RETRY_MS = 5_000

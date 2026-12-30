@@ -50,6 +50,8 @@ export const OWNER_CSS = `
 .oc-proj .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .oc-proj .row .ux-b{margin-left:auto}
 .oc-idea-new{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-.oc-idea-new textarea{width:100%;box-sizing:border-box}
+.oc-idea-new textarea{width:100%;box-sizing:border-box;resize:vertical}
+.oc-idea-new textarea,.oc-strong input{box-sizing:border-box;padding:8px;font:inherit;color:var(--foreground);background:${CARD};border:1px solid var(--ui-stroke-secondary);border-radius:6px}
+.oc-idea-new textarea:focus-visible,.oc-strong input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-idea-new .ux-b{align-self:flex-start}
 `

@@ -114,8 +114,8 @@ export const es = {
     title: name => `Officecraft funciona con el perfil ${name}`,
     body: name => `Ahora mismo tienes activo otro perfil, así que no puedo leer las decisiones, la Fábrica ni los diseños. Vuelve a ${name} para verlo todo.`,
     back: name => `Volver a ${name}`,
-    fallback: name => `Abre Perfiles en la barra lateral y elige ${name}.`,
-    hint: name => `Elige ${name} en la lista de perfiles.`
+    fallback: name => 'Ve a Agentes → jaguar → Chatear con el agente.',
+    hint: name => 'Sigue estos pasos: Agentes → jaguar → Chatear con el agente.'
   },
   insp: {
     title: 'Selección',
