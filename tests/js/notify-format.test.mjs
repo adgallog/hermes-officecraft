@@ -54,6 +54,8 @@ const facts = {
   ],
   many: Array.from({ length: 11 }, (_, i) => ({ state: 'silent', board: 'p', title: `T${i} — card ${i}`, agent: 'z', since: NOW - (i + 1) * 61 })),
   one: [{ state: 'silent', board: 'p', title: 'T1 — card', agent: 'z', since: NOW - 5 }],
+  factory: [{ state: 'factory_down' }],
+  factoryAmong: [{ state: 'blocked', board: 'a', title: 'S1 — x', since: NOW - 60 }, { state: 'factory_down' }, { state: 'cron_failed', title: 'n', since: NOW - 5 }],
   junk: [{ state: 'nope' }, null, { state: 'blocked', title: 7, agent: 'bad/name', since: 'x' }, { state: 'trophy', name: '', tier: 'platinum' }]
 }
 

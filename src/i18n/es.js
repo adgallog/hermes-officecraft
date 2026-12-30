@@ -383,6 +383,9 @@ export const es = {
   },
   // la bandeja de decisiones. Las órdenes van en imperativo; cada clase de riesgo es una palabra, nunca solo un color.
   own: {
+    finishCancel: 'Terminar de cancelar',
+    finishHeading: name => `Terminar de cancelar ${name}`,
+    gateRead: { loading: 'Leyendo lo que vas a aprobar…', unreadable: 'No se pudo leer la fábrica: todavía no puedes aprobar ni rechazar esto. Se vuelve a intentar solo.', unlisted: 'La fábrica aún no la muestra entre tus decisiones: no se puede aprobar ni rechazar desde aquí.' },
     ask: h => `¿${h}?`,
     project: 'Proyecto:',
     documentsTitle: n => `Documentos (${n})`,
@@ -415,12 +418,13 @@ export const es = {
     digest: { title: hours => (hours <= 24 ? 'Desde ayer' : `Últimas ${hours} horas`), finished: 'Terminado', running: 'En marcha', waiting: 'Espera por ti', stopped: 'Parado' },
     more: n => `y ${n} más`,
     projects: 'Proyectos',
-    job: { cancel_product: s => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: s => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: s => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
+    job: { cancel_product: s => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: s => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: s => `Reanudando… ${s} s.`, failed: (verb, why) => `«${verb}». ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, '')}.` },
     ideas: { title: 'Ideas', hint: 'Guardar una idea no gasta trabajo. El equipo solo empieza cuando pulsas Empezar.', label: 'Tu idea', save: 'Guardar idea', start: 'Empezar', discard: 'Descartar', started: names => `Ya en marcha: ${names}` }
   },
   orders: {
     started: {
-      decide: n => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en la decisión.`,
+      decide: n => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en «Necesita tu decisión».`,
+      cancel_product: n => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en «Necesita tu decisión».`,
       pause_product: n => `Pausando ${n}. Puede tardar cerca de un minuto; el avance se ve en Proyectos.`,
       resume_product: n => `Reanudando ${n}. El avance se ve en Proyectos.`
     },
@@ -442,6 +446,7 @@ export const es = {
     target: 'Destino:',
     effect: {
       decide: 'La fábrica recibe tu respuesta.',
+      cancel_product: 'Se archiva todo lo pendiente y no se construye nada más.',
       pause_product: 'No se reparte trabajo nuevo de este proyecto. Lo que está en marcha termina su tarjeta. Puede tardar cerca de un minuto.',
       resume_product: 'El equipo vuelve a trabajar en este proyecto.',
       idea_add: 'La idea se guarda. No gasta trabajo hasta que pulses Empezar.',
@@ -494,13 +499,14 @@ export const es = {
       decide: 'La tarjeta no quedó como esta respuesta pide. Revísala en el Kanban.',
       pause_product: 'El proyecto no quedó en pausa. Vuelve a intentarlo.',
       resume_product: 'El proyecto sigue en pausa. Vuelve a intentarlo.',
-      cancel_product: 'El producto no quedó cancelado del todo. Revísalo en el Kanban.',
+      cancel_product: 'El producto no quedó cancelado del todo.',
       idea_add: 'La idea no aparece guardada.',
       idea_start: 'La idea no llegó a empezar.',
       idea_discard: 'La idea no quedó descartada.'
     },
     reason: {
       decision_changed: 'Esta decisión cambió mientras la mirabas. Léela otra vez.',
+      factory_unread: 'no se pudo leer la fábrica: no se respondió nada, vuelve a intentarlo',
       half_done: 'Quedó a medias: tu respuesta se escribió, pero la tarjeta no cambió como se esperaba. Revísala en el Kanban.',
       factory_missing: 'no se encuentra el programa de la fábrica',
       factory_version: 'la versión de la fábrica no coincide con la de esta página',

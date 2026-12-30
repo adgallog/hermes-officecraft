@@ -384,6 +384,9 @@ export const en = {
   },
   // the decision box. Orders are imperative; every risk class is a word, never a colour alone.
   own: {
+    finishCancel: 'Finish cancelling',
+    finishHeading: name => `Finish cancelling ${name}`,
+    gateRead: { loading: 'Reading what you would be approving…', unreadable: 'The factory could not be read, so this cannot be approved or rejected yet. It is tried again by itself.', unlisted: 'The factory does not list this among your decisions yet, so it cannot be approved or rejected here.' },
     ask: h => `${h}?`,
     project: 'Project:',
     documentsTitle: n => `Documents (${n})`,
@@ -416,12 +419,13 @@ export const en = {
     digest: { title: hours => (hours <= 24 ? 'Since yesterday' : `Last ${hours} hours`), finished: 'Finished', running: 'Running', waiting: 'Waits for you', stopped: 'Stopped' },
     more: n => `and ${n} more`,
     projects: 'Projects',
-    job: { cancel_product: s => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: s => `Pausing… ${s} s. It may take about a minute.`, resume_product: s => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
+    job: { cancel_product: s => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: s => `Pausing… ${s} s. It may take about a minute.`, resume_product: s => `Resuming… ${s} s.`, failed: (verb, why) => `“${verb}”. ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, '')}.` },
     ideas: { title: 'Ideas', hint: 'Saving an idea spends no work. The team only starts when you press Start.', label: 'Your idea', save: 'Save idea', start: 'Start', discard: 'Discard', started: names => `Already going: ${names}` }
   },
   orders: {
     started: {
-      decide: n => `Cancelling ${n}. It may take a couple of minutes; the progress shows on the decision.`,
+      decide: n => `Cancelling ${n}. It may take a couple of minutes; the progress shows under “Needs your decision”.`,
+      cancel_product: n => `Cancelling ${n}. It may take a couple of minutes; the progress shows under “Needs your decision”.`,
       pause_product: n => `Pausing ${n}. It may take about a minute; the progress shows under Projects.`,
       resume_product: n => `Resuming ${n}. The progress shows under Projects.`
     },
@@ -443,6 +447,7 @@ export const en = {
     target: 'Target:',
     effect: {
       decide: 'The factory receives your answer.',
+      cancel_product: 'Everything still pending is archived. Nothing else is built.',
       pause_product: 'No new work of this project is handed out. What is running finishes its card. It may take about a minute.',
       resume_product: 'The team works on this project again.',
       idea_add: 'The idea is saved. It spends no work until you press Start.',
@@ -495,13 +500,14 @@ export const en = {
       decide: 'The card did not end as this answer asks. Check it in the Kanban.',
       pause_product: 'The project did not end up paused. Try again.',
       resume_product: 'The project is still paused. Try again.',
-      cancel_product: 'The product was not fully cancelled. Check it in the Kanban.',
+      cancel_product: 'The product was not fully cancelled.',
       idea_add: 'The idea does not show as saved.',
       idea_start: 'The idea did not start.',
       idea_discard: 'The idea was not discarded.'
     },
     reason: {
       decision_changed: 'This decision changed while you were looking at it. Read it again.',
+      factory_unread: 'the factory could not be read: nothing was answered, try again',
       half_done: 'It stopped half way: your answer was written, but the card did not change as expected. Check it in the Kanban.',
       factory_missing: 'the factory program is not there',
       factory_version: 'the factory version does not match this page',

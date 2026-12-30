@@ -20,7 +20,7 @@ const SEND_TIMEOUT_MS = 15_000
 const CAMPAIGN_TIMEOUT_MS = 30_000
 /** Hermes itself cuts a request at 60 s; a pause, a resume and a cancel answer at once and go on in the background. */
 const FACTORY_TIMEOUT_MS = 60_000
-const SLOW_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
+const SLOW_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'cancel_product', 'idea_add', 'idea_start', 'idea_discard'])
 
 /** Audit journal of the orders (`GET /orders`), only when /health says the agent half serves it. A failed read keeps the last good one. */
 export function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {

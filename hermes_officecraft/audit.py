@@ -31,7 +31,7 @@ FIELDS = ("ts", "id", "verb", "risk", "board", "task", "result", "reason", "befo
           "product", "idea", "option")   # the owner's panel: a product slug, an idea id, the option of a decision
 VERBS = ("unblock", "comment", "approval", "recruit", "revise", "campaign", "launch", "cancel_campaign", "notify_test",
          "approve_gate", "reject_gate", "ack_alert",
-         "decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard")
+         "decide", "pause_product", "resume_product", "cancel_product", "idea_add", "idea_start", "idea_discard")
 COUNTS = ("created", "links", "guards", "archived")
 FLAGS = ("boardCreated", "boardArchived")
 RISKS = ("safe", "rev", "reversible", "final")   # `rev` = the page's reversible class (revise lines); `reversible` kept for old lines

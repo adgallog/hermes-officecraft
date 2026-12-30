@@ -330,6 +330,8 @@ def _revision(raw: dict) -> str:
     else by then is not run (``decision_changed``)."""
     seen = [raw.get(k) for k in ("since", "cause", "warning", "question", "detail")]
     seen.append([[o.get("id"), o.get("effect"), o.get("steps")] for o in _dicts(raw.get("options"))])
+    files = raw.get("files") if isinstance(raw.get("files"), dict) else {}
+    seen.append([files.get(k) for k in ("design_shots", "app_shots", "features")])
     text = json.dumps(seen, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:16]
 

@@ -59,6 +59,7 @@ export const ORDERS = Object.freeze({
   decide: { risk: 'final', writes: true, confirm: true },
   pause_product: { risk: 'rev', writes: true, confirm: true },
   resume_product: { risk: 'rev', writes: true, confirm: true },
+  cancel_product: { risk: 'final', writes: true, confirm: true },   // finishes a cancel that stopped half way
   idea_add: { risk: 'safe', writes: true, confirm: true, inline: true },
   idea_start: { risk: 'final', writes: true, confirm: true },
   idea_discard: { risk: 'final', writes: true, confirm: true }
@@ -317,7 +318,7 @@ export const initialOrderState = (outcome = null) => ({ ...IDLE, outcome })   //
 /* ---------- targets ---------- */
 
 /** Card -> what the order names: its board and its short code (the id when the title has none). Never the title's body. */
-export const targetOf = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: item.code || item.id })
+export const targetOf = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: item.code || item.id, ...(item.rev ? { rev: item.rev } : {}), ...(item.warning ? { warning: item.warning } : {}) })
 
 /**
  * The revision of a description names the bot (its identifier is the « code ») and carries the text for the 6 s only (dropped the moment
@@ -336,7 +337,7 @@ export const recruitTarget = (draft, id, held = null) => (held
 /* ---------- the journal ---------- */
 
 const JOURNAL_VERBS = new Set(['unblock', 'comment', 'approval', 'recruit', 'revise', 'campaign', 'launch', 'cancel_campaign', 'approve_gate', 'reject_gate', 'ack_alert',
-  'decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
+  'decide', 'pause_product', 'resume_product', 'cancel_product', 'idea_add', 'idea_start', 'idea_discard'])
 const JOURNAL_RESULTS = new Set(['done', 'refused', 'failed'])
 const cut = (s, n = 64) => String(s ?? '').slice(0, n)
 

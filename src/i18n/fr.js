@@ -386,6 +386,9 @@ export const fr = {
   },
   // la boîte des décisions. Les ordres sont à l’impératif ; chaque classe de risque est un mot, jamais une couleur seule.
   own: {
+    finishCancel: 'Terminer l’annulation',
+    finishHeading: name => `Terminer l’annulation de ${name}`,
+    gateRead: { loading: 'Lecture de ce que vous allez approuver…', unreadable: 'La fabrique n’a pas pu être lue : ceci ne peut pas encore être approuvé ni rejeté. Un nouvel essai se fait tout seul.', unlisted: 'La fabrique ne le liste pas encore parmi vos décisions : impossible de l’approuver ou de le rejeter ici.' },
     ask: h => `${h} ?`,
     project: 'Projet :',
     documentsTitle: n => `Documents (${n})`,
@@ -418,12 +421,13 @@ export const fr = {
     digest: { title: hours => (hours <= 24 ? 'Depuis hier' : `Dernières ${hours} heures`), finished: 'Terminé', running: 'En cours', waiting: 'Vous attend', stopped: 'Arrêté' },
     more: n => `et ${n} de plus`,
     projects: 'Projets',
-    job: { cancel_product: s => `Annulation… ${s} s. Cela peut prendre quelques minutes.`, pause_product: s => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: s => `Reprise… ${s} s.`, failed: (verb, why) => `${verb} : échec, ${why}.` },
+    job: { cancel_product: s => `Annulation… ${s} s. Cela peut prendre quelques minutes.`, pause_product: s => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: s => `Reprise… ${s} s.`, failed: (verb, why) => `« ${verb} ». ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, '')}.` },
     ideas: { title: 'Idées', hint: 'Garder une idée ne coûte aucun travail. L’équipe ne commence que lorsque vous la lancez.', label: 'Votre idée', save: 'Garder l’idée', start: 'Lancer', discard: 'Écarter', started: names => `Déjà en route : ${names}` }
   },
   orders: {
     started: {
-      decide: n => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sur la décision.`,
+      decide: n => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sous « Attend votre décision ».`,
+      cancel_product: n => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sous « Attend votre décision ».`,
       pause_product: n => `Mise en pause de ${n}. Cela peut prendre près d’une minute ; l’avancement se voit dans Projets.`,
       resume_product: n => `Reprise de ${n}. L’avancement se voit dans Projets.`
     },
@@ -445,6 +449,7 @@ export const fr = {
     target: 'Cible :',
     effect: {
       decide: 'La fabrique reçoit votre réponse.',
+      cancel_product: 'Tout ce qui est en attente est archivé. Rien d’autre n’est construit.',
       pause_product: 'Aucun nouveau travail de ce projet n’est distribué. Ce qui est en cours finit sa carte. Cela peut prendre près d’une minute.',
       resume_product: 'L’équipe retravaille sur ce projet.',
       idea_add: 'L’idée est gardée. Elle ne coûte aucun travail tant que vous ne la lancez pas.',
@@ -504,6 +509,7 @@ export const fr = {
     },
     reason: {
       decision_changed: 'Cette décision a changé pendant que vous la regardiez. Relisez-la.',
+      factory_unread: 'la fabrique n’a pas pu être lue : rien n’a été répondu, réessayez',
       half_done: 'Arrêt à mi-chemin : votre réponse est écrite, mais la carte n’a pas changé comme prévu. Vérifiez-la dans le Kanban.',
       factory_missing: 'le programme de la fabrique est introuvable',
       factory_version: 'la version de la fabrique ne correspond pas à cette page',

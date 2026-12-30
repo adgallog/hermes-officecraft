@@ -70,10 +70,10 @@ export function PanelPage({ ctx }) {
   const hasModels = modelsOn(health.data)
   const modelsQuery = useModelsView(ctx, { enabled: hasModels && tab === 'models' })
   const modelsView = hasModels ? { query: modelsQuery } : null
-  // the owner's panel of the factory, inside the decisions tab: read only while that tab is shown
+  // the owner's panel of the factory, inside the decisions tab: read only while that tab is shown (the decisions also on the designs tab)
   const hasOwner = ownerOn(health.data)
   const askOwner = { enabled: hasOwner && tab === 'decisions' }
-  const ownerDecisions = useOwnerDecisions(ctx, askOwner)
+  const ownerDecisions = useOwnerDecisions(ctx, { enabled: hasOwner && (tab === 'decisions' || tab === 'designs') })   // the designs tab answers gates
   const ownerDigest = useOwnerDigest(ctx, askOwner)
   const ownerIdeas = useOwnerIdeas(ctx, askOwner)
   const owner = hasOwner ? { decisions: ownerDecisions, digest: ownerDigest, ideas: ownerIdeas, ctx } : null

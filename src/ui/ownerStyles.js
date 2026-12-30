@@ -49,7 +49,7 @@ export const OWNER_CSS = `
 .oc-proj{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid ${EDGE};border-radius:10px;overflow-wrap:anywhere}
 .oc-proj .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .oc-proj .row .ux-b{margin-left:auto}
-.oc-idea-new{display:flex;flex-direction:column;gap:6px}
+.oc-idea-new{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .oc-idea-new textarea{width:100%;box-sizing:border-box}
 .oc-idea-new .ux-b{align-self:flex-start}
 `

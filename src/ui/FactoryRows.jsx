@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 
+import { gateOrder, gateRead } from '../core/owner.js'
 import { DecisionFrame } from './DecisionCard.jsx'
 import { CardOpen, CardOrders } from './Orders.jsx'
 
@@ -40,10 +41,13 @@ export function Detail({ item, t }) {
  * One gate (« Factory approval ») or one alert (« Factory alert ») of the software factory, as a decision card: the project, the gate's name,
  * what it holds, and its orders (Approve / Reject… with a required reason; « Got it » for an alert). `row.factory` = src/core/panel.js `factoryItems`.
  */
-export function FactoryRow({ row, orders, writes, openCard, grouped, project, nowMs, targeted, t }) {
+export function FactoryRow({ row, decisions = null, orders, writes, openCard, grouped, project, nowMs, targeted, t }) {
   const f = row.factory
   const gate = f.kind === 'gate'
   const age = row.sinceMs ? t('inbox.created', t.ago(row.sinceMs)) : ''
+  // a gate is answered only with what the panel read of it (its warning, its `rev`)
+  const read = gate ? gateRead(decisions, f.board, f.id) : { state: 'legacy' }
+  const answer = gateOrder(f, read, writes)
   return (
     <DecisionFrame
       id={f.id}
@@ -64,7 +68,9 @@ export function FactoryRow({ row, orders, writes, openCard, grouped, project, no
       target={targeted}
       t={t}
     >
-      {orders ? <CardOrders item={f} orders={orders} writes={writes} t={t} /> : null}
+      {answer.item.warning ? <p className="oc-warnline" data-warning>{answer.item.warning}</p> : null}
+      {read.state !== 'legacy' && read.state !== 'ready' ? <p className="fine" data-gate-read={read.state}>{t(`own.gateRead.${read.state}`)}</p> : null}
+      {orders ? <CardOrders item={answer.item} orders={orders} writes={answer.writes} t={t} /> : null}
     </DecisionFrame>
   )
 }

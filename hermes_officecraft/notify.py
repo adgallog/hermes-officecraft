@@ -494,6 +494,23 @@ def owner_facts(facts: list[dict], panel: Optional[dict]) -> list[dict]:
     return out + list(mine.values())
 
 
+PANEL_DOWN_S = 600.0        # the factory unreadable this long is said, once per outage
+PANEL_DOWN_GAP_S = 3600.0   # passes further apart than this do not add up to one outage
+
+
+def _factory_down(state: dict, down: bool, now: float) -> list[dict]:
+    """Since when the factory's decisions cannot be read, kept in ``state``; the notice once it has lasted."""
+    was = state.pop("panelDown", None)
+    if not down:
+        return []
+    if not (isinstance(was, dict) and now - was.get("last", 0) <= PANEL_DOWN_GAP_S):
+        was = {"since": int(now)}
+    state["panelDown"] = {"since": was["since"], "last": int(now)}
+    if now - was["since"] < PANEL_DOWN_S:
+        return []
+    return [{"type": "decision", "key": f"decision:factory-down:{was['since']}", "state": "factory_down"}]
+
+
 def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
     """The LLM budget of the month (``llm_spend`` against ``capUsd`` and ``callCap``): at 90 % of a cap, then at the cap. One
     fact per level, per cap and per month (a new month starts again); a cap of 0 is no budget to watch. The call cap is compared
@@ -521,7 +538,8 @@ def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
 
 
 def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float, *, quiet_now: bool = False,
-         urgent: tuple = (), quiet: Optional[dict] = None, absent: frozenset = frozenset(), unread: frozenset = frozenset()) -> tuple[list[dict], dict]:
+         urgent: tuple = (), quiet: Optional[dict] = None, absent: frozenset = frozenset(), unread: frozenset = frozenset(),
+         unread_boards: frozenset = frozenset()) -> tuple[list[dict], dict]:
     """What to send now: ``(dispatches, new_state)``. Pure. ``routes`` = ``{type: [recipient key]}`` (what the user routed),
     ``state`` = ``{armed, seen, sent, retry_after, held}`` each ``{recipient: ...}``. A dispatch = ``{to, facts, quiet, held}``:
     one per recipient per call, either the SUMMARY of the end of quiet hours (``quiet`` set: ``{from, to, resolved}``) or the
@@ -533,7 +551,9 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
       route or turns the type off;
 
     * ``unread`` = the types whose source could not be read whole at this pass: their facts are not forgotten (a failed read
-      must not make the same decision new again);
+      must not make the same decision new again), and it is not armed; a ``factory_down`` notice still leaves;
+
+    * ``unread_boards`` = the boards the factory could not read at this pass: the decisions told of them are not forgotten;
 
     * a ``muted`` fact (a paused product) is never sent, and not marked as told: it is told once if it is still there later;
 
@@ -567,13 +587,18 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
                 continue
             mine, owns = by_type[t], _PREFIXES[t]
             if not arm.get(t):
-                arm[t] = True
-                for f in mine:
-                    seen[f["key"]] = int(now)
-                continue
-            keys = {f["key"] for f in mine}
-            for k in [k for k in seen if k.startswith(owns) and k not in keys and t not in unread]:
-                del seen[k]
+                if t in unread:   # no baseline from a source that was not read
+                    mine = [f for f in mine if f["state"] == "factory_down"]
+                else:
+                    arm[t] = True
+                    for f in mine:
+                        seen[f["key"]] = int(now)
+                    continue
+            else:
+                keys = {f["key"] for f in mine}
+                for k in [k for k in seen if k.startswith(owns) and k not in keys and t not in unread]:
+                    if not (t == "decision" and k.startswith("decision:") and k.split(":")[1] in unread_boards):
+                        del seen[k]
             for f in mine:
                 if f["key"] in seen or f.get("muted"):
                     continue
@@ -739,9 +764,11 @@ class Notifier:
         extra = self.extras(boards, reachable) or {}
         facts = detect(boards, ops, now, approvals=list(self._approvals), gateway_return=state.get("return"),
                        extras=extra.get("extras"), llm=extra.get("llm"), trophies=extra.get("trophies"), panel=extra.get("panel"))
+        facts += _factory_down(state, "decision" in reachable and bool(extra.get("panelUnread")), now)
         quiet = settings["quiet"]
         dispatches, state = plan(facts, routes, enabled, state, now, quiet_now=in_quiet(quiet, now), urgent=tuple(quiet["urgent"]), quiet=quiet, absent=absent,
-                                 unread=frozenset({"decision"}) if extra.get("panelUnread") else frozenset())
+                                 unread=frozenset({"decision"}) if extra.get("panelUnread") else frozenset(),
+                                 unread_boards=frozenset(extra.get("panelPartial") or ()))
         result = None
         if dispatches and not self._save(store, state):
             return None   # what was sent could not be remembered: nothing is sent, or the same message would leave at every pass
@@ -841,8 +868,8 @@ PANEL_TTL_S = 60.0          # the factory's CLI is asked at most this often for 
 
 def _read_panel() -> dict:
     """What the software factory says waits for the owner, and its boards. No factory, or one without this CLI (or another
-    contract): nothing, the blocked cards are told as before. A factory that cannot be asked, or that could not read a board:
-    ``panelUnread`` (what was already told stays told, and its boards add nothing at this pass)."""
+    contract): nothing, the blocked cards are told as before. A factory that cannot be asked: ``panelUnread`` (what was already
+    told stays told, and its boards add nothing at this pass). One that could not read some boards: ``panelPartial``."""
     from . import factory_panel, factory_view
     boards = {factory_view.PITCH_BOARD}
     try:
@@ -859,7 +886,7 @@ def _read_panel() -> dict:
         log.debug("hermes-officecraft notify factory panel unreadable: %s", type(exc).__name__)
         return {"panel": {"decisions": [], "boards": sorted(boards)}, "panelUnread": True}
     boards |= {d["board"] for d in data["decisions"]}
-    return {"panel": {"decisions": data["decisions"], "boards": sorted(boards)}, "panelUnread": bool(data["partial"])}
+    return {"panel": {"decisions": data["decisions"], "boards": sorted(boards)}, "panelUnread": False, "panelPartial": data["partial"]}
 
 
 _notifier: Optional[Notifier] = None

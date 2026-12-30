@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
-import { DEVICES, DIGEST_GROUPS, IDEA_MAX, OPTION_KEYS, optionOrder, ordersDecision, shotCount } from '../core/owner.js'
-import { ORDERS, isBusy } from '../core/orders.js'
+import { DEVICES, DIGEST_GROUPS, IDEA_MAX, OPTION_KEYS, optionOrder, ordersDecision, placeJobs, shotCount, shownDecisions } from '../core/owner.js'
+import { isBusy } from '../core/orders.js'
 import { useOwnerImage } from '../data/owner.js'
 import { Dlg, DlgIcon } from './DialogKit.jsx'
 import { useVisible } from './DesignMockups.jsx'
 import { escapeCloses } from './dialogKeys.js'
-import { OrderSlot, RiskDot, reasonText } from './Orders.jsx'
+import { OrderSlot, reasonText } from './Orders.jsx'
 
 /*
  * The owner's panel inside the Decisions tab: what needs a decision, what happened, the projects (pause / resume) and the ideas. Every text
@@ -23,12 +23,11 @@ const optionWords = (option, t) => {
   return { label, effect }
 }
 
-function OrderButton({ verb, label, orders, onClick, className = '', t, ...attrs }) {
+function OrderButton({ verb, label, orders, onClick, className = '', ...attrs }) {
   const busy = isBusy(orders.state)
   return (
     <button type="button" className={`ux-b sm ${className}`.trim()} data-order={verb} aria-disabled={busy ? true : undefined} onClick={onClick} {...attrs}>
       {label}
-      <RiskDot risk={ORDERS[verb].risk} t={t} />
     </button>
   )
 }
@@ -115,15 +114,32 @@ function Shots({ ctx, decision, kind, t }) {
   )
 }
 
-/** What a pause, a resume or a cancel running in the background is at, or why it failed. */
-function Job({ job, nowMs, t }) {
+/** What a pause, a resume or a cancel running in the background is at, or why it failed. A cancel that stopped half way can be finished here. */
+function Job({ job, orders, writes, nowMs, t }) {
   if (!job) return null
-  return job.running
-    ? <p className="fine" role="status" data-job="running"><span className="ux-spin" aria-hidden="true" /> {t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1000)))}</p>
-    : <p className="note" role="alert" data-job="failed">{t('own.job.failed', t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason))}</p>
+  const match = o => o.verb === 'cancel_product' && o.product === job.slug
+  const answering = Boolean(orders?.state.order && match(orders.state.order) && orders.state.phase === 'confirm')
+  const finish = () => orders.requestOwner('cancel_product', { product: job.slug, code: job.name, label: t('own.finishCancel'), heading: t('own.finishHeading', job.name), panel: true, strong: true })
+  return (
+    <>
+      {job.running
+        ? <p className="fine" role="status" data-job="running"><span className="ux-spin" aria-hidden="true" /> {t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1000)))}</p>
+        : <p className="note" role="alert" data-job="failed">{t('own.job.failed', t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason))}</p>}
+      {job.verb === 'cancel_product' && orders ? (
+        <>
+          {!job.running && !answering && writes.includes('cancel_product') ? (
+            <div className="oc-acts">
+              <OrderButton verb="cancel_product" label={t('own.finishCancel')} orders={orders} className="danger" data-board="" data-card={job.slug} onClick={finish} />
+            </div>
+          ) : null}
+          <OrderSlot id={`cancel-${job.slug}`} orders={orders} match={match} t={t} />
+        </>
+      ) : null}
+    </>
+  )
 }
 
-export function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, onDesigns, t }) {
+export function OwnerDecision({ decision: d, job = null, drawn = null, ctx, orders, writes, nowMs, onDesigns, t }) {
   const titleId = useId()
   const options = d.options.filter(o => writes.includes(optionOrder(d, o, {}).verb))
   const answering = Boolean(orders?.state.order && ordersDecision(orders.state.order, d) && ['draft', 'confirm'].includes(orders.state.phase))
@@ -161,7 +177,7 @@ export function OwnerDecision({ decision: d, job = null, ctx, orders, writes, no
         </details>
       ) : null}
       {d.gallery && onDesigns ? <button type="button" className="ux-lnk oc-more" data-open-designs onClick={() => onDesigns(d.product)}>{t('own.seeDesigns')}</button> : null}
-      <Job job={job} nowMs={nowMs} t={t} />
+      <Job job={drawn} orders={orders} writes={writes} nowMs={nowMs} t={t} />
       {orders && !answering && !job?.running ? (
         <ul className="oc-opts" role="group" aria-label={t('orders.group', d.title)}>
           {options.map(o => {
@@ -169,7 +185,7 @@ export function OwnerDecision({ decision: d, job = null, ctx, orders, writes, no
             const { verb, fields } = optionOrder(d, o, words)
             return (
               <li key={o.id}>
-                <OrderButton verb={verb} label={words.label} t={t} orders={orders} data-option={o.id} data-board={d.board} data-card={d.card}
+                <OrderButton verb={verb} label={words.label} orders={orders} data-option={o.id} data-board={d.board} data-card={d.card}
                   className={o.id === 'cancel' ? 'danger' : o.id === 'approve' || o.id === 'accept' || o.id === 'answer' ? 'pri' : ''}
                   onClick={() => orders.requestOwner(verb, fields)} />
                 <span className="oc-effects">{words.effect}</span>
@@ -191,17 +207,28 @@ export function OwnerDecisions({ owner, orders, writes, nowMs, project, rows, t 
   const stale = Boolean(current && current.rev !== order.rev && ['draft', 'confirm', 'counting'].includes(orders.state.phase))
   useEffect(() => { if (stale) orders.act('changed') }, [stale])
   const jobs = owner.digest.data?.jobs ?? []
+  const shown = shownDecisions(owner.decisions.data, project)
+  const { onDecision, orphans } = placeJobs(jobs, shown, owner.digest.data?.projects ?? [])
   return (
     <section data-own-decisions aria-label={t('own.need')}>
       <h3>{t('own.need')}</h3>
       {owner.decisions.data?.running === false ? <p className="note" role="status" data-factory-off>{t('own.off')}</p> : null}
       <ReadState query={owner.decisions} name="decisions" t={t}>
-        {data => {
-          const shown = data.decisions.filter(d => !project || d.board === project || d.product === project)
-          if (!shown.length) return rows ? null : <p className="ux-empty" data-own-empty="decisions">{t('own.empty.decisions')}</p>
-          return <ul>{shown.map(d => <OwnerDecision key={d.id} decision={d} job={jobs.find(j => j.slug === d.product)} ctx={owner.ctx} orders={orders} writes={writes} nowMs={nowMs} onDesigns={owner.onDesigns} t={t} />)}</ul>
+        {() => {
+          if (!shown.length) return rows || jobs.length ? null : <p className="ux-empty" data-own-empty="decisions">{t('own.empty.decisions')}</p>
+          return <ul>{shown.map(d => <OwnerDecision key={d.id} decision={d} job={jobs.find(j => j.slug === d.product)} drawn={onDecision.get(d.id) ?? null} ctx={owner.ctx} orders={orders} writes={writes} nowMs={nowMs} onDesigns={owner.onDesigns} t={t} />)}</ul>
         }}
       </ReadState>
+      {orphans.length ? (
+        <ul data-own-jobs>
+          {orphans.map(j => (
+            <li key={j.slug} className="oc-proj" data-job-row={j.slug}>
+              <b>{j.name}</b>
+              <Job job={j} orders={orders} writes={writes} nowMs={nowMs} t={t} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   )
 }
@@ -228,9 +255,9 @@ function Digest({ owner, t }) {
   )
 }
 
-function Project({ project: p, job, orders, writes, nowMs, t }) {
+function Project({ project: p, job, onDecision, orders, writes, nowMs, t }) {
   const verb = p.paused ? 'resume_product' : 'pause_product'
-  const match = o => o.product === p.slug
+  const match = o => o.product === p.slug && o.verb !== 'cancel_product'   // that one's place is drawn by `Job`
   const running = Boolean(job?.running)
   return (
     <li className="oc-proj" data-project={p.slug} data-paused={p.paused ? '' : undefined}>
@@ -238,24 +265,25 @@ function Project({ project: p, job, orders, writes, nowMs, t }) {
         <b>{p.name}</b>
         {p.paused ? <span className="oc-badge">{t('own.paused')}</span> : null}
         {!running && orders && writes.includes(verb) ? (
-          <OrderButton verb={verb} label={t(`orders.verb.${verb}`)} t={t} orders={orders} data-board="" data-card={p.slug} onClick={() => orders.requestOwner(verb, { product: p.slug, code: p.name })} />
+          <OrderButton verb={verb} label={t(`orders.verb.${verb}`)} orders={orders} data-board="" data-card={p.slug} onClick={() => orders.requestOwner(verb, { product: p.slug, code: p.name })} />
         ) : null}
       </div>
       {p.paused ? <p className="fine">{[p.pausedSinceMs != null ? t('own.since', t.ago(p.pausedSinceMs, nowMs)) : '', p.pauseReason].filter(Boolean).join(' · ')}</p> : null}
-      <Job job={job} nowMs={nowMs} t={t} />
+      {onDecision ? null : <Job job={job} orders={orders} writes={writes} nowMs={nowMs} t={t} />}
       {orders ? <OrderSlot id={p.slug} orders={orders} match={match} t={t} /> : null}
     </li>
   )
 }
 
-function Projects({ owner, orders, writes, nowMs, t }) {
+function Projects({ owner, orders, writes, nowMs, project, t }) {
   const data = owner.digest.data
   if (!data?.ok || !data.configured) return null
+  const { slugsOnDecision } = placeJobs(data.jobs, shownDecisions(owner.decisions.data, project), data.projects)
   return (
     <section data-own-projects aria-label={t('own.projects')}>
       <h3>{t('own.projects')}</h3>
       {data.projects.length
-        ? <ul>{data.projects.map(p => <Project key={p.slug} project={p} job={data.jobs.find(j => j.slug === p.slug)} orders={orders} writes={writes} nowMs={nowMs} t={t} />)}</ul>
+        ? <ul>{data.projects.map(p => <Project key={p.slug} project={p} job={data.jobs.find(j => j.slug === p.slug)} onDecision={slugsOnDecision.has(p.slug)} orders={orders} writes={writes} nowMs={nowMs} t={t} />)}</ul>
         : <p className="fine" data-own-empty="projects">{t('own.empty.projects')}</p>}
     </section>
   )
@@ -303,8 +331,8 @@ function Ideas({ owner, orders, writes, t }) {
                       {i.text !== i.title ? <pre className="oc-quote">{i.text}</pre> : null}
                       {orders ? (
                         <div className="oc-acts">
-                          {writes.includes('idea_start') ? <OrderButton verb="idea_start" data-board="" data-card={i.id} label={t('own.ideas.start')} t={t} orders={orders} onClick={() => orders.requestOwner('idea_start', { idea: i.id, code: i.title })} /> : null}
-                          {writes.includes('idea_discard') ? <OrderButton verb="idea_discard" data-board="" data-card={i.id} label={t('own.ideas.discard')} t={t} orders={orders} className="ghost" onClick={() => orders.requestOwner('idea_discard', { idea: i.id, code: i.title })} /> : null}
+                          {writes.includes('idea_start') ? <OrderButton verb="idea_start" data-board="" data-card={i.id} label={t('own.ideas.start')} orders={orders} onClick={() => orders.requestOwner('idea_start', { idea: i.id, code: i.title })} /> : null}
+                          {writes.includes('idea_discard') ? <OrderButton verb="idea_discard" data-board="" data-card={i.id} label={t('own.ideas.discard')} orders={orders} className="ghost" onClick={() => orders.requestOwner('idea_discard', { idea: i.id, code: i.title })} /> : null}
                         </div>
                       ) : null}
                       {orders ? <OrderSlot id={i.id} orders={orders} match={o => o.idea === i.id} t={t} /> : null}
@@ -322,11 +350,11 @@ function Ideas({ owner, orders, writes, t }) {
 }
 
 /** Below the decisions: what happened, the projects, the ideas. */
-export function OwnerSections({ owner, orders, writes, nowMs, t }) {
+export function OwnerSections({ owner, orders, writes, nowMs, project, t }) {
   return (
     <div className="oc-own">
       <Digest owner={owner} t={t} />
-      <Projects owner={owner} orders={orders} writes={writes} nowMs={nowMs} t={t} />
+      <Projects owner={owner} orders={orders} writes={writes} nowMs={nowMs} project={project} t={t} />
       <Ideas owner={owner} orders={orders} writes={writes} t={t} />
     </div>
   )

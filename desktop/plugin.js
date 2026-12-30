@@ -305,6 +305,8 @@ var ORDERS = Object.freeze({
   decide: { risk: "final", writes: true, confirm: true },
   pause_product: { risk: "rev", writes: true, confirm: true },
   resume_product: { risk: "rev", writes: true, confirm: true },
+  cancel_product: { risk: "final", writes: true, confirm: true },
+  // finishes a cancel that stopped half way
   idea_add: { risk: "safe", writes: true, confirm: true, inline: true },
   idea_start: { risk: "final", writes: true, confirm: true },
   idea_discard: { risk: "final", writes: true, confirm: true }
@@ -548,7 +550,7 @@ function orderReducer(state2, action) {
   }
 }
 var initialOrderState = (outcome = null) => ({ ...IDLE, outcome });
-var targetOf = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: item.code || item.id });
+var targetOf = (verb, item, id) => ({ id, verb, board: item.board, task: item.id, code: item.code || item.id, ...item.rev ? { rev: item.rev } : {}, ...item.warning ? { warning: item.warning } : {} });
 var reviseTarget = (name5, description, id) => ({ id, verb: "revise", code: name5, board: "", task: "", description: String(description ?? ""), preconfirmed: true });
 var recruitTarget = (draft, id, held2 = null) => held2 ? { id, verb: "recruitModel", code: draft.name, board: "", task: "", draft: { name: draft.name }, model: held2.model, provider: held2.provider, message: held2.message } : { id, verb: "recruit", code: draft.name, board: "", task: "", draft: { ...draft, off: [...draft.off || []] } };
 var JOURNAL_VERBS = /* @__PURE__ */ new Set([
@@ -566,6 +568,7 @@ var JOURNAL_VERBS = /* @__PURE__ */ new Set([
   "decide",
   "pause_product",
   "resume_product",
+  "cancel_product",
   "idea_add",
   "idea_start",
   "idea_discard"
@@ -3385,6 +3388,7 @@ var WORDS = Object.freeze({
     "since": "for {span}",
     "ago": "{span} ago",
     "approval": "approval request waiting",
+    "factory_down": "I cannot read the factory",
     "review_blocked": "reviewer needs your decision",
     "stopped": "stopped {start}–{end} · {span}",
     "degraded": "messaging app {name} needs attention",
@@ -3441,6 +3445,7 @@ var WORDS = Object.freeze({
     "since": "depuis {span}",
     "ago": "il y a {span}",
     "approval": "demande d’approbation en attente",
+    "factory_down": "Je n’arrive pas à lire la fabrique",
     "review_blocked": "le relecteur attend votre décision",
     "stopped": "arrêté de {start} à {end} · {span}",
     "degraded": "la messagerie {name} est en difficulté",
@@ -3497,6 +3502,7 @@ var WORDS = Object.freeze({
     "since": "desde hace {span}",
     "ago": "hace {span}",
     "approval": "solicitud de aprobación en espera",
+    "factory_down": "No puedo leer la fábrica",
     "review_blocked": "el revisor espera tu decisión",
     "stopped": "detenido de {start} a {end} · {span}",
     "degraded": "la app de mensajería {name} necesita atención",
@@ -3538,6 +3544,7 @@ var TYPE_ORDER = Object.freeze(Object.keys(SYMBOLS));
 var STATES = Object.freeze({
   blocked: "decision",
   approval: "decision",
+  factory_down: "decision",
   silent: "silent",
   stopped: "gateway",
   degraded: "gateway",
@@ -3659,7 +3666,7 @@ function formatLine(fact, lang4 = "en", { now = null, multiProject = false, styl
     const dur = "start" in f && "end" in f && f.end >= f.start ? f.end - f.start : 0;
     return fill(w.stopped, { start: clock(f.start), end: clock(f.end), span: span(dur, lang4) });
   }
-  if (state2 === "approval") return w.approval;
+  if (state2 === "approval" || state2 === "factory_down") return w[state2];
   if (state2 === "degraded") {
     const name5 = plain(f.title);
     return fill(w.degraded, { name: NAME_RE2.test(name5) ? esc3(inert(name5)) : "?" });
@@ -3720,7 +3727,9 @@ function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = 
     const end = typeof quiet3.to === "string" && CLOCK_RE.test(quiet3.to) ? quiet3.to : "?";
     const resolved = int(quiet3.resolved);
     head2 = `${QUIET_SYMBOL} ${st.bold(fill(w.quiet, { start, end, n: cleaned.length }) + (resolved ? fill(resolved === 1 ? w.resolved1 : w.resolved, { m: resolved }) : ""))}${where}`;
-  } else if (types.length === 1) head2 = `${SYMBOLS[types[0]]} ${st.bold(countPhrase(types[0], byType[types[0]].length, lang4))}${where}`;
+  } else if (cleaned.length && cleaned.every((f) => f.state === "factory_down")) {
+    return `${test ? `[test ${label}] ` : ""}${SYMBOLS.decision} ${st.bold(w.factory_down)}`;
+  } else if (types.length === 1) head2 = `${SYMBOLS[types[0]]} ${st.bold(countPhrase(types[0], byType[types[0]].filter((f) => f.state !== "factory_down").length, lang4))}${where}`;
   else head2 = st.bold(cleaned.length === 1 ? w.facts1 : fill(w.factsn, { n: cleaned.length })) + where;
   if (test) head2 = `[test ${label}] ${head2}`;
   const lines = [head2];
@@ -3736,7 +3745,7 @@ function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = 
         shown += 1;
       }
     }
-    if ((types.length > 1 || quiet3) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.length, lang4, true))}`);
+    if ((types.length > 1 || quiet3) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.filter((f) => f.state !== "factory_down").length || 1, lang4, true))}`);
     lines.push(...block);
   }
   const extra = cleaned.length - shown;
@@ -5572,6 +5581,9 @@ var en = {
   },
   // the decision box. Orders are imperative; every risk class is a word, never a colour alone.
   own: {
+    finishCancel: "Finish cancelling",
+    finishHeading: (name5) => `Finish cancelling ${name5}`,
+    gateRead: { loading: "Reading what you would be approving…", unreadable: "The factory could not be read, so this cannot be approved or rejected yet. It is tried again by itself.", unlisted: "The factory does not list this among your decisions yet, so it cannot be approved or rejected here." },
     ask: (h) => `${h}?`,
     project: "Project:",
     documentsTitle: (n) => `Documents (${n})`,
@@ -5604,12 +5616,13 @@ var en = {
     digest: { title: (hours) => hours <= 24 ? "Since yesterday" : `Last ${hours} hours`, finished: "Finished", running: "Running", waiting: "Waits for you", stopped: "Stopped" },
     more: (n) => `and ${n} more`,
     projects: "Projects",
-    job: { cancel_product: (s) => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: (s) => `Pausing… ${s} s. It may take about a minute.`, resume_product: (s) => `Resuming… ${s} s.`, failed: (verb, why) => `${verb} did not work: ${why}.` },
+    job: { cancel_product: (s) => `Cancelling… ${s} s. It may take a couple of minutes.`, pause_product: (s) => `Pausing… ${s} s. It may take about a minute.`, resume_product: (s) => `Resuming… ${s} s.`, failed: (verb, why) => `“${verb}”. ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, "")}.` },
     ideas: { title: "Ideas", hint: "Saving an idea spends no work. The team only starts when you press Start.", label: "Your idea", save: "Save idea", start: "Start", discard: "Discard", started: (names) => `Already going: ${names}` }
   },
   orders: {
     started: {
-      decide: (n) => `Cancelling ${n}. It may take a couple of minutes; the progress shows on the decision.`,
+      decide: (n) => `Cancelling ${n}. It may take a couple of minutes; the progress shows under “Needs your decision”.`,
+      cancel_product: (n) => `Cancelling ${n}. It may take a couple of minutes; the progress shows under “Needs your decision”.`,
       pause_product: (n) => `Pausing ${n}. It may take about a minute; the progress shows under Projects.`,
       resume_product: (n) => `Resuming ${n}. The progress shows under Projects.`
     },
@@ -5631,6 +5644,7 @@ var en = {
     target: "Target:",
     effect: {
       decide: "The factory receives your answer.",
+      cancel_product: "Everything still pending is archived. Nothing else is built.",
       pause_product: "No new work of this project is handed out. What is running finishes its card. It may take about a minute.",
       resume_product: "The team works on this project again.",
       idea_add: "The idea is saved. It spends no work until you press Start.",
@@ -5683,13 +5697,14 @@ var en = {
       decide: "The card did not end as this answer asks. Check it in the Kanban.",
       pause_product: "The project did not end up paused. Try again.",
       resume_product: "The project is still paused. Try again.",
-      cancel_product: "The product was not fully cancelled. Check it in the Kanban.",
+      cancel_product: "The product was not fully cancelled.",
       idea_add: "The idea does not show as saved.",
       idea_start: "The idea did not start.",
       idea_discard: "The idea was not discarded."
     },
     reason: {
       decision_changed: "This decision changed while you were looking at it. Read it again.",
+      factory_unread: "the factory could not be read: nothing was answered, try again",
       half_done: "It stopped half way: your answer was written, but the card did not change as expected. Check it in the Kanban.",
       factory_missing: "the factory program is not there",
       factory_version: "the factory version does not match this page",
@@ -7699,6 +7714,9 @@ var es = {
   },
   // la bandeja de decisiones. Las órdenes van en imperativo; cada clase de riesgo es una palabra, nunca solo un color.
   own: {
+    finishCancel: "Terminar de cancelar",
+    finishHeading: (name5) => `Terminar de cancelar ${name5}`,
+    gateRead: { loading: "Leyendo lo que vas a aprobar…", unreadable: "No se pudo leer la fábrica: todavía no puedes aprobar ni rechazar esto. Se vuelve a intentar solo.", unlisted: "La fábrica aún no la muestra entre tus decisiones: no se puede aprobar ni rechazar desde aquí." },
     ask: (h) => `¿${h}?`,
     project: "Proyecto:",
     documentsTitle: (n) => `Documentos (${n})`,
@@ -7731,12 +7749,13 @@ var es = {
     digest: { title: (hours) => hours <= 24 ? "Desde ayer" : `Últimas ${hours} horas`, finished: "Terminado", running: "En marcha", waiting: "Espera por ti", stopped: "Parado" },
     more: (n) => `y ${n} más`,
     projects: "Proyectos",
-    job: { cancel_product: (s) => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: (s) => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: (s) => `Reanudando… ${s} s.`, failed: (verb, why) => `${verb}: no se pudo completar, ${why}.` },
+    job: { cancel_product: (s) => `Cancelando… ${s} s. Puede tardar un par de minutos.`, pause_product: (s) => `Pausando… ${s} s. Puede tardar cerca de un minuto.`, resume_product: (s) => `Reanudando… ${s} s.`, failed: (verb, why) => `«${verb}». ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, "")}.` },
     ideas: { title: "Ideas", hint: "Guardar una idea no gasta trabajo. El equipo solo empieza cuando pulsas Empezar.", label: "Tu idea", save: "Guardar idea", start: "Empezar", discard: "Descartar", started: (names) => `Ya en marcha: ${names}` }
   },
   orders: {
     started: {
-      decide: (n) => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en la decisión.`,
+      decide: (n) => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en «Necesita tu decisión».`,
+      cancel_product: (n) => `Cancelando ${n}. Puede tardar un par de minutos; el avance se ve en «Necesita tu decisión».`,
       pause_product: (n) => `Pausando ${n}. Puede tardar cerca de un minuto; el avance se ve en Proyectos.`,
       resume_product: (n) => `Reanudando ${n}. El avance se ve en Proyectos.`
     },
@@ -7758,6 +7777,7 @@ var es = {
     target: "Destino:",
     effect: {
       decide: "La fábrica recibe tu respuesta.",
+      cancel_product: "Se archiva todo lo pendiente y no se construye nada más.",
       pause_product: "No se reparte trabajo nuevo de este proyecto. Lo que está en marcha termina su tarjeta. Puede tardar cerca de un minuto.",
       resume_product: "El equipo vuelve a trabajar en este proyecto.",
       idea_add: "La idea se guarda. No gasta trabajo hasta que pulses Empezar.",
@@ -7810,13 +7830,14 @@ var es = {
       decide: "La tarjeta no quedó como esta respuesta pide. Revísala en el Kanban.",
       pause_product: "El proyecto no quedó en pausa. Vuelve a intentarlo.",
       resume_product: "El proyecto sigue en pausa. Vuelve a intentarlo.",
-      cancel_product: "El producto no quedó cancelado del todo. Revísalo en el Kanban.",
+      cancel_product: "El producto no quedó cancelado del todo.",
       idea_add: "La idea no aparece guardada.",
       idea_start: "La idea no llegó a empezar.",
       idea_discard: "La idea no quedó descartada."
     },
     reason: {
       decision_changed: "Esta decisión cambió mientras la mirabas. Léela otra vez.",
+      factory_unread: "no se pudo leer la fábrica: no se respondió nada, vuelve a intentarlo",
       half_done: "Quedó a medias: tu respuesta se escribió, pero la tarjeta no cambió como se esperaba. Revísala en el Kanban.",
       factory_missing: "no se encuentra el programa de la fábrica",
       factory_version: "la versión de la fábrica no coincide con la de esta página",
@@ -9827,6 +9848,9 @@ var fr = {
   },
   // la boîte des décisions. Les ordres sont à l’impératif ; chaque classe de risque est un mot, jamais une couleur seule.
   own: {
+    finishCancel: "Terminer l’annulation",
+    finishHeading: (name5) => `Terminer l’annulation de ${name5}`,
+    gateRead: { loading: "Lecture de ce que vous allez approuver…", unreadable: "La fabrique n’a pas pu être lue : ceci ne peut pas encore être approuvé ni rejeté. Un nouvel essai se fait tout seul.", unlisted: "La fabrique ne le liste pas encore parmi vos décisions : impossible de l’approuver ou de le rejeter ici." },
     ask: (h) => `${h} ?`,
     project: "Projet :",
     documentsTitle: (n) => `Documents (${n})`,
@@ -9859,12 +9883,13 @@ var fr = {
     digest: { title: (hours) => hours <= 24 ? "Depuis hier" : `Dernières ${hours} heures`, finished: "Terminé", running: "En cours", waiting: "Vous attend", stopped: "Arrêté" },
     more: (n) => `et ${n} de plus`,
     projects: "Projets",
-    job: { cancel_product: (s) => `Annulation… ${s} s. Cela peut prendre quelques minutes.`, pause_product: (s) => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: (s) => `Reprise… ${s} s.`, failed: (verb, why) => `${verb} : échec, ${why}.` },
+    job: { cancel_product: (s) => `Annulation… ${s} s. Cela peut prendre quelques minutes.`, pause_product: (s) => `Mise en pause… ${s} s. Cela peut prendre près d’une minute.`, resume_product: (s) => `Reprise… ${s} s.`, failed: (verb, why) => `« ${verb} ». ${String(why).charAt(0).toUpperCase()}${String(why).slice(1).replace(/\.+$/, "")}.` },
     ideas: { title: "Idées", hint: "Garder une idée ne coûte aucun travail. L’équipe ne commence que lorsque vous la lancez.", label: "Votre idée", save: "Garder l’idée", start: "Lancer", discard: "Écarter", started: (names) => `Déjà en route : ${names}` }
   },
   orders: {
     started: {
-      decide: (n) => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sur la décision.`,
+      decide: (n) => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sous « Attend votre décision ».`,
+      cancel_product: (n) => `Annulation de ${n}. Cela peut prendre quelques minutes ; l’avancement se voit sous « Attend votre décision ».`,
       pause_product: (n) => `Mise en pause de ${n}. Cela peut prendre près d’une minute ; l’avancement se voit dans Projets.`,
       resume_product: (n) => `Reprise de ${n}. L’avancement se voit dans Projets.`
     },
@@ -9886,6 +9911,7 @@ var fr = {
     target: "Cible :",
     effect: {
       decide: "La fabrique reçoit votre réponse.",
+      cancel_product: "Tout ce qui est en attente est archivé. Rien d’autre n’est construit.",
       pause_product: "Aucun nouveau travail de ce projet n’est distribué. Ce qui est en cours finit sa carte. Cela peut prendre près d’une minute.",
       resume_product: "L’équipe retravaille sur ce projet.",
       idea_add: "L’idée est gardée. Elle ne coûte aucun travail tant que vous ne la lancez pas.",
@@ -9945,6 +9971,7 @@ var fr = {
     },
     reason: {
       decision_changed: "Cette décision a changé pendant que vous la regardiez. Relisez-la.",
+      factory_unread: "la fabrique n’a pas pu être lue : rien n’a été répondu, réessayez",
       half_done: "Arrêt à mi-chemin : votre réponse est écrite, mais la carte n’a pas changé comme prévu. Vérifiez-la dans le Kanban.",
       factory_missing: "le programme de la fabrique est introuvable",
       factory_version: "la version de la fabrique ne correspond pas à cette page",
@@ -21574,9 +21601,10 @@ function toDecisions(raw) {
 }
 var rows = (v) => list(v).map((r) => ({ card: str2(r.card) || null, atMs: ms2(r.at), text: line(r.text) })).filter((r) => r.text);
 var DIGEST_GROUPS = Object.freeze(["finished", "running", "waiting", "stopped"]);
+var toJobs = (v) => list(v).filter((j) => slug(j.slug) && ["pause_product", "resume_product", "cancel_product"].includes(j.verb)).map((j) => ({ slug: j.slug, name: line(j.name, 80) || j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }));
 function toDigest(raw) {
   const early = head(raw);
-  if (early) return early;
+  if (early) return early.ok ? early : { ...early, jobs: toJobs(raw?.jobs) };
   const groups = { finished: [], running: [], waiting: [], stopped: [] };
   for (const p of list(raw.products)) {
     const name5 = line(p.name, 80) || slug(p.slug) || "?";
@@ -21589,7 +21617,7 @@ function toDigest(raw) {
     hours: count(raw.hours) || 24,
     groups,
     projects: list(raw.projects).filter((p) => slug(p.slug)).map((p) => ({ slug: p.slug, name: line(p.name, 80) || p.slug, paused: p.paused === true, pausedSinceMs: ms2(p.pausedSince), pauseReason: line(p.pauseReason) })),
-    jobs: list(raw.jobs).filter((j) => slug(j.slug) && ["pause_product", "resume_product", "cancel_product"].includes(j.verb)).map((j) => ({ slug: j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }))
+    jobs: toJobs(raw.jobs)
   };
 }
 function toIdeas(raw) {
@@ -21627,6 +21655,35 @@ function optionOrder(decision, option, words) {
   return { verb, fields: verb === "decide" ? { ...fields, option: option.id, needsText: option.needsText } : fields };
 }
 var ordersDecision = (order2, d) => Boolean(order2) && order2.board === d.board && order2.task === d.card;
+function gateRead(query, board, card) {
+  if (!query) return { state: "legacy" };
+  const data = query.data;
+  if (!data) return { state: query.isError ? "unreadable" : "loading" };
+  if (!data.configured) return { state: "legacy" };
+  if (!data.ok) return { state: data.reason === "missing" || data.reason === "version" ? "legacy" : "unreadable" };
+  const decision = data.decisions.find((d) => d.board === board && d.card === card);
+  return decision?.rev ? { state: "ready", decision } : { state: "unlisted" };
+}
+function gateOrder(item, read2, writes) {
+  if (read2.state === "legacy") return { item, writes };
+  if (read2.state !== "ready") return { item, writes: writes.filter((v) => v !== "approve_gate" && v !== "reject_gate") };
+  const { rev, warning } = read2.decision;
+  return { item: { ...item, rev, ...warning ? { warning } : {} }, writes };
+}
+function placeJobs(jobs, shown, projects) {
+  const onDecision = /* @__PURE__ */ new Map();
+  const slugsOnDecision = /* @__PURE__ */ new Set();
+  for (const job of jobs) {
+    const first = job.verb === "cancel_product" ? shown.find((d) => d.product === job.slug) : null;
+    if (first) {
+      onDecision.set(first.id, job);
+      slugsOnDecision.add(job.slug);
+    }
+  }
+  const rows2 = new Set(projects.map((p) => p.slug));
+  return { onDecision, slugsOnDecision, orphans: jobs.filter((j) => !slugsOnDecision.has(j.slug) && !rows2.has(j.slug)) };
+}
+var shownDecisions = (data, project2) => data?.ok && data.configured ? data.decisions.filter((d) => !project2 || d.board === project2 || d.product === project2) : [];
 
 // src/data/owner.js
 var OWNER_KEY = [PLUGIN_ID, "owner"];
@@ -21757,7 +21814,7 @@ var JOURNAL_POLL_MS = 3e4;
 var SEND_TIMEOUT_MS = 15e3;
 var CAMPAIGN_TIMEOUT_MS = 3e4;
 var FACTORY_TIMEOUT_MS = 6e4;
-var SLOW_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]);
+var SLOW_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "cancel_product", "idea_add", "idea_start", "idea_discard"]);
 function useOrderJournal(ctx, enabled, intervalMs = JOURNAL_POLL_MS) {
   return useQuery7({
     queryKey: ORDERS_KEY,
@@ -25566,7 +25623,7 @@ import { Fragment as Fragment7, jsx as jsx15, jsxs as jsxs13 } from "react/jsx-r
 var STATUS = new Set(CARD_STATUSES);
 var statusText = (t, s) => STATUS.has(s) ? t(`status.${s}`) : String(s ?? "");
 var RECRUIT = /* @__PURE__ */ new Set(["recruit", "recruitModel"]);
-var PANEL_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]);
+var PANEL_VERBS = /* @__PURE__ */ new Set(["decide", "pause_product", "resume_product", "cancel_product", "idea_add", "idea_start", "idea_discard"]);
 var target = (o) => o.panel || PANEL_VERBS.has(o.verb) ? o.code : o.verb === "approval" ? [o.agent, o.title].filter(Boolean).join(" · ") || "—" : RECRUIT.has(o.verb) || o.verb === "revise" ? o.code : `${o.board} · ${o.code}`;
 var verbLabel = (o, t) => o.verb === "approval" ? t("approvals.verbChoice", t(`approvals.choice.${o.choice}`)) : (o.panel || o.verb === "decide") && o.label ? o.label : t(`orders.verb.${o.verb}`);
 var what = (o, t) => `${verbLabel(o, t)} ${target(o)}`;
@@ -25691,7 +25748,7 @@ function Confirm({ orders, t, blocked: unread = false, children = null }) {
     /* @__PURE__ */ jsxs13("p", { children: [
       t(o.panel ? "own.project" : approval ? "approvals.target" : recruit ? "recruit.target" : "orders.target"),
       " ",
-      /* @__PURE__ */ jsx15("b", { className: "ux-mono", children: target(o) })
+      /* @__PURE__ */ jsx15("b", { className: o.panel || PANEL_VERBS.has(o.verb) ? void 0 : "ux-mono", children: target(o) })
     ] }),
     children,
     o.verb === "recruitModel" && o.message ? /* @__PURE__ */ jsxs13("p", { className: "oc-hermesmsg", "data-hermes-message": true, children: [
@@ -27994,11 +28051,13 @@ function Detail({ item, t }) {
     ] }) : null
   ] });
 }
-function FactoryRow({ row, orders, writes, openCard, grouped, project: project2, nowMs, targeted, t }) {
+function FactoryRow({ row, decisions = null, orders, writes, openCard, grouped, project: project2, nowMs, targeted, t }) {
   const f = row.factory;
   const gate = f.kind === "gate";
   const age2 = row.sinceMs ? t("inbox.created", t.ago(row.sinceMs)) : "";
-  return /* @__PURE__ */ jsx25(
+  const read2 = gate ? gateRead(decisions, f.board, f.id) : { state: "legacy" };
+  const answer = gateOrder(f, read2, writes);
+  return /* @__PURE__ */ jsxs22(
     DecisionFrame,
     {
       id: f.id,
@@ -28018,7 +28077,11 @@ function FactoryRow({ row, orders, writes, openCard, grouped, project: project2,
       open: /* @__PURE__ */ jsx25(CardOpen, { item: f, openKanban: openCard?.kanban ?? null, t }),
       target: targeted,
       t,
-      children: orders ? /* @__PURE__ */ jsx25(CardOrders, { item: f, orders, writes, t }) : null
+      children: [
+        answer.item.warning ? /* @__PURE__ */ jsx25("p", { className: "oc-warnline", "data-warning": true, children: answer.item.warning }) : null,
+        read2.state !== "legacy" && read2.state !== "ready" ? /* @__PURE__ */ jsx25("p", { className: "fine", "data-gate-read": read2.state, children: t(`own.gateRead.${read2.state}`) }) : null,
+        orders ? /* @__PURE__ */ jsx25(CardOrders, { item: answer.item, orders, writes: answer.writes, t }) : null
+      ]
     }
   );
 }
@@ -28204,12 +28267,9 @@ var optionWords = (option, t) => {
   const effect = !key || key === "quality" || t.lang === "es" ? option.effect : t(`own.eff.${key}`);
   return { label, effect };
 };
-function OrderButton2({ verb, label, orders, onClick, className = "", t, ...attrs }) {
+function OrderButton2({ verb, label, orders, onClick, className = "", ...attrs }) {
   const busy = isBusy(orders.state);
-  return /* @__PURE__ */ jsxs24("button", { type: "button", className: `ux-b sm ${className}`.trim(), "data-order": verb, "aria-disabled": busy ? true : void 0, onClick, ...attrs, children: [
-    label,
-    /* @__PURE__ */ jsx27(RiskDot, { risk: ORDERS[verb].risk, t })
-  ] });
+  return /* @__PURE__ */ jsx27("button", { type: "button", className: `ux-b sm ${className}`.trim(), "data-order": verb, "aria-disabled": busy ? true : void 0, onClick, ...attrs, children: label });
 }
 function ReadState({ query, t, children, name: name5 }) {
   const data = query.data;
@@ -28309,15 +28369,24 @@ function Shots({ ctx, decision, kind, t }) {
     view != null ? /* @__PURE__ */ jsx27(Lightbox, { ctx, shots: all, index: view, onIndex: setView, onClose: close, t }) : null
   ] });
 }
-function Job({ job, nowMs, t }) {
+function Job({ job, orders, writes, nowMs, t }) {
   if (!job) return null;
-  return job.running ? /* @__PURE__ */ jsxs24("p", { className: "fine", role: "status", "data-job": "running", children: [
-    /* @__PURE__ */ jsx27("span", { className: "ux-spin", "aria-hidden": "true" }),
-    " ",
-    t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1e3)))
-  ] }) : /* @__PURE__ */ jsx27("p", { className: "note", role: "alert", "data-job": "failed", children: t("own.job.failed", t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason)) });
+  const match = (o) => o.verb === "cancel_product" && o.product === job.slug;
+  const answering = Boolean(orders?.state.order && match(orders.state.order) && orders.state.phase === "confirm");
+  const finish = () => orders.requestOwner("cancel_product", { product: job.slug, code: job.name, label: t("own.finishCancel"), heading: t("own.finishHeading", job.name), panel: true, strong: true });
+  return /* @__PURE__ */ jsxs24(Fragment17, { children: [
+    job.running ? /* @__PURE__ */ jsxs24("p", { className: "fine", role: "status", "data-job": "running", children: [
+      /* @__PURE__ */ jsx27("span", { className: "ux-spin", "aria-hidden": "true" }),
+      " ",
+      t(`own.job.${job.verb}`, Math.max(0, Math.round((nowMs - (job.startedMs ?? nowMs)) / 1e3)))
+    ] }) : /* @__PURE__ */ jsx27("p", { className: "note", role: "alert", "data-job": "failed", children: t("own.job.failed", t(`orders.verb.${job.verb}`), reasonText(t, job.verb, job.reason)) }),
+    job.verb === "cancel_product" && orders ? /* @__PURE__ */ jsxs24(Fragment17, { children: [
+      !job.running && !answering && writes.includes("cancel_product") ? /* @__PURE__ */ jsx27("div", { className: "oc-acts", children: /* @__PURE__ */ jsx27(OrderButton2, { verb: "cancel_product", label: t("own.finishCancel"), orders, className: "danger", "data-board": "", "data-card": job.slug, onClick: finish }) }) : null,
+      /* @__PURE__ */ jsx27(OrderSlot, { id: `cancel-${job.slug}`, orders, match, t })
+    ] }) : null
+  ] });
 }
-function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, onDesigns, t }) {
+function OwnerDecision({ decision: d, job = null, drawn: drawn2 = null, ctx, orders, writes, nowMs, onDesigns, t }) {
   const titleId = useId16();
   const options = d.options.filter((o) => writes.includes(optionOrder(d, o, {}).verb));
   const answering = Boolean(orders?.state.order && ordersDecision(orders.state.order, d) && ["draft", "confirm"].includes(orders.state.phase));
@@ -28357,7 +28426,7 @@ function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, on
       /* @__PURE__ */ jsx27("p", { className: "fine", children: d.documents.join(", ") })
     ] }) : null,
     d.gallery && onDesigns ? /* @__PURE__ */ jsx27("button", { type: "button", className: "ux-lnk oc-more", "data-open-designs": true, onClick: () => onDesigns(d.product), children: t("own.seeDesigns") }) : null,
-    /* @__PURE__ */ jsx27(Job, { job, nowMs, t }),
+    /* @__PURE__ */ jsx27(Job, { job: drawn2, orders, writes, nowMs, t }),
     orders && !answering && !job?.running ? /* @__PURE__ */ jsx27("ul", { className: "oc-opts", role: "group", "aria-label": t("orders.group", d.title), children: options.map((o) => {
       const words = optionWords(o, t);
       const { verb, fields } = optionOrder(d, o, words);
@@ -28367,7 +28436,6 @@ function OwnerDecision({ decision: d, job = null, ctx, orders, writes, nowMs, on
           {
             verb,
             label: words.label,
-            t,
             orders,
             "data-option": o.id,
             "data-board": d.board,
@@ -28390,14 +28458,19 @@ function OwnerDecisions({ owner, orders, writes, nowMs, project: project2, rows:
     if (stale) orders.act("changed");
   }, [stale]);
   const jobs = owner.digest.data?.jobs ?? [];
+  const shown = shownDecisions(owner.decisions.data, project2);
+  const { onDecision, orphans } = placeJobs(jobs, shown, owner.digest.data?.projects ?? []);
   return /* @__PURE__ */ jsxs24("section", { "data-own-decisions": true, "aria-label": t("own.need"), children: [
     /* @__PURE__ */ jsx27("h3", { children: t("own.need") }),
     owner.decisions.data?.running === false ? /* @__PURE__ */ jsx27("p", { className: "note", role: "status", "data-factory-off": true, children: t("own.off") }) : null,
-    /* @__PURE__ */ jsx27(ReadState, { query: owner.decisions, name: "decisions", t, children: (data) => {
-      const shown = data.decisions.filter((d) => !project2 || d.board === project2 || d.product === project2);
-      if (!shown.length) return rows2 ? null : /* @__PURE__ */ jsx27("p", { className: "ux-empty", "data-own-empty": "decisions", children: t("own.empty.decisions") });
-      return /* @__PURE__ */ jsx27("ul", { children: shown.map((d) => /* @__PURE__ */ jsx27(OwnerDecision, { decision: d, job: jobs.find((j) => j.slug === d.product), ctx: owner.ctx, orders, writes, nowMs, onDesigns: owner.onDesigns, t }, d.id)) });
-    } })
+    /* @__PURE__ */ jsx27(ReadState, { query: owner.decisions, name: "decisions", t, children: () => {
+      if (!shown.length) return rows2 || jobs.length ? null : /* @__PURE__ */ jsx27("p", { className: "ux-empty", "data-own-empty": "decisions", children: t("own.empty.decisions") });
+      return /* @__PURE__ */ jsx27("ul", { children: shown.map((d) => /* @__PURE__ */ jsx27(OwnerDecision, { decision: d, job: jobs.find((j) => j.slug === d.product), drawn: onDecision.get(d.id) ?? null, ctx: owner.ctx, orders, writes, nowMs, onDesigns: owner.onDesigns, t }, d.id)) });
+    } }),
+    orphans.length ? /* @__PURE__ */ jsx27("ul", { "data-own-jobs": true, children: orphans.map((j) => /* @__PURE__ */ jsxs24("li", { className: "oc-proj", "data-job-row": j.slug, children: [
+      /* @__PURE__ */ jsx27("b", { children: j.name }),
+      /* @__PURE__ */ jsx27(Job, { job: j, orders, writes, nowMs, t })
+    ] }, j.slug)) }) : null
   ] });
 }
 function Digest({ owner, t }) {
@@ -28415,27 +28488,28 @@ function Digest({ owner, t }) {
     ] }, g)) }) })
   ] });
 }
-function Project({ project: p, job, orders, writes, nowMs, t }) {
+function Project({ project: p, job, onDecision, orders, writes, nowMs, t }) {
   const verb = p.paused ? "resume_product" : "pause_product";
-  const match = (o) => o.product === p.slug;
+  const match = (o) => o.product === p.slug && o.verb !== "cancel_product";
   const running = Boolean(job?.running);
   return /* @__PURE__ */ jsxs24("li", { className: "oc-proj", "data-project": p.slug, "data-paused": p.paused ? "" : void 0, children: [
     /* @__PURE__ */ jsxs24("div", { className: "row", children: [
       /* @__PURE__ */ jsx27("b", { children: p.name }),
       p.paused ? /* @__PURE__ */ jsx27("span", { className: "oc-badge", children: t("own.paused") }) : null,
-      !running && orders && writes.includes(verb) ? /* @__PURE__ */ jsx27(OrderButton2, { verb, label: t(`orders.verb.${verb}`), t, orders, "data-board": "", "data-card": p.slug, onClick: () => orders.requestOwner(verb, { product: p.slug, code: p.name }) }) : null
+      !running && orders && writes.includes(verb) ? /* @__PURE__ */ jsx27(OrderButton2, { verb, label: t(`orders.verb.${verb}`), orders, "data-board": "", "data-card": p.slug, onClick: () => orders.requestOwner(verb, { product: p.slug, code: p.name }) }) : null
     ] }),
     p.paused ? /* @__PURE__ */ jsx27("p", { className: "fine", children: [p.pausedSinceMs != null ? t("own.since", t.ago(p.pausedSinceMs, nowMs)) : "", p.pauseReason].filter(Boolean).join(" · ") }) : null,
-    /* @__PURE__ */ jsx27(Job, { job, nowMs, t }),
+    onDecision ? null : /* @__PURE__ */ jsx27(Job, { job, orders, writes, nowMs, t }),
     orders ? /* @__PURE__ */ jsx27(OrderSlot, { id: p.slug, orders, match, t }) : null
   ] });
 }
-function Projects({ owner, orders, writes, nowMs, t }) {
+function Projects({ owner, orders, writes, nowMs, project: project2, t }) {
   const data = owner.digest.data;
   if (!data?.ok || !data.configured) return null;
+  const { slugsOnDecision } = placeJobs(data.jobs, shownDecisions(owner.decisions.data, project2), data.projects);
   return /* @__PURE__ */ jsxs24("section", { "data-own-projects": true, "aria-label": t("own.projects"), children: [
     /* @__PURE__ */ jsx27("h3", { children: t("own.projects") }),
-    data.projects.length ? /* @__PURE__ */ jsx27("ul", { children: data.projects.map((p) => /* @__PURE__ */ jsx27(Project, { project: p, job: data.jobs.find((j) => j.slug === p.slug), orders, writes, nowMs, t }, p.slug)) }) : /* @__PURE__ */ jsx27("p", { className: "fine", "data-own-empty": "projects", children: t("own.empty.projects") })
+    data.projects.length ? /* @__PURE__ */ jsx27("ul", { children: data.projects.map((p) => /* @__PURE__ */ jsx27(Project, { project: p, job: data.jobs.find((j) => j.slug === p.slug), onDecision: slugsOnDecision.has(p.slug), orders, writes, nowMs, t }, p.slug)) }) : /* @__PURE__ */ jsx27("p", { className: "fine", "data-own-empty": "projects", children: t("own.empty.projects") })
   ] });
 }
 function Ideas({ owner, orders, writes, t }) {
@@ -28470,8 +28544,8 @@ function Ideas({ owner, orders, writes, t }) {
           /* @__PURE__ */ jsx27("b", { children: i.title }),
           i.text !== i.title ? /* @__PURE__ */ jsx27("pre", { className: "oc-quote", children: i.text }) : null,
           orders ? /* @__PURE__ */ jsxs24("div", { className: "oc-acts", children: [
-            writes.includes("idea_start") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_start", "data-board": "", "data-card": i.id, label: t("own.ideas.start"), t, orders, onClick: () => orders.requestOwner("idea_start", { idea: i.id, code: i.title }) }) : null,
-            writes.includes("idea_discard") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_discard", "data-board": "", "data-card": i.id, label: t("own.ideas.discard"), t, orders, className: "ghost", onClick: () => orders.requestOwner("idea_discard", { idea: i.id, code: i.title }) }) : null
+            writes.includes("idea_start") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_start", "data-board": "", "data-card": i.id, label: t("own.ideas.start"), orders, onClick: () => orders.requestOwner("idea_start", { idea: i.id, code: i.title }) }) : null,
+            writes.includes("idea_discard") ? /* @__PURE__ */ jsx27(OrderButton2, { verb: "idea_discard", "data-board": "", "data-card": i.id, label: t("own.ideas.discard"), orders, className: "ghost", onClick: () => orders.requestOwner("idea_discard", { idea: i.id, code: i.title }) }) : null
           ] }) : null,
           orders ? /* @__PURE__ */ jsx27(OrderSlot, { id: i.id, orders, match: (o) => o.idea === i.id, t }) : null
         ] }, i.id)) }) : /* @__PURE__ */ jsx27("p", { className: "fine", "data-own-empty": "ideas", children: t("own.empty.ideas") }),
@@ -28480,10 +28554,10 @@ function Ideas({ owner, orders, writes, t }) {
     } })
   ] });
 }
-function OwnerSections({ owner, orders, writes, nowMs, t }) {
+function OwnerSections({ owner, orders, writes, nowMs, project: project2, t }) {
   return /* @__PURE__ */ jsxs24("div", { className: "oc-own", children: [
     /* @__PURE__ */ jsx27(Digest, { owner, t }),
-    /* @__PURE__ */ jsx27(Projects, { owner, orders, writes, nowMs, t }),
+    /* @__PURE__ */ jsx27(Projects, { owner, orders, writes, nowMs, project: project2, t }),
     /* @__PURE__ */ jsx27(Ideas, { owner, orders, writes, t })
   ] });
 }
@@ -28597,7 +28671,7 @@ function DecisionsTab({ office, history, orders, writes, openCard, approvals = [
       row.key
     );
   };
-  const one2 = (row) => row.kind === "gate" || row.kind === "alert" ? /* @__PURE__ */ jsx29(FactoryRow, { row, orders, writes, openCard, grouped, project: project2, nowMs, targeted: targeted(row.factory), t }, row.key) : row.kind === "approval" ? /* @__PURE__ */ jsx29(ApprovalRow, { row, orders: answer, nowMs, grouped, filtered: Boolean(project2), sceneAgent: sceneBy.get(row.req.profile), onModelFollowUp, t }, row.key) : card(row);
+  const one2 = (row) => row.kind === "gate" || row.kind === "alert" ? /* @__PURE__ */ jsx29(FactoryRow, { row, decisions: owner?.decisions ?? null, orders, writes, openCard, grouped, project: project2, nowMs, targeted: targeted(row.factory), t }, row.key) : row.kind === "approval" ? /* @__PURE__ */ jsx29(ApprovalRow, { row, orders: answer, nowMs, grouped, filtered: Boolean(project2), sceneAgent: sceneBy.get(row.req.profile), onModelFollowUp, t }, row.key) : card(row);
   const list2 = (rs) => /* @__PURE__ */ jsx29("ul", { className: "ux-dcl", children: rs.map(one2) });
   const groups = grouped ? groupRows(shown) : null;
   const empty = !shown.length;
@@ -28629,7 +28703,7 @@ function DecisionsTab({ office, history, orders, writes, openCard, approvals = [
     ] }, g.slug ?? "-")) : shown.length ? list2(shown) : null,
     view.more ? /* @__PURE__ */ jsx29("p", { className: "ux-more", "data-inbox-more": true, children: t("inbox.more", view.more) }) : null,
     next ? /* @__PURE__ */ jsx29("p", { className: "ux-more", "data-factory-next": true, title: t("ux.dec.nextTip"), children: t("ux.dec.next", next) }) : null,
-    owner ? /* @__PURE__ */ jsx29(OwnerSections, { owner, orders, writes, nowMs, t }) : null
+    owner ? /* @__PURE__ */ jsx29(OwnerSections, { owner, orders, writes, nowMs, project: project2, t }) : null
   ] });
 }
 function FilterChip({ slug: slug2, onClear, t }) {
@@ -28732,12 +28806,18 @@ function Section2({ id, title, count: count2, empty, children }) {
     count2 || !empty ? children : /* @__PURE__ */ jsx31("p", { className: "ux-empty fine", "data-des-empty": id, children: empty })
   ] });
 }
-function GatePanel({ gate, orders, writes, t }) {
-  const { phase, actions } = gatePanel(gate, writes);
+function GatePanel({ gate, decisions = null, orders, writes: offered, t }) {
+  const { phase, actions } = gatePanel(gate, offered);
   const ref = useRef25(null);
-  if (!gate) return /* @__PURE__ */ jsx31("p", { className: "fine oc-ds-nogate", "data-design-gate": "none", children: t("ux.des.gate.none") });
-  const item = gateItem(gate);
   const o = orders?.state.order;
+  const current = gate && o?.rev ? gateRead(decisions, o.board, o.task).decision : null;
+  const stale = Boolean(current && current.rev !== o.rev && ["draft", "confirm", "counting"].includes(orders.state.phase));
+  useEffect22(() => {
+    if (stale) orders.act("changed");
+  }, [stale]);
+  if (!gate) return /* @__PURE__ */ jsx31("p", { className: "fine oc-ds-nogate", "data-design-gate": "none", children: t("ux.des.gate.none") });
+  const read2 = gateRead(decisions, gate.board, gate.id);
+  const { item, writes } = gateOrder(gateItem(gate), read2, offered);
   const mine = Boolean(o && o.board === item.board && o.task === item.id);
   const drafting = mine && o.verb === "reject_gate" && orders.state.phase === "draft";
   const insert = (line2) => {
@@ -28751,6 +28831,8 @@ function GatePanel({ gate, orders, writes, t }) {
     ] }),
     phase === "ready" ? /* @__PURE__ */ jsx31(Detail, { item, t }) : null,
     phase === "ready" && !actions.length ? /* @__PURE__ */ jsx31("p", { className: "fine", "data-design-gate-off": true, children: t("ux.des.gate.off") }) : null,
+    phase === "ready" && item.warning ? /* @__PURE__ */ jsx31("p", { className: "oc-warnline", "data-warning": true, children: item.warning }) : null,
+    phase === "ready" && actions.length && read2.state !== "legacy" && read2.state !== "ready" ? /* @__PURE__ */ jsx31("p", { className: "fine", "data-gate-read": read2.state, children: t(`own.gateRead.${read2.state}`) }) : null,
     orders ? /* @__PURE__ */ jsx31(CardOrders, { item, orders, writes: phase === "ready" ? writes : [], t }) : null,
     drafting ? /* @__PURE__ */ jsxs27("div", { className: "oc-ds-hint", "data-reject-hint": true, children: [
       /* @__PURE__ */ jsx31("p", { className: "fine", children: t("ux.des.gate.cancelHint") }),
@@ -28758,7 +28840,7 @@ function GatePanel({ gate, orders, writes, t }) {
     ] }) : null
   ] });
 }
-function DesignsTab({ designs, orders, writes, t }) {
+function DesignsTab({ designs, decisions = null, orders, writes, t }) {
   const q = designs.query;
   const data = q.data ?? null;
   const products = data?.products ?? [];
@@ -28792,7 +28874,7 @@ function DesignsTab({ designs, orders, writes, t }) {
     q.isError && data ? /* @__PURE__ */ jsx31("p", { className: "note fine", "data-des-stale": true, children: t("ux.des.stale") }) : null,
     data && !product ? /* @__PURE__ */ jsx31("p", { className: "ux-empty", "data-des-empty": "all", children: t("ux.des.empty") }) : null,
     product ? /* @__PURE__ */ jsxs27(Fragment19, { children: [
-      /* @__PURE__ */ jsx31(GatePanel, { gate: product.gate, orders, writes, t }),
+      /* @__PURE__ */ jsx31(GatePanel, { gate: product.gate, decisions, orders, writes, t }),
       product.truncated ? /* @__PURE__ */ jsx31("p", { className: "note fine", children: t("ux.des.truncated") }) : null,
       /* @__PURE__ */ jsxs27(Section2, { id: "mockups", title: t("ux.des.mockups"), count: product.files.mockups.length, empty: t("ux.des.emptyMockups"), children: [
         /* @__PURE__ */ jsx31("div", { className: "ux-pbar", children: /* @__PURE__ */ jsx31("span", { className: "ux-seg", role: "group", "aria-label": t("ux.des.platforms"), children: ["mobile", "desktop", "all"].map((k) => /* @__PURE__ */ jsxs27("button", { type: "button", "aria-pressed": filter === k, "data-des-filter": k, onClick: () => setFilters((f) => ({ ...f, [slug2]: k })), children: [
@@ -29644,7 +29726,7 @@ function SidePanel({
   } else if (tab === "factory") {
     body = /* @__PURE__ */ jsx37(FactoryTab, { factory, office, nowMs, onPick, t });
   } else if (tab === "designs") {
-    body = /* @__PURE__ */ jsx37(DesignsTab, { designs, orders, writes, t });
+    body = /* @__PURE__ */ jsx37(DesignsTab, { designs, decisions: owner?.decisions ?? null, orders, writes, t });
   } else if (tab === "models") {
     body = /* @__PURE__ */ jsx37(ModelsTab, { models, sceneBy, t });
   } else if (tab === "journal") {
@@ -35151,7 +35233,7 @@ var OWNER_CSS = `
 .oc-proj{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid ${EDGE};border-radius:10px;overflow-wrap:anywhere}
 .oc-proj .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .oc-proj .row .ux-b{margin-left:auto}
-.oc-idea-new{display:flex;flex-direction:column;gap:6px}
+.oc-idea-new{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .oc-idea-new textarea{width:100%;box-sizing:border-box}
 .oc-idea-new .ux-b{align-self:flex-start}
 `;
@@ -35296,7 +35378,7 @@ function PanelPage({ ctx }) {
   const modelsView = hasModels ? { query: modelsQuery } : null;
   const hasOwner = ownerOn(health.data);
   const askOwner = { enabled: hasOwner && tab === "decisions" };
-  const ownerDecisions = useOwnerDecisions(ctx, askOwner);
+  const ownerDecisions = useOwnerDecisions(ctx, { enabled: hasOwner && (tab === "decisions" || tab === "designs") });
   const ownerDigest = useOwnerDigest(ctx, askOwner);
   const ownerIdeas = useOwnerIdeas(ctx, askOwner);
   const owner = hasOwner ? { decisions: ownerDecisions, digest: ownerDigest, ideas: ownerIdeas, ctx } : null;

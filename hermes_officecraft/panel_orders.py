@@ -20,7 +20,8 @@ from . import factory_view
 log = logging.getLogger(__name__)
 
 COMPLETE_RESULT = "Accepted by the owner (Officecraft)."
-FAILED_KEPT_S = 600.0       # a pause or resume that failed stays said this long
+FAILED_KEPT_S = 600.0       # a pause or resume that failed stays said this long; a half done cancel stays until it is finished
+CANCEL_TRIES = 3            # a cancel that timed out or failed is run again: repeating it is harmless
 
 # pause, resume and cancel run in the background (the factory takes 2 to 3 s per card and Hermes cuts a request at 60 s): one job per
 # product, so never two of them at once on the same one; its state is served with the digest
@@ -31,9 +32,9 @@ _jobs_lock = threading.Lock()
 def jobs(now: Optional[float] = None) -> list[dict]:
     now = time.time() if now is None else now
     with _jobs_lock:
-        for slug in [s for s, j in _jobs.items() if j["state"] == "failed" and now - j["endedAt"] > FAILED_KEPT_S]:
+        for slug in [s for s, j in _jobs.items() if j["state"] == "failed" and j["verb"] != "cancel_product" and now - j["endedAt"] > FAILED_KEPT_S]:
             del _jobs[slug]
-        return [{"slug": s, **{k: j[k] for k in ("verb", "state", "startedAt", "reason")}} for s, j in _jobs.items()]
+        return [{"slug": s, **{k: j[k] for k in ("verb", "name", "state", "startedAt", "reason")}} for s, j in _jobs.items()]
 
 
 def wait(slug: str, timeout: float = 10.0) -> None:
@@ -75,11 +76,11 @@ def _busy(slug: str) -> bool:
         return _jobs.get(slug, {}).get("state") == "running"
 
 
-def _start_job(slug: str, verb: str, work, before: str, record) -> tuple:
+def _start_job(slug: str, verb: str, work, before: str, record, name: str = "") -> tuple:
     """``work()`` -> ``(result, reason, after)``, in the background; ``record`` journals its end."""
     thread = threading.Thread(target=_run_job, args=(slug, verb, work, before, record), name="officecraft-panel", daemon=True)
     with _jobs_lock:
-        _jobs[slug] = {"verb": verb, "state": "running", "startedAt": time.time(), "endedAt": None, "reason": None, "thread": thread}
+        _jobs[slug] = {"verb": verb, "name": name or slug, "state": "running", "startedAt": time.time(), "endedAt": None, "reason": None, "thread": thread}
     thread.start()
     return "started", None, before, {"status": before}
 
@@ -98,6 +99,40 @@ def _start_pause(root, order, record) -> tuple:
         return ("done", None, {"status": state}) if state == want else ("failed", "not_done", {"status": state} if state else None)
 
     return _start_job(order.product, order.verb, work, before, record)
+
+
+def _cancel(root, slug: str) -> None:
+    """``products cancel`` until it ends with 0, at most ``CANCEL_TRIES`` times; the last failure is raised."""
+    for left in range(CANCEL_TRIES - 1, -1, -1):
+        try:
+            return factory_panel.cancel_product(root, slug)
+        except factory_panel.Unavailable as exc:
+            if exc.reason not in ("timeout", "failed") or not left:
+                raise
+
+
+def _finish_cancel(root, order, record) -> tuple:
+    """The cancel of a product that may have no card left to answer: only one the factory already marked cancelled, or whose
+    cancel failed here."""
+    slug = order.product
+    if _busy(slug):
+        return "refused", "busy", None, None
+    try:
+        known = next((p for p in factory_view._factory_db(root)["products"] if p["slug"] == slug), None)
+    except Exception as exc:   # noqa: BLE001
+        log.warning("hermes-officecraft factory products unreadable: %s", type(exc).__name__)
+        return "failed", "factory_error", None, None
+    with _jobs_lock:
+        failed = _jobs.get(slug, {}).get("verb") == "cancel_product"
+    if known is None or not (failed or known["status"] == "cancelled"):
+        return "refused", "unknown_product", None, None
+    before = "cancelled" if known["status"] == "cancelled" else "active"
+
+    def work() -> tuple:
+        _cancel(root, slug)
+        return "done", None, {"status": "cancelled"}
+
+    return _start_job(slug, "cancel_product", work, before, record, known["name"])
 
 
 # the reason a refused order gives when the factory cannot be asked
@@ -120,6 +155,8 @@ def execute_factory(order, record) -> tuple:
     try:
         if order.verb in ("pause_product", "resume_product"):
             return _start_pause(root, order, record)
+        if order.verb == "cancel_product":
+            return _finish_cancel(root, order, record)
         if order.verb == "idea_add":
             text = (order.text or "").strip()
             if not text or "\x00" in text:
@@ -150,18 +187,21 @@ def execute_factory(order, record) -> tuple:
 
 
 def check_read(order, before: str, now) -> Optional[tuple]:
-    """A gate approved or rejected from the panel says what it read (``rev``): a gate that says something else by now is not
-    answered. ``None`` = go on."""
+    """A gate of the factory's decisions is approved or rejected only by whoever says what was read (``rev``). ``None`` = go on:
+    also when there is no CLI, or it speaks another contract (the old way). A CLI that should answer and does not approves
+    nothing (``factory_unread``: try again)."""
     root = factory_view.factory_root()
     if root is None:
-        return "refused", "factory_missing", before, now()
+        return None
     try:
-        found = factory_panel.decisions(root, fresh=True)["decisions"]
+        data = factory_panel.decisions(root, fresh=True)
     except factory_panel.Unavailable as exc:
-        return _unavailable(exc, False)
-    decision = next((d for d in found if d["board"] == order.board and d["card"] == order.task), None)
+        return None if exc.reason in ("missing", "version") else ("refused", "factory_unread", before, now())
+    decision = next((d for d in data["decisions"] if d["board"] == order.board and d["card"] == order.task), None)
     if decision is None:
-        return "refused", "unknown_decision", before, now()
+        if order.board in data["partial"]:
+            return "refused", "factory_unread", before, now()
+        return ("refused", "unknown_decision", before, now()) if order.rev else None
     return None if decision["rev"] == order.rev else ("refused", "decision_changed", before, now())
 
 
@@ -202,13 +242,11 @@ def execute_decide(kb, kbc, conn, order, before: str, record) -> tuple:
             return "refused", "busy", before, now()
 
         def work() -> tuple:
-            factory_panel.cancel_product(root, slug)
+            _cancel(root, slug)
             with kbc.connect_closing(board=order.board) as read:   # its own connection: the order's is closed by then
-                status = _read_status(read, order.task)
-            after = {"status": status}
-            return ("done", None, after) if status in ("archived", "done") else ("failed", "not_done", after)
+                return "done", None, {"status": _read_status(read, order.task)}
 
-        return _start_job(slug, "cancel_product", work, before, record)
+        return _start_job(slug, "cancel_product", work, before, record, decision["productName"])
 
     written = False
     for step in option["steps"]:

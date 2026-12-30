@@ -57,7 +57,7 @@ SYMBOLS = {"decision": "⏸", "silent": "🔇", "gateway": "⚡", "cron": "⏰",
 QUIET_SYMBOL = "🌙"
 TYPE_ORDER = tuple(SYMBOLS)
 # state -> type (a fact's type is read from its state, never trusted from another field)
-_STATES = {"blocked": "decision", "approval": "decision", "silent": "silent", "stopped": "gateway", "degraded": "gateway",
+_STATES = {"blocked": "decision", "approval": "decision", "factory_down": "decision", "silent": "silent", "stopped": "gateway", "degraded": "gateway",
            "cron_failed": "cron", "camp_ready": "campaign", "camp_done": "campaign", "review_changes": "review",
            "review_blocked": "review", "llm_90": "llm_cap", "llm_cap": "llm_cap", "trophy": "trophy"}
 
@@ -72,7 +72,7 @@ WORDS = {
            "review1": "1 review sent back", "reviewn": "{n} reviews sent back",
            "llm_cap1": "1 LLM budget alert", "llm_capn": "{n} LLM budget alerts",
            "trophy1": "1 trophy unlocked", "trophyn": "{n} trophies unlocked",
-           "since": "for {span}", "ago": "{span} ago", "approval": "approval request waiting", "review_blocked": "reviewer needs your decision",
+           "since": "for {span}", "ago": "{span} ago", "approval": "approval request waiting", "factory_down": "I cannot read the factory", "review_blocked": "reviewer needs your decision",
            "stopped": "stopped {start}–{end} · {span}", "degraded": "messaging app {name} needs attention",
            "camp_ready": "ready to launch · {n} cards", "camp_phase": "phase {letter}{name} ready to launch · {n} cards", "camp_done": "finished · {n} cards",
            "llm_90": "{pct} of the cap · {used} of {cap}", "llm_cap": "cap reached · {used} of {cap}",
@@ -90,7 +90,7 @@ WORDS = {
            "review1": "1 revue refusée", "reviewn": "{n} revues refusées",
            "llm_cap1": "1 alerte de budget LLM", "llm_capn": "{n} alertes de budget LLM",
            "trophy1": "1 trophée débloqué", "trophyn": "{n} trophées débloqués",
-           "since": "depuis {span}", "ago": "il y a {span}", "approval": "demande d’approbation en attente", "review_blocked": "le relecteur attend votre décision",
+           "since": "depuis {span}", "ago": "il y a {span}", "approval": "demande d’approbation en attente", "factory_down": "Je n’arrive pas à lire la fabrique", "review_blocked": "le relecteur attend votre décision",
            "stopped": "arrêté de {start} à {end} · {span}", "degraded": "la messagerie {name} est en difficulté",
            "camp_ready": "prête à lancer · {n} cartes", "camp_phase": "phase {letter}{name} prête à lancer · {n} cartes", "camp_done": "terminée · {n} cartes",
            "llm_90": "{pct} du plafond · {used} sur {cap}", "llm_cap": "plafond atteint · {used} sur {cap}",
@@ -108,7 +108,7 @@ WORDS = {
            "review1": "1 revisión devuelta", "reviewn": "{n} revisiones devueltas",
            "llm_cap1": "1 alerta de presupuesto LLM", "llm_capn": "{n} alertas de presupuesto LLM",
            "trophy1": "1 trofeo desbloqueado", "trophyn": "{n} trofeos desbloqueados",
-           "since": "desde hace {span}", "ago": "hace {span}", "approval": "solicitud de aprobación en espera", "review_blocked": "el revisor espera tu decisión",
+           "since": "desde hace {span}", "ago": "hace {span}", "approval": "solicitud de aprobación en espera", "factory_down": "No puedo leer la fábrica", "review_blocked": "el revisor espera tu decisión",
            "stopped": "detenido de {start} a {end} · {span}", "degraded": "la app de mensajería {name} necesita atención",
            "camp_ready": "lista para lanzar · {n} tarjetas", "camp_phase": "fase {letter}{name} lista para lanzar · {n} tarjetas", "camp_done": "terminada · {n} tarjetas",
            "llm_90": "{pct} del límite · {used} de {cap}", "llm_cap": "límite alcanzado · {used} de {cap}",
@@ -280,8 +280,8 @@ def format_line(fact: dict, lang: str = "en", *, now: Optional[float] = None, mu
     if state == "stopped":
         dur = f["end"] - f["start"] if "start" in f and "end" in f and f["end"] >= f["start"] else 0
         return w["stopped"].format(start=clock(f.get("start")), end=clock(f.get("end")), span=span(dur, lang))
-    if state == "approval":
-        return w["approval"]
+    if state in ("approval", "factory_down"):
+        return w[state]
     if state == "degraded":
         name = _plain(f.get("title"))
         return w["degraded"].format(name=esc(inert(name)) if _NAME_RE.fullmatch(name) else "?")
@@ -359,8 +359,10 @@ def format_message(facts: list[dict], lang: str = "en", label: str = LABEL_DEFAU
         end = quiet.get("to") if isinstance(quiet.get("to"), str) and _CLOCK_RE.fullmatch(quiet["to"]) else "?"
         resolved = _int(quiet.get("resolved"))
         head = f"{QUIET_SYMBOL} " + style.bold(w["quiet"].format(start=start, end=end, n=len(cleaned)) + (w["resolved1" if resolved == 1 else "resolved"].format(m=resolved) if resolved else "")) + where
+    elif cleaned and all(f["state"] == "factory_down" for f in cleaned):   # no decision to count: the head says it all
+        return (f"[test {label}] " if test else "") + f"{SYMBOLS['decision']} " + style.bold(w["factory_down"])
     elif len(types) == 1:
-        head = f"{SYMBOLS[types[0]]} " + style.bold(_count_phrase(types[0], len(by_type[types[0]]), lang)) + where
+        head = f"{SYMBOLS[types[0]]} " + style.bold(_count_phrase(types[0], sum(f["state"] != "factory_down" for f in by_type[types[0]]), lang)) + where
     else:
         head = style.bold(w["facts1"] if len(cleaned) == 1 else w["factsn"].format(n=len(cleaned))) + where
     if test:
@@ -379,7 +381,7 @@ def format_message(facts: list[dict], lang: str = "en", label: str = LABEL_DEFAU
                 shown += 1
         if len(types) > 1 or quiet is not None:
             if block:
-                lines.append(f"{SYMBOLS[t]} " + style.bold(_count_phrase(t, len(group), lang, short=True)))
+                lines.append(f"{SYMBOLS[t]} " + style.bold(_count_phrase(t, sum(f["state"] != "factory_down" for f in group) or 1, lang, short=True)))
         lines += block
     extra = len(cleaned) - shown
     if extra > 0:

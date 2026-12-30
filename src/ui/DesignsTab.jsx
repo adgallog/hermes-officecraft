@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { addFeedback, defaultProduct, filterMockups, gateItem, gatePanel, platformCounts, startFilter } from '../core/designs.js'
 import { COMMENT_MAX } from '../core/orders.js'
+import { gateOrder, gateRead } from '../core/owner.js'
 import { AssetsGrid, DocsViewer } from './DesignDocs.jsx'
 import { MockupCard, MockupViewer } from './DesignMockups.jsx'
 import { Detail } from './FactoryRows.jsx'
@@ -21,12 +22,18 @@ function Section({ id, title, count, empty, children }) {
  * (`approve_gate` / `reject_gate`: confirmation, the 6 s window to cancel, a required reason); in any other state the panel says where the gate is
  * and offers nothing. Under the reason box: how to cancel the whole project, and a chip that adds a frequent request to the reason.
  */
-export function GatePanel({ gate, orders, writes, t }) {
-  const { phase, actions } = gatePanel(gate, writes)
+export function GatePanel({ gate, decisions = null, orders, writes: offered, t }) {
+  const { phase, actions } = gatePanel(gate, offered)
   const ref = useRef(null)
-  if (!gate) return <p className="fine oc-ds-nogate" data-design-gate="none">{t('ux.des.gate.none')}</p>
-  const item = gateItem(gate)
   const o = orders?.state.order
+  // what is being answered changed under the owner's eyes: the answer is closed and said so (the server refuses it anyway)
+  const current = gate && o?.rev ? gateRead(decisions, o.board, o.task).decision : null
+  const stale = Boolean(current && current.rev !== o.rev && ['draft', 'confirm', 'counting'].includes(orders.state.phase))
+  useEffect(() => { if (stale) orders.act('changed') }, [stale]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!gate) return <p className="fine oc-ds-nogate" data-design-gate="none">{t('ux.des.gate.none')}</p>
+  // a gate is answered only with what the panel read of it (its warning, its `rev`)
+  const read = gateRead(decisions, gate.board, gate.id)
+  const { item, writes } = gateOrder(gateItem(gate), read, offered)
   const mine = Boolean(o && o.board === item.board && o.task === item.id)
   const drafting = mine && o.verb === 'reject_gate' && orders.state.phase === 'draft'
   const insert = line => {
@@ -38,6 +45,8 @@ export function GatePanel({ gate, orders, writes, t }) {
       <p className="hd"><b>{t('ux.des.gate.title')}</b><span className="st" data-design-gate-state>{t(`ux.des.gate.${phase}`, gate.status)}</span></p>
       {phase === 'ready' ? <Detail item={item} t={t} /> : null}
       {phase === 'ready' && !actions.length ? <p className="fine" data-design-gate-off>{t('ux.des.gate.off')}</p> : null}
+      {phase === 'ready' && item.warning ? <p className="oc-warnline" data-warning>{item.warning}</p> : null}
+      {phase === 'ready' && actions.length && read.state !== 'legacy' && read.state !== 'ready' ? <p className="fine" data-gate-read={read.state}>{t(`own.gateRead.${read.state}`)}</p> : null}
       {orders ? <CardOrders item={item} orders={orders} writes={phase === 'ready' ? writes : []} t={t} /> : null}
       {drafting ? (
         <div className="oc-ds-hint" data-reject-hint>
@@ -54,7 +63,7 @@ export function GatePanel({ gate, orders, writes, t }) {
  * waits for you first), the gate panel, the live mockups with a platform switch and a large view, the gallery and wireframes, the pictures and the
  * documents (the tokens as swatches). Read-only apart from the gate's two orders, which are the Decisions tab's own. `designs` = `{ query, slug, onSlug, ctx }`.
  */
-export function DesignsTab({ designs, orders, writes, t }) {
+export function DesignsTab({ designs, decisions = null, orders, writes, t }) {
   const q = designs.query
   const data = q.data ?? null
   const products = data?.products ?? []
@@ -93,7 +102,7 @@ export function DesignsTab({ designs, orders, writes, t }) {
       {data && !product ? <p className="ux-empty" data-des-empty="all">{t('ux.des.empty')}</p> : null}
       {product ? (
         <>
-          <GatePanel gate={product.gate} orders={orders} writes={writes} t={t} />
+          <GatePanel gate={product.gate} decisions={decisions} orders={orders} writes={writes} t={t} />
           {product.truncated ? <p className="note fine">{t('ux.des.truncated')}</p> : null}
           <Section id="mockups" title={t('ux.des.mockups')} count={product.files.mockups.length} empty={t('ux.des.emptyMockups')}>
             <div className="ux-pbar">

@@ -31,13 +31,13 @@ from . import audit
 
 log = logging.getLogger(__name__)
 
-PRODUCT_VERBS = ("pause_product", "resume_product")
+PRODUCT_VERBS = ("pause_product", "resume_product", "cancel_product")   # the last one finishes a cancel that stopped half way
 IDEA_VERBS = ("idea_add", "idea_start", "idea_discard")
 VERBS: tuple[str, ...] = ("unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert")
 PANEL_VERBS: tuple[str, ...] = ("decide", *PRODUCT_VERBS, *IDEA_VERBS)   # the owner's panel: offered only with a factory   # what /health `capabilities` advertises: exactly these (+ `campaign`, the route)
 RISK = {"unblock": "final", "comment": "final", "launch": "final", "cancel_campaign": "final", "campaign": "final",
         "approve_gate": "final", "reject_gate": "final", "ack_alert": "safe",
-        "decide": "final", "pause_product": "rev", "resume_product": "rev", "idea_add": "safe", "idea_start": "final", "idea_discard": "final"}   # a gate answered moves the factory on; archiving an alert nobody reads back changes nothing for the factory; unblocking has no clean inverse once sent
+        "decide": "final", "pause_product": "rev", "resume_product": "rev", "cancel_product": "final", "idea_add": "safe", "idea_start": "final", "idea_discard": "final"}   # a gate answered moves the factory on; archiving an alert nobody reads back changes nothing for the factory; unblocking has no clean inverse once sent
 AUTHOR = "officecraft"                             # the official plugin writes `dashboard`
 MAX_TEXT = 4000
 MAX_BODY_BYTES = 24 * 1024
@@ -47,7 +47,7 @@ REASONS = ("unknown_board", "archived_board", "unknown_task", "not_blocked", "ru
            "guard", "not_a_guard", "phase_not_done", "launched", "partial", "linked",
            "not_a_gate", "not_ready", "not_an_alert", "rejected_gate", "triaged", "not_done", "alert_card",
            "factory_missing", "factory_version", "factory_error", "unknown_decision", "unknown_option", "unknown_product", "unknown_idea", "idea_state", "unknown_outcome",
-           "decision_changed", "half_done")   # the guards of a campaign (campaign.py); the gates, alerts and panel of the factory (factory.py, panel_orders.py)
+           "decision_changed", "half_done", "factory_unread")   # the guards of a campaign (campaign.py); the gates, alerts and panel of the factory (factory.py, panel_orders.py)
 
 TEXT_VERBS = ("comment", "reject_gate", "idea_add")   # the orders that carry a text (a comment; the reason of a rejected gate; an idea)
 OPTION_RE = r"^[A-Za-z][A-Za-z _-]{0,39}$"
@@ -61,7 +61,7 @@ class OrderIn(BaseModel):
 
     id: str = Field(pattern=ID_RE)
     verb: Literal["unblock", "comment", "launch", "cancel_campaign", "approve_gate", "reject_gate", "ack_alert",
-                  "decide", "pause_product", "resume_product", "idea_add", "idea_start", "idea_discard"]
+                  "decide", "pause_product", "resume_product", "cancel_product", "idea_add", "idea_start", "idea_discard"]
     board: Optional[str] = Field(default=None, pattern=BOARD_RE)
     task: Optional[str] = Field(default=None, pattern=TASK_RE)
     product: Optional[str] = Field(default=None, pattern=BOARD_RE)   # pause / resume
@@ -271,7 +271,7 @@ def _execute(order: OrderIn) -> tuple[str, Optional[str], Optional[str], Optiona
             from . import panel_orders
             return panel_orders.execute_decide(kb, kbc, conn, order, before, lambda *outcome: _journal(order, *outcome))
         if order.verb in ("approve_gate", "reject_gate"):
-            if order.rev and before == "ready":
+            if before == "ready":
                 from . import panel_orders
                 changed = panel_orders.check_read(order, before, lambda: {"status": _read_status(conn, order.task), "comments": _count_comments(conn, order.task)})
                 if changed:

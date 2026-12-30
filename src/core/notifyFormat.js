@@ -13,7 +13,7 @@ const ZWSP = String.fromCodePoint(0x200B)   // built, never literal: Hermes' ins
 
 const TYPE_ORDER = Object.freeze(Object.keys(SYMBOLS))
 const STATES = Object.freeze({
-  blocked: 'decision', approval: 'decision', silent: 'silent', stopped: 'gateway', degraded: 'gateway', cron_failed: 'cron',
+  blocked: 'decision', approval: 'decision', factory_down: 'decision', silent: 'silent', stopped: 'gateway', degraded: 'gateway', cron_failed: 'cron',
   camp_ready: 'campaign', camp_done: 'campaign', review_changes: 'review', review_blocked: 'review', llm_90: 'llm_cap', llm_cap: 'llm_cap', trophy: 'trophy'
 })
 const TIERS = ['bronze', 'silver', 'gold']
@@ -149,7 +149,7 @@ export function formatLine(fact, lang = 'en', { now = null, multiProject = false
     const dur = 'start' in f && 'end' in f && f.end >= f.start ? f.end - f.start : 0
     return fill(w.stopped, { start: clock(f.start), end: clock(f.end), span: span(dur, lang) })
   }
-  if (state === 'approval') return w.approval
+  if (state === 'approval' || state === 'factory_down') return w[state]
   if (state === 'degraded') {
     const name = plain(f.title)
     return fill(w.degraded, { name: NAME_RE.test(name) ? esc(inert(name)) : '?' })
@@ -216,7 +216,9 @@ export function formatMessage(facts, lang = 'en', { label = 'Officecraft', platf
     const end = typeof quiet.to === 'string' && CLOCK_RE.test(quiet.to) ? quiet.to : '?'
     const resolved = int(quiet.resolved)
     head = `${QUIET_SYMBOL} ${st.bold(fill(w.quiet, { start, end, n: cleaned.length }) + (resolved ? fill(resolved === 1 ? w.resolved1 : w.resolved, { m: resolved }) : ''))}${where}`
-  } else if (types.length === 1) head = `${SYMBOLS[types[0]]} ${st.bold(countPhrase(types[0], byType[types[0]].length, lang))}${where}`
+  } else if (cleaned.length && cleaned.every(f => f.state === 'factory_down')) {   // no decision to count: the head says it all
+    return `${test ? `[test ${label}] ` : ''}${SYMBOLS.decision} ${st.bold(w.factory_down)}`
+  } else if (types.length === 1) head = `${SYMBOLS[types[0]]} ${st.bold(countPhrase(types[0], byType[types[0]].filter(f => f.state !== 'factory_down').length, lang))}${where}`
   else head = st.bold(cleaned.length === 1 ? w.facts1 : fill(w.factsn, { n: cleaned.length })) + where
   if (test) head = `[test ${label}] ${head}`
   const lines = [head]
@@ -229,7 +231,7 @@ export function formatMessage(facts, lang = 'en', { label = 'Officecraft', platf
       const line = formatLine(f, lang, { now, multiProject: multi, style: st })
       if (line) { block.push(line); shown += 1 }
     }
-    if ((types.length > 1 || quiet) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.length, lang, true))}`)
+    if ((types.length > 1 || quiet) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.filter(f => f.state !== 'factory_down').length || 1, lang, true))}`)
     lines.push(...block)
   }
   const extra = cleaned.length - shown

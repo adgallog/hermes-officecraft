@@ -114,7 +114,7 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
     )
   }
   const one = row => (row.kind === 'gate' || row.kind === 'alert'
-    ? <FactoryRow key={row.key} row={row} orders={orders} writes={writes} openCard={openCard} grouped={grouped} project={project} nowMs={nowMs} targeted={targeted(row.factory)} t={t} />
+    ? <FactoryRow key={row.key} row={row} decisions={owner?.decisions ?? null} orders={orders} writes={writes} openCard={openCard} grouped={grouped} project={project} nowMs={nowMs} targeted={targeted(row.factory)} t={t} />
     : row.kind === 'approval'
     ? <ApprovalRow key={row.key} row={row} orders={answer} nowMs={nowMs} grouped={grouped} filtered={Boolean(project)} sceneAgent={sceneBy.get(row.req.profile)} onModelFollowUp={onModelFollowUp} t={t} />
     : card(row))
@@ -147,7 +147,7 @@ export function DecisionsTab({ office, history, orders, writes, openCard, approv
       )) : shown.length ? list(shown) : null}
       {view.more ? <p className="ux-more" data-inbox-more>{t('inbox.more', view.more)}</p> : null}
       {next ? <p className="ux-more" data-factory-next title={t('ux.dec.nextTip')}>{t('ux.dec.next', next)}</p> : null}
-      {owner ? <OwnerSections owner={owner} orders={orders} writes={writes} nowMs={nowMs} t={t} /> : null}
+      {owner ? <OwnerSections owner={owner} orders={orders} writes={writes} nowMs={nowMs} project={project} t={t} /> : null}
     </section>
   )
 }

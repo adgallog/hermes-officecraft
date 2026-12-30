@@ -96,7 +96,7 @@ export function SidePanel({
   } else if (tab === 'factory') {
     body = <FactoryTab factory={factory} office={office} nowMs={nowMs} onPick={onPick} t={t} />
   } else if (tab === 'designs') {
-    body = <DesignsTab designs={designs} orders={orders} writes={writes} t={t} />
+    body = <DesignsTab designs={designs} decisions={owner?.decisions ?? null} orders={orders} writes={writes} t={t} />
   } else if (tab === 'models') {
     body = <ModelsTab models={models} sceneBy={sceneBy} t={t} />
   } else if (tab === 'journal') {

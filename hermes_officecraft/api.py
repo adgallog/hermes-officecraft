@@ -224,7 +224,10 @@ def panel_decisions() -> dict:
 @router.get("/panel/digest")
 def panel_digest() -> dict:
     """The last 24 hours, and the projects that can be paused."""
-    return _panel(lambda root: {**factory_panel.digest(root), "projects": factory_panel.projects(root), "jobs": panel_orders.jobs()})
+    answer = _panel(lambda root: {**factory_panel.digest(root), "projects": factory_panel.projects(root), "jobs": panel_orders.jobs()})
+    if not answer["ok"]:
+        answer["jobs"] = panel_orders.jobs()   # a half done cancel is said even when the factory cannot be read
+    return answer
 
 
 @router.get("/panel/ideas")

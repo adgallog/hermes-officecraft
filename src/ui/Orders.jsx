@@ -12,7 +12,7 @@ const STATUS = new Set(CARD_STATUSES)
 const statusText = (t, s) => (STATUS.has(s) ? t(`status.${s}`) : String(s ?? ''))
 // an approval names the agent and the session; every other order names its board and card
 const RECRUIT = new Set(['recruit', 'recruitModel'])
-const PANEL_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'idea_add', 'idea_start', 'idea_discard'])
+const PANEL_VERBS = new Set(['decide', 'pause_product', 'resume_product', 'cancel_product', 'idea_add', 'idea_start', 'idea_discard'])
 const target = o => (o.panel || PANEL_VERBS.has(o.verb) ? o.code : o.verb === 'approval' ? [o.agent, o.title].filter(Boolean).join(' · ') || '—' : RECRUIT.has(o.verb) || o.verb === 'revise' ? o.code : `${o.board} · ${o.code}`)
 // « Approbation : Refuser » (French puts a space before the colon): the pattern is translated, not glued in code
 const verbLabel = (o, t) => (o.verb === 'approval' ? t('approvals.verbChoice', t(`approvals.choice.${o.choice}`)) : (o.panel || o.verb === 'decide') && o.label ? o.label : t(`orders.verb.${o.verb}`))
@@ -142,7 +142,7 @@ function Confirm({ orders, t, blocked: unread = false, children = null }) {
   return (
     <div className="ux-cf oc-confirm" role="group" aria-label={t('orders.confirmLabel', `${verb} ${target(o)}`)} data-confirm onKeyDown={onKey}>
       <p className="ctitle"><b>{o.heading ? t('own.ask', o.heading) : t('orders.confirmTitle', verb)}</b> <RiskTag risk={riskOf(o)} t={t} /></p>
-      <p>{t(o.panel ? 'own.project' : approval ? 'approvals.target' : recruit ? 'recruit.target' : 'orders.target')} <b className="ux-mono">{target(o)}</b></p>
+      <p>{t(o.panel ? 'own.project' : approval ? 'approvals.target' : recruit ? 'recruit.target' : 'orders.target')} <b className={o.panel || PANEL_VERBS.has(o.verb) ? undefined : 'ux-mono'}>{target(o)}</b></p>
       {children}
       {o.verb === 'recruitModel' && o.message ? <p className="oc-hermesmsg" data-hermes-message>{t('recruit.hermesSays')} {o.message}</p> : null}
       <p>{effect}</p>

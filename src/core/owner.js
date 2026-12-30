@@ -72,9 +72,12 @@ export function toDecisions(raw) {
 const rows = v => list(v).map(r => ({ card: str(r.card) || null, atMs: ms(r.at), text: line(r.text) })).filter(r => r.text)
 export const DIGEST_GROUPS = Object.freeze(['finished', 'running', 'waiting', 'stopped'])
 
+const toJobs = v => list(v).filter(j => slug(j.slug) && ['pause_product', 'resume_product', 'cancel_product'].includes(j.verb))
+  .map(j => ({ slug: j.slug, name: line(j.name, 80) || j.slug, verb: j.verb, running: j.state === 'running', startedMs: ms(j.startedAt), reason: line(j.reason, 40) || null }))
+
 export function toDigest(raw) {
   const early = head(raw)
-  if (early) return early
+  if (early) return early.ok ? early : { ...early, jobs: toJobs(raw?.jobs) }
   const groups = { finished: [], running: [], waiting: [], stopped: [] }
   for (const p of list(raw.products)) {
     const name = line(p.name, 80) || slug(p.slug) || '?'
@@ -87,7 +90,7 @@ export function toDigest(raw) {
     hours: count(raw.hours) || 24,
     groups,
     projects: list(raw.projects).filter(p => slug(p.slug)).map(p => ({ slug: p.slug, name: line(p.name, 80) || p.slug, paused: p.paused === true, pausedSinceMs: ms(p.pausedSince), pauseReason: line(p.pauseReason) })),
-    jobs: list(raw.jobs).filter(j => slug(j.slug) && ['pause_product', 'resume_product', 'cancel_product'].includes(j.verb)).map(j => ({ slug: j.slug, verb: j.verb, running: j.state === 'running', startedMs: ms(j.startedAt), reason: line(j.reason, 40) || null }))
+    jobs: toJobs(raw.jobs)
   }
 }
 
@@ -132,3 +135,47 @@ export function optionOrder(decision, option, words) {
 
 /** The order belongs to this decision (its draft, confirmation and outcome are drawn in its card). */
 export const ordersDecision = (order, d) => Boolean(order) && order.board === d.board && order.task === d.card
+
+/**
+ * What the panel knows about one gate, for the tabs that answer it outside its decision card. `query` = the decisions read (null: the
+ * agent half serves no panel). `legacy` = no factory CLI, or another contract: the order goes as before. `ready` = its `decision` is
+ * read. `loading` / `unreadable` / `unlisted` = it is not: nothing is approved or rejected.
+ */
+export function gateRead(query, board, card) {
+  if (!query) return { state: 'legacy' }
+  const data = query.data
+  if (!data) return { state: query.isError ? 'unreadable' : 'loading' }
+  if (!data.configured) return { state: 'legacy' }
+  if (!data.ok) return { state: data.reason === 'missing' || data.reason === 'version' ? 'legacy' : 'unreadable' }
+  const decision = data.decisions.find(d => d.board === board && d.card === card)
+  return decision?.rev ? { state: 'ready', decision } : { state: 'unlisted' }
+}
+
+/** The gate's card and the orders it may offer, given `gateRead`. */
+export function gateOrder(item, read, writes) {
+  if (read.state === 'legacy') return { item, writes }
+  if (read.state !== 'ready') return { item, writes: writes.filter(v => v !== 'approve_gate' && v !== 'reject_gate') }
+  const { rev, warning } = read.decision
+  return { item: { ...item, rev, ...(warning ? { warning } : {}) }, writes }
+}
+
+/**
+ * Where each background job is drawn, once: a cancel on the first decision shown of its product (`onDecision`), else in its project's
+ * row, else in a row of its own (`orphans`).
+ */
+export function placeJobs(jobs, shown, projects) {
+  const onDecision = new Map()
+  const slugsOnDecision = new Set()
+  for (const job of jobs) {
+    const first = job.verb === 'cancel_product' ? shown.find(d => d.product === job.slug) : null
+    if (first) {
+      onDecision.set(first.id, job)
+      slugsOnDecision.add(job.slug)
+    }
+  }
+  const rows = new Set(projects.map(p => p.slug))
+  return { onDecision, slugsOnDecision, orphans: jobs.filter(j => !slugsOnDecision.has(j.slug) && !rows.has(j.slug)) }
+}
+
+/** The decisions of the project filter. */
+export const shownDecisions = (data, project) => (data?.ok && data.configured ? data.decisions.filter(d => !project || d.board === project || d.product === project) : [])
