@@ -1924,10 +1924,13 @@ export const fr = {
         problems: (n, d) => `${n} ${n === 1 ? 'problème' : 'problèmes'} (testé ${d})`,
         failed: d => `Le test effectué ${d} a échoué`,
         error: 'Le test n’a pas pu aller au bout',
-        old: '· d’une version précédente'
+        old: '· d’une version précédente',
+        oneAtATime: 'Un autre test est en cours : la fabrique n’en fait qu’un à la fois.'
       },
       outdated: 'Il y a une nouvelle version.',
       update: 'Mettre à jour',
+      updateBlocked: 'Terminez le test ou fermez le programme pour mettre à jour.',
+      browserHint: 'Ouvrir dans le navigateur. Dans l’application de bureau, les liens vers d’autres pages ne s’ouvrent que là.',
       more: 'Plus d’options',
       free: {
         plain: 'Libérer de l’espace',

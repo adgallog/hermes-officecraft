@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { BEZEL, DEVICES, deviceScale, frameUrl, versionOutdated } from '../core/products.js'
+import { BEZEL, DEVICES, deviceScale, frameUrl, updateBlocked, versionOutdated } from '../core/products.js'
 import { Icon } from './icons.jsx'
 import { Problem, Progress } from './ProductParts.jsx'
 
@@ -50,7 +50,7 @@ export function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose,
         <button type="button" className="oc-pr-btn" data-pr-act="reload" disabled={!src} title={t('ux.products.reload')} onClick={() => setReload(n => n + 1)}>
           <Icon name="reload" size={14} /><span className="lb">{t('ux.products.reload')}</span>
         </button>
-        <button type="button" className="oc-pr-btn" data-pr-act="browser" disabled={!src} title={t('ux.products.action.browser')} onClick={onBrowser}>
+        <button type="button" className="oc-pr-btn" data-pr-act="browser" disabled={!src} title={t('ux.products.browserHint')} onClick={onBrowser}>
           <Icon name="ext" size={14} /><span className="lb">{t('ux.products.action.browser')}</span>
         </button>
         <button type="button" className="oc-pr-btn" data-pr-act="close" disabled={busy} title={t('ux.products.action.close')} onClick={onClose}>
@@ -60,7 +60,8 @@ export function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose,
       {versionOutdated(p) ? (
         <div className="oc-pr-note" role="status" data-pr-outdated>
           <span>{t('ux.products.outdated')}</span>
-          <button type="button" className="oc-pr-btn" data-pr-act="update" disabled={busy} onClick={onUpdate}>{t('ux.products.update')}</button>
+          <button type="button" className="oc-pr-btn" data-pr-act="update" disabled={busy || updateBlocked(p)} onClick={onUpdate}>{t('ux.products.update')}</button>
+          {updateBlocked(p) ? <span data-pr-locked>{t('ux.products.updateBlocked')}</span> : null}
         </div>
       ) : null}
       {desktopish ? (

@@ -1921,10 +1921,13 @@ export const es = {
         problems: (n, d) => `${n} ${n === 1 ? 'problema' : 'problemas'} (probado ${d})`,
         failed: d => `La prueba de ${d} falló`,
         error: 'La prueba no se pudo completar',
-        old: '· de una versión anterior'
+        old: '· de una versión anterior',
+        oneAtATime: 'Hay otra prueba en marcha: la fábrica hace una a la vez.'
       },
       outdated: 'Hay una versión nueva.',
       update: 'Actualizar',
+      updateBlocked: 'Termina la prueba o cierra el programa para actualizar.',
+      browserHint: 'Abrir en el navegador. En la app de escritorio, los enlaces a otras páginas solo se abren desde allí.',
       more: 'Más opciones',
       free: {
         plain: 'Liberar espacio',

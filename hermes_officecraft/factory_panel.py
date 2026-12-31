@@ -214,7 +214,7 @@ def _line(value: Any, limit: int = 300) -> str:
     return factory_view._text(value, limit).strip()
 
 
-_PATH_RE = re.compile(r'[A-Za-z]:[\\/](?:[^\\/:*?"<>|\r\n]+[\\/])*[^\\/:*?"<>|\s]*')
+_PATH_RE = re.compile(r'(?<![A-Za-z])[A-Za-z]:[\\/](?:[^\\/:*?"<>|\r\n]+[\\/])*[^\\/:*?"<>|\s]*')
 
 
 def _clean(value: Any, limit: int = 300) -> str:
@@ -493,7 +493,7 @@ def idea_change(root: Path, verb: str, idea_id: str) -> None:
 # ---------------------------------------------------------------- products (``factory showcase``)
 
 PRODUCTS_TTL_S = 1.5               # the page asks every 2 s while something is in progress
-ACTION_TIMEOUT_S = 55.0            # start / test / desktop answer in seconds; Hermes cuts a request at 60 s
+ACTION_BUDGET_S = 50.0             # the list read before an action AND the action: under the 58 s the page waits
 PRODUCT_ACTIONS = ("start", "stop", "test", "test-stop", "desktop", "desktop-stop", "remove")
 # the only addresses the page may open or frame: the factory's own servers, and a repository on GitHub
 PRODUCT_URL_RE = re.compile(r"http://127\.0\.0\.1:471[0-9]{2}/")
@@ -527,7 +527,8 @@ def _product(raw: dict) -> Optional[dict]:
         "repoUrl": _full(raw.get("repo_url"), REPO_URL_RE),
         "canOpen": raw.get("can_open") is True, "canDesktop": raw.get("can_desktop") is True, "canTest": raw.get("can_test") is True,
         "whyNot": _one(raw.get("why_not"), WHY_NOT),
-        "copy": {"exists": copy.get("exists") is True, "outdated": copy.get("outdated") is True, "sizeMb": _num(copy.get("size_mb"))},
+        "copy": {"exists": copy.get("exists") is True, "outdated": copy.get("outdated") is True, "locked": copy.get("locked") is True,
+                 "sizeMb": _num(copy.get("size_mb"))},
         "run": {"state": _one(run.get("state"), RUN_STATES, "stopped"), "step": _one(run.get("step"), RUN_STEPS),
                 "url": _full(run.get("url"), PRODUCT_URL_RE), "since": _line(run.get("since"), 40), "error": _clean(run.get("error")) or None},
         "desktop": {"state": _one(desktop.get("state"), DESKTOP_STATES, "stopped"), "since": _line(desktop.get("since"), 40),
@@ -549,9 +550,9 @@ def products(root: Path, *, fresh: bool = False) -> list[dict]:
     return _cached(("products", str(root)), lambda: _products(root), fresh, PRODUCTS_TTL_S)
 
 
-def product_action(root: Path, action: str, slug: str) -> None:
+def product_action(root: Path, action: str, slug: str, *, timeout: float) -> None:
     """``factory showcase <action> <slug> --json`` (the caller has checked the slug against a fresh list; the page reads the list back)."""
     try:
-        _json(root, ["showcase", action], (slug,), timeout=ACTION_TIMEOUT_S)
+        _json(root, ["showcase", action], (slug,), timeout=timeout)
     finally:
         reset()

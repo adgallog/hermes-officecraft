@@ -61,7 +61,7 @@ def test_the_list_is_whitelisted_and_the_read_is_announced(show, world):
     body = world.get(f"{BASE}/products").json()
     assert body["ok"] and body["configured"]
     (p,) = body["products"]
-    assert p["slug"] == "calculadora" and p["canOpen"] and p["copy"] == {"exists": True, "outdated": False, "sizeMb": 210.0}
+    assert p["slug"] == "calculadora" and p["canOpen"] and p["copy"] == {"exists": True, "outdated": False, "locked": False, "sizeMb": 210.0}
     assert "secret" not in p and "folder" not in p and p["run"]["state"] == "stopped" and p["test"]["state"] == "never"
     assert show.calls[-1]["argv"][1:4] == ["showcase", "list", "--json"]
 
@@ -96,7 +96,7 @@ def test_each_action_runs_its_command_with_the_slug_after_the_separator(show, wo
     assert res.status_code == 200 and res.json() == {"ok": True}
     call = show.calls[-1]
     assert call["argv"][1:4] == ["showcase", action, "--json"] and call["argv"][-2:] == ["--", "calculadora"]
-    assert call["timeout"] == _m("factory_panel").ACTION_TIMEOUT_S
+    assert 0 < call["timeout"] <= _m("factory_panel").ACTION_BUDGET_S < 58
 
 
 @pytest.mark.parametrize("body", [{"action": "rm", "product": "calculadora"}, {"action": "start", "product": "../x"},
@@ -143,3 +143,34 @@ def test_without_a_factory_nothing_is_offered(world, monkeypatch, tmp_path):
     assert "products" not in world.get(f"{BASE}/health").json()["reads"]
     assert world.get(f"{BASE}/products").json()["configured"] is False
     assert act(world, "start").json() == {"ok": False, "reason": "factory_missing"}
+
+
+@pytest.mark.parametrize("took,left", [(12.0, 38.0), (51.0, None)])
+def test_the_list_and_the_action_share_one_budget(show, world, monkeypatch, took, left):
+    clock = [1000.0]
+    monkeypatch.setattr(_m("panel_orders").time, "monotonic", lambda: clock[0])
+    inner = _m("factory_panel").RUNNER
+
+    def slow(argv, **kw):
+        answer = inner(argv, **kw)
+        clock[0] += took if argv[2] == "list" else 0
+        return answer
+
+    monkeypatch.setattr(_m("factory_panel"), "RUNNER", slow)
+    body = act(world, "start").json()
+    if left is None:
+        assert body == {"ok": False, "reason": "timeout"} and [c["argv"][2] for c in show.calls] == ["list"]
+    else:
+        assert body == {"ok": True} and show.calls[-1]["timeout"] == left
+
+
+def test_a_locked_copy_is_said(show, world):
+    show.products = [product(copy={"exists": True, "outdated": True, "locked": True, "size_mb": 1})]
+    assert world.get(f"{BASE}/products").json()["products"][0]["copy"]["locked"] is True
+
+
+def test_an_address_is_not_mistaken_for_a_path(show, world):
+    said = "no responde http://127.0.0.1:47100/index.html ni https://github.com/a/b"
+    show.products = [product(run={"state": "failed", "error": said + " en E:\\x\\y.log"})]
+    assert world.get(f"{BASE}/products").json()["products"][0]["run"]["error"] == said + " en …"
+

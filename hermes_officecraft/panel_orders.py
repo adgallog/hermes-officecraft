@@ -310,9 +310,13 @@ def run_product(cmd: ProductIn) -> dict:
             return {"ok": False, "reason": "busy"}
         _product_busy.add(cmd.product)
     try:
+        deadline = time.monotonic() + factory_panel.ACTION_BUDGET_S
         if not any(p["slug"] == cmd.product for p in factory_panel.products(root, fresh=True)):
             return {"ok": False, "reason": "unknown_product"}
-        factory_panel.product_action(root, cmd.action, cmd.product)
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return {"ok": False, "reason": "timeout"}
+        factory_panel.product_action(root, cmd.action, cmd.product, timeout=left)
         return {"ok": True}
     except factory_panel.Unavailable as exc:
         return {"ok": False, "reason": exc.reason, "message": exc.detail}

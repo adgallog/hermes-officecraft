@@ -6,7 +6,7 @@ import { stripComments } from '../../dev/check.mjs'
 import { PRODUCTS_ROUTE } from '../../src/constants.js'
 import {
   DEVICES, PRODUCTS_FAST_MS, PRODUCTS_OPEN_MS, PRODUCTS_SLOW_MS, cardActions, dayOf, deviceScale, frameUrl, githubUrl, isActive, localUrl, productsOn, productsPollMs,
-  productsStatus, testView, toProducts, versionOutdated
+  productsStatus, testElsewhere, testView, toProducts, updateBlocked, versionOutdated
 } from '../../src/core/products.js'
 import { messages } from '../../src/i18n/index.js'
 import { PRODUCTS_CSS } from '../../src/ui/productStyles.js'
@@ -107,6 +107,21 @@ test('the last test, an older version, and the days', () => {
   assert.equal(dayOf(new Date(2026, 11, 30, 23).getTime(), now), 'yesterday')
   assert.equal(dayOf(new Date(2026, 11, 1).getTime(), now), 'date')
   assert.equal(dayOf(null, now), null)
+})
+
+test('no update while the copy is in use, and one test at a time in all', () => {
+  assert.equal(updateBlocked(one()), false, 'copy.locked absent is false')
+  for (const over of [{ copy: { locked: true } }, { test: { state: 'running' } }, { desktop: { state: 'building' } }, { desktop: { state: 'running' } }]) assert.equal(updateBlocked(one(over)), true, JSON.stringify(over))
+  const testing = one({ slug: 'otro', test: { state: 'running' } }), idle = one()
+  assert.equal(testElsewhere([testing, idle], idle), true)
+  assert.equal(testElsewhere([testing, idle], testing), false, 'its own test shows « stop »')
+  assert.equal(testElsewhere([idle], idle), false)
+  assert.match(src('src/ui/ProductsPage.jsx'), /disabled=\{busy \|\| updateBlocked\(p\)\}/)
+  assert.match(src('src/ui/ProductViewer.jsx'), /disabled=\{busy \|\| updateBlocked\(p\)\}/)
+  for (const code of ['es', 'en', 'fr']) {
+    const P = messages[code].ux.products
+    assert.ok(P.updateBlocked && P.browserHint && P.test.oneAtATime, code)
+  }
 })
 
 test('the device frames shrink to fit and are never enlarged', () => {

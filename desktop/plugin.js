@@ -121,7 +121,7 @@ function toProduct(raw) {
     canDesktop: p.canDesktop === true,
     canTest: p.canTest === true,
     whyNot: one(p.whyNot, WHY, null),
-    copy: { exists: copy.exists === true, outdated: copy.outdated === true, sizeMb: num(copy.sizeMb) },
+    copy: { exists: copy.exists === true, outdated: copy.outdated === true, locked: copy.locked === true, sizeMb: num(copy.sizeMb) },
     run: { state: one(run.state, ["stopped", "preparing", "running", "failed"], "stopped"), step: one(run.step, STEPS, null), url: localUrl(run.url), error: str(run.error, 300) || null },
     desktop: { state: one(desktop.state, ["stopped", "building", "running", "failed"], "stopped"), error: str(desktop.error, 300) || null },
     test: {
@@ -154,6 +154,8 @@ function productsPollMs(data, waiting = false) {
   return data?.products?.some(isActive) ? PRODUCTS_OPEN_MS : PRODUCTS_SLOW_MS;
 }
 var versionOutdated = (p) => p.run.state === "running" && p.copy.outdated;
+var updateBlocked = (p) => p.copy.locked || p.test.state === "running" || p.desktop.state === "building" || p.desktop.state === "running";
+var testElsewhere = (products, p) => products.some((x) => x.slug !== p.slug && x.test.state === "running");
 function dayOf(ms3, nowMs) {
   if (ms3 == null) return null;
   const day = (t) => {
@@ -7316,10 +7318,13 @@ var en = {
         problems: (n, d) => `${n} ${n === 1 ? "problem" : "problems"} (tested ${d})`,
         failed: (d) => `The test run ${d} failed`,
         error: "The test could not be completed",
-        old: "· of an earlier version"
+        old: "· of an earlier version",
+        oneAtATime: "Another test is running: the factory runs one at a time."
       },
       outdated: "There is a new version.",
       update: "Update",
+      updateBlocked: "Finish the test or close the program to update.",
+      browserHint: "Open in the browser. In the desktop app, links to other pages only open from there.",
       more: "More options",
       free: {
         plain: "Free up space",
@@ -9547,10 +9552,13 @@ var es = {
         problems: (n, d) => `${n} ${n === 1 ? "problema" : "problemas"} (probado ${d})`,
         failed: (d) => `La prueba de ${d} falló`,
         error: "La prueba no se pudo completar",
-        old: "· de una versión anterior"
+        old: "· de una versión anterior",
+        oneAtATime: "Hay otra prueba en marcha: la fábrica hace una a la vez."
       },
       outdated: "Hay una versión nueva.",
       update: "Actualizar",
+      updateBlocked: "Termina la prueba o cierra el programa para actualizar.",
+      browserHint: "Abrir en el navegador. En la app de escritorio, los enlaces a otras páginas solo se abren desde allí.",
       more: "Más opciones",
       free: {
         plain: "Liberar espacio",
@@ -11779,10 +11787,13 @@ var fr = {
         problems: (n, d) => `${n} ${n === 1 ? "problème" : "problèmes"} (testé ${d})`,
         failed: (d) => `Le test effectué ${d} a échoué`,
         error: "Le test n’a pas pu aller au bout",
-        old: "· d’une version précédente"
+        old: "· d’une version précédente",
+        oneAtATime: "Un autre test est en cours : la fabrique n’en fait qu’un à la fois."
       },
       outdated: "Il y a une nouvelle version.",
       update: "Mettre à jour",
+      updateBlocked: "Terminez le test ou fermez le programme pour mettre à jour.",
+      browserHint: "Ouvrir dans le navigateur. Dans l’application de bureau, les liens vers d’autres pages ne s’ouvrent que là.",
       more: "Plus d’options",
       free: {
         plain: "Libérer de l’espace",
@@ -36099,7 +36110,7 @@ function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose, onOpen
         /* @__PURE__ */ jsx58(Icon, { name: "reload", size: 14 }),
         /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.reload") })
       ] }),
-      /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "browser", disabled: !src, title: t("ux.products.action.browser"), onClick: onBrowser, children: [
+      /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "browser", disabled: !src, title: t("ux.products.browserHint"), onClick: onBrowser, children: [
         /* @__PURE__ */ jsx58(Icon, { name: "ext", size: 14 }),
         /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.action.browser") })
       ] }),
@@ -36110,7 +36121,8 @@ function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose, onOpen
     ] }),
     versionOutdated(p) ? /* @__PURE__ */ jsxs54("div", { className: "oc-pr-note", role: "status", "data-pr-outdated": true, children: [
       /* @__PURE__ */ jsx58("span", { children: t("ux.products.outdated") }),
-      /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy, onClick: onUpdate, children: t("ux.products.update") })
+      /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy || updateBlocked(p), onClick: onUpdate, children: t("ux.products.update") }),
+      updateBlocked(p) ? /* @__PURE__ */ jsx58("span", { "data-pr-locked": true, children: t("ux.products.updateBlocked") }) : null
     ] }) : null,
     desktopish ? /* @__PURE__ */ jsxs54("div", { className: "oc-pr-note", "data-pr-desktopnote": true, children: [
       /* @__PURE__ */ jsx58("span", { children: t("ux.products.desktopNote") }),
@@ -36206,7 +36218,7 @@ function Notice2({ notice, onDismiss, t }) {
     /* @__PURE__ */ jsx59("div", { className: "row", children: /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "dismiss", onClick: onDismiss, children: t("ux.products.dismiss") }) })
   ] });
 }
-function Card2({ p, busy, notice, on, onDismiss, t }) {
+function Card2({ p, busy, testBusy, notice, on, onDismiss, t }) {
   const [sure, setSure] = useState44(false);
   const actions = cardActions(p);
   const muted2 = !p.canOpen && !p.canDesktop && !p.canTest;
@@ -36233,15 +36245,31 @@ function Card2({ p, busy, notice, on, onDismiss, t }) {
     ] }) }) : null,
     p.desktop.state === "running" ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-box", children: /* @__PURE__ */ jsx59("p", { role: "status", children: t("ux.products.desktop.running") }) }) : null,
     p.desktop.state === "failed" ? /* @__PURE__ */ jsx59(Problem, { title: t("ux.products.desktop.failed"), text: p.desktop.error }) : null,
-    versionOutdated(p) ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-box", "data-tone": "wait", "data-pr-outdated": true, children: /* @__PURE__ */ jsxs55("div", { className: "row", children: [
-      /* @__PURE__ */ jsx59("span", { children: t("ux.products.outdated") }),
-      /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy, onClick: () => on("update", p), children: t("ux.products.update") })
-    ] }) }) : null,
+    versionOutdated(p) ? /* @__PURE__ */ jsxs55("div", { className: "oc-pr-box", "data-tone": "wait", "data-pr-outdated": true, children: [
+      /* @__PURE__ */ jsxs55("div", { className: "row", children: [
+        /* @__PURE__ */ jsx59("span", { children: t("ux.products.outdated") }),
+        /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy || updateBlocked(p), onClick: () => on("update", p), children: t("ux.products.update") })
+      ] }),
+      updateBlocked(p) ? /* @__PURE__ */ jsx59("p", { "data-pr-locked": true, children: t("ux.products.updateBlocked") }) : null
+    ] }) : null,
     /* @__PURE__ */ jsx59(Notice2, { notice, onDismiss, t }),
-    actions.length ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-acts", children: actions.map((a) => a === "preparing" ? /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-primary": true, disabled: true, children: t("ux.products.action.preparing") }, a) : /* @__PURE__ */ jsxs55("button", { type: "button", className: "oc-pr-btn", "data-primary": a === "open" ? "" : void 0, "data-pr-act": a, disabled: busy, onClick: () => on(a, p), children: [
-      /* @__PURE__ */ jsx59(Icon, { name: ICON4[a], size: 14 }),
-      t(`ux.products.action.${a === "desktop-stop" && p.desktop.state === "building" ? "desktop-cancel" : a}`)
-    ] }, a)) }) : null,
+    actions.length ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-acts", children: actions.map((a) => a === "preparing" ? /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-primary": true, disabled: true, children: t("ux.products.action.preparing") }, a) : /* @__PURE__ */ jsxs55(
+      "button",
+      {
+        type: "button",
+        className: "oc-pr-btn",
+        "data-primary": a === "open" ? "" : void 0,
+        "data-pr-act": a,
+        disabled: busy || a === "test" && testBusy,
+        title: a === "test" && testBusy ? t("ux.products.test.oneAtATime") : void 0,
+        onClick: () => on(a, p),
+        children: [
+          /* @__PURE__ */ jsx59(Icon, { name: ICON4[a], size: 14 }),
+          t(`ux.products.action.${a === "desktop-stop" && p.desktop.state === "building" ? "desktop-cancel" : a}`)
+        ]
+      },
+      a
+    )) }) : null,
     p.copy.exists ? /* @__PURE__ */ jsxs55("details", { className: "oc-pr-more", onToggle: (e) => {
       if (!e.currentTarget.open) setSure(false);
     }, children: [
@@ -36385,7 +36413,7 @@ function ProductsPage({ ctx }) {
       query.isError ? /* @__PURE__ */ jsx59("p", { className: "fine oc-pr-intro", role: "status", "data-pr-stale": true, children: t("ux.products.stale") }) : null,
       products.length ? /* @__PURE__ */ jsxs55(Fragment33, { children: [
         /* @__PURE__ */ jsx59("p", { className: "oc-pr-intro", children: t("ux.products.intro") }),
-        /* @__PURE__ */ jsx59("ul", { className: "oc-pr-grid", children: products.map((p) => /* @__PURE__ */ jsx59(Card2, { p, busy: Boolean(busy[p.slug]), notice: notices[p.slug], on, onDismiss: () => notify(p.slug, null), t }, p.slug)) })
+        /* @__PURE__ */ jsx59("ul", { className: "oc-pr-grid", children: products.map((p) => /* @__PURE__ */ jsx59(Card2, { p, busy: Boolean(busy[p.slug]), testBusy: testElsewhere(products, p), notice: notices[p.slug], on, onDismiss: () => notify(p.slug, null), t }, p.slug)) })
       ] }) : /* @__PURE__ */ jsx59("p", { className: "ux-empty", "data-pr-empty": true, children: t("ux.products.empty") })
     ] });
   }

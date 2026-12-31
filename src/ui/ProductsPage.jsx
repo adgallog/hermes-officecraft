@@ -2,7 +2,7 @@ import { EmptyState } from '@hermes/plugin-sdk'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { shouldRecheckHealth } from '../core/health.js'
-import { cardActions, dayOf, isActive, productsOn, productsStatus, testView, versionOutdated } from '../core/products.js'
+import { cardActions, dayOf, isActive, productsOn, productsStatus, testElsewhere, testView, updateBlocked, versionOutdated } from '../core/products.js'
 import { openOutside, sendProductAction, useProducts } from '../data/products.js'
 import { useBackendHealth } from '../data/queries.js'
 import { Icon } from './icons.jsx'
@@ -63,7 +63,7 @@ function Notice({ notice, onDismiss, t }) {
   )
 }
 
-function Card({ p, busy, notice, on, onDismiss, t }) {
+function Card({ p, busy, testBusy, notice, on, onDismiss, t }) {
   const [sure, setSure] = useState(false)
   const actions = cardActions(p)
   const muted = !p.canOpen && !p.canDesktop && !p.canTest
@@ -92,8 +92,9 @@ function Card({ p, busy, notice, on, onDismiss, t }) {
         <div className="oc-pr-box" data-tone="wait" data-pr-outdated>
           <div className="row">
             <span>{t('ux.products.outdated')}</span>
-            <button type="button" className="oc-pr-btn" data-pr-act="update" disabled={busy} onClick={() => on('update', p)}>{t('ux.products.update')}</button>
+            <button type="button" className="oc-pr-btn" data-pr-act="update" disabled={busy || updateBlocked(p)} onClick={() => on('update', p)}>{t('ux.products.update')}</button>
           </div>
+          {updateBlocked(p) ? <p data-pr-locked>{t('ux.products.updateBlocked')}</p> : null}
         </div>
       ) : null}
       <Notice notice={notice} onDismiss={onDismiss} t={t} />
@@ -102,7 +103,8 @@ function Card({ p, busy, notice, on, onDismiss, t }) {
           {actions.map(a => (a === 'preparing'
             ? <button key={a} type="button" className="oc-pr-btn" data-primary disabled>{t('ux.products.action.preparing')}</button>
             : (
-              <button key={a} type="button" className="oc-pr-btn" data-primary={a === 'open' ? '' : undefined} data-pr-act={a} disabled={busy} onClick={() => on(a, p)}>
+              <button key={a} type="button" className="oc-pr-btn" data-primary={a === 'open' ? '' : undefined} data-pr-act={a} disabled={busy || (a === 'test' && testBusy)}
+                title={a === 'test' && testBusy ? t('ux.products.test.oneAtATime') : undefined} onClick={() => on(a, p)}>
                 <Icon name={ICON[a]} size={14} />{t(`ux.products.action.${a === 'desktop-stop' && p.desktop.state === 'building' ? 'desktop-cancel' : a}`)}
               </button>
               )))}
@@ -241,7 +243,7 @@ export function ProductsPage({ ctx }) {
           <>
             <p className="oc-pr-intro">{t('ux.products.intro')}</p>
             <ul className="oc-pr-grid">
-              {products.map(p => <Card key={p.slug} p={p} busy={Boolean(busy[p.slug])} notice={notices[p.slug]} on={on} onDismiss={() => notify(p.slug, null)} t={t} />)}
+              {products.map(p => <Card key={p.slug} p={p} busy={Boolean(busy[p.slug])} testBusy={testElsewhere(products, p)} notice={notices[p.slug]} on={on} onDismiss={() => notify(p.slug, null)} t={t} />)}
             </ul>
           </>
         ) : <p className="ux-empty" data-pr-empty>{t('ux.products.empty')}</p>}

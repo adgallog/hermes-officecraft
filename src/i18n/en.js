@@ -1922,10 +1922,13 @@ export const en = {
         problems: (n, d) => `${n} ${n === 1 ? 'problem' : 'problems'} (tested ${d})`,
         failed: d => `The test run ${d} failed`,
         error: 'The test could not be completed',
-        old: '· of an earlier version'
+        old: '· of an earlier version',
+        oneAtATime: 'Another test is running: the factory runs one at a time.'
       },
       outdated: 'There is a new version.',
       update: 'Update',
+      updateBlocked: 'Finish the test or close the program to update.',
+      browserHint: 'Open in the browser. In the desktop app, links to other pages only open from there.',
       more: 'More options',
       free: {
         plain: 'Free up space',

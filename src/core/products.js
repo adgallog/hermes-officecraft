@@ -55,7 +55,7 @@ function toProduct(raw) {
     canDesktop: p.canDesktop === true,
     canTest: p.canTest === true,
     whyNot: one(p.whyNot, WHY, null),
-    copy: { exists: copy.exists === true, outdated: copy.outdated === true, sizeMb: num(copy.sizeMb) },
+    copy: { exists: copy.exists === true, outdated: copy.outdated === true, locked: copy.locked === true, sizeMb: num(copy.sizeMb) },
     run: { state: one(run.state, ['stopped', 'preparing', 'running', 'failed'], 'stopped'), step: one(run.step, STEPS, null), url: localUrl(run.url), error: str(run.error, 300) || null },
     desktop: { state: one(desktop.state, ['stopped', 'building', 'running', 'failed'], 'stopped'), error: str(desktop.error, 300) || null },
     test: {
@@ -98,6 +98,12 @@ export function productsPollMs(data, waiting = false) {
 
 /** The open product is an older version than the one the factory has now. */
 export const versionOutdated = p => p.run.state === 'running' && p.copy.outdated
+
+/** A test or the program uses the copy (or the factory says so): it cannot be renewed, so « Update » would open the old version again. */
+export const updateBlocked = p => p.copy.locked || p.test.state === 'running' || p.desktop.state === 'building' || p.desktop.state === 'running'
+
+/** The factory runs one test at a time in all: another product's test is in course. */
+export const testElsewhere = (products, p) => products.some(x => x.slug !== p.slug && x.test.state === 'running')
 
 /** `today` / `yesterday` / `date` (local calendar days), or `null` without a time. */
 export function dayOf(ms, nowMs) {
