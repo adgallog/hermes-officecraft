@@ -8,9 +8,11 @@ export const fr = {
   navPanel: 'Panneau',
   navWork: 'En cours',
   navLearn: 'Apprentissage',
+  navProducts: 'Produits',
   palettePanel: 'Ouvrir le Panneau',
   paletteWork: 'Ouvrir En cours',
   paletteLearn: 'Ouvrir Apprentissage',
+  paletteProducts: 'Ouvrir Produits',
   title: 'Officecraft',
   loading: 'Chargement des agents…',
   emptyTitle: 'Aucun agent pour l’instant',
@@ -1868,6 +1870,94 @@ export const fr = {
       last: ago => `dernière ${ago}`,
       kind: { crash: 'Plantage', timeout: 'Délai dépassé', protocol: 'Protocole', gave_up: 'Abandonnée', blocked: 'Bloquée', alert: 'Alerte' },
       undoneKind: { gave_up: 'Abandonnée', blocked_long: 'Bloquée depuis plus de 24 h', rejected_gate: 'Porte rejetée' }
+    },
+    products: {
+      viewer: n => `${n}, en cours d’utilisation`,
+      intro: 'Ce que la fabrique a construit. Ouvrez-le et utilisez-le ici : on travaille sur une copie, le produit n’est pas touché.',
+      loading: 'Recherche des produits de la fabrique…',
+      empty: 'La fabrique n’a pas encore de produits.',
+      stale: 'Dernière bonne lecture affichée : la fabrique n’a pas répondu à temps.',
+      restart: 'La page s’active quand Hermes redémarre son serveur (cela se fait tout seul quand aucun agent ne travaille).',
+      noFactory: 'Aucune fabrique n’est configurée, il n’y a donc aucun produit à montrer ici.',
+      unavailable: {
+        title: 'Impossible de montrer les produits',
+        missing: 'Le programme de la fabrique est introuvable dans son dossier. Installez-le (ou réparez-le) puis revenez sur cette page.',
+        version: 'Votre version de la fabrique ne sait pas encore ouvrir les produits. Mettez-la à jour puis revenez sur cette page.',
+        timeout: 'La fabrique a mis trop de temps à répondre. Nouvel essai dans quelques secondes.',
+        failed: 'La fabrique n’a pas pu répondre. Nouvel essai dans quelques secondes.'
+      },
+      kind: { app: 'Application', game: 'Jeu', data: 'Rapport de données', video: 'Vidéo' },
+      platform: { web: 'Web (ordinateur et téléphone)', desktop: 'Programme de bureau', vertical: 'Vidéo verticale', horizontal: 'Vidéo horizontale' },
+      status: { active: 'Actif', paused: 'En pause', cancelled: 'Annulé', done: 'Terminé' },
+      why: {
+        no_code: 'Rien n’est encore construit à ouvrir.',
+        cancelled: 'Il a été annulé avant d’être construit.',
+        no_web: 'Il n’a pas de version web à ouvrir ici.',
+        video: 'Les vidéos ne s’ouvrent pas encore d’ici.',
+        other: 'Impossible de l’ouvrir pour le moment.'
+      },
+      day: { today: 'aujourd’hui', yesterday: 'hier', on: d => `le ${d}` },
+      version: d => `Dernière version : ${d}`,
+      opened: 'Ouvert',
+      opening: 'Préparation',
+      action: {
+        open: 'Ouvrir', preparing: 'Préparation…', browser: 'Ouvrir dans le navigateur', close: 'Fermer', test: 'Tester', 'test-stop': 'Arrêter le test',
+        desktop: 'Ouvrir comme programme', 'desktop-stop': 'Fermer le programme', 'desktop-cancel': 'Annuler la compilation', github: 'Voir sur GitHub'
+      },
+      step: {
+        wait: 'Préparation…',
+        copy: 'Copie…',
+        install: 'Installation des pièces (la première fois prend quelques minutes)…',
+        build: 'Construction…',
+        start: 'Démarrage…'
+      },
+      failed: 'Impossible de l’ouvrir',
+      desktop: {
+        building: 'Compilation du programme (la première fois prend plusieurs minutes)…',
+        running: 'Le programme est ouvert sur votre ordinateur.',
+        failed: 'Impossible de l’ouvrir comme programme'
+      },
+      test: {
+        never: 'Jamais testé',
+        running: 'Test en cours… cela peut prendre plusieurs minutes',
+        passed: d => `Testé ${d}, tout va bien`,
+        problems: (n, d) => `${n} ${n === 1 ? 'problème' : 'problèmes'} (testé ${d})`,
+        failed: d => `Le test effectué ${d} a échoué`,
+        error: 'Le test n’a pas pu aller au bout',
+        old: '· d’une version précédente'
+      },
+      outdated: 'Il y a une nouvelle version.',
+      update: 'Mettre à jour',
+      more: 'Plus d’options',
+      free: {
+        plain: 'Libérer de l’espace',
+        button: mb => `Libérer de l’espace (${mb} Mo)`,
+        ask: 'La copie préparée pour l’utiliser ici est supprimée. Le produit n’est pas touché et la prochaine ouverture sera plus longue.',
+        yes: 'Oui, libérer',
+        no: 'Non',
+        busy: 'Fermez-le d’abord.'
+      },
+      back: 'Retour',
+      devices: 'Taille d’écran',
+      device: { pc: 'Ordinateur', tablet: 'Tablette', phone: 'Téléphone' },
+      reload: 'Recharger',
+      desktopNote: 'Vue web : la zone de notification, les alertes et les raccourcis ne marchent qu’avec « Ouvrir comme programme ».',
+      closed: 'Le produit est fermé.',
+      openAgain: 'Rouvrir',
+      badUrl: 'La fabrique a donné une adresse qui ne peut pas être montrée ici.',
+      noBrowser: 'Impossible d’ouvrir le navigateur. Copiez cette adresse :',
+      dismiss: 'Compris',
+      err: {
+        busy: 'L’action précédente est encore en cours. Attendez un instant.',
+        unknown_product: 'La fabrique n’a plus ce produit.',
+        factory_missing: 'Aucune fabrique n’est configurée.',
+        missing: 'Le programme de la fabrique est introuvable.',
+        version: 'Votre version de la fabrique ne sait pas encore faire cela. Mettez-la à jour.',
+        timeout: 'La fabrique a mis trop de temps à répondre : c’est peut-être fait.',
+        failed: 'La fabrique n’a pas pu le faire.',
+        bad_output: 'La fabrique a répondu quelque chose d’illisible.',
+        unreachable: 'Impossible de joindre Hermes. Réessayez.'
+      }
     },
     learn: {
       region: 'Apprentissage : comment chaque agent de l\'usine apprend, et ce que tu décides',

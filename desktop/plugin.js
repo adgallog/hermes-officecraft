@@ -9,6 +9,7 @@ var ROUTE = "/officecraft";
 var PANEL_ROUTE = "/panel-officecraft";
 var WORK_ROUTE = "/en-curso-officecraft";
 var LEARN_ROUTE = "/aprendizaje-officecraft";
+var PRODUCTS_ROUTE = "/productos-officecraft";
 
 // src/core/locale.js
 var SUPPORTED_LOCALES = Object.freeze(["en", "fr", "es"]);
@@ -34,6 +35,152 @@ function resolveLocale(pref, appLocale2, systemLocales2 = []) {
     if (fromSystem) return fromSystem;
   }
   return DEFAULT_LOCALE;
+}
+
+// src/core/health.js
+var HEALTH_RETRY_MS = 3e4;
+var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
+function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
+  if (!healthData?.present || !liveError) return false;
+  if (healthFailure(liveError).reason !== "wrong_profile") return false;
+  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS);
+}
+var HOME_PROFILE = "jaguar";
+var HOME_PROFILE_LABEL = "Jaguar";
+async function goHome(host11, ctx) {
+  try {
+    if (typeof host11?.newChat === "function") {
+      await host11.newChat(HOME_PROFILE);
+      return "switched";
+    }
+  } catch {
+  }
+  try {
+    if (typeof ctx?.runAction !== "function") return "refused";
+    const out = await ctx.runAction("nav.profiles");
+    return out?.ok !== false ? "opened" : "refused";
+  } catch {
+    return "refused";
+  }
+}
+var WRONG_PROFILE_RETRY_MS = 5e3;
+var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
+var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return "";
+  }
+})();
+function healthFailure(err) {
+  const status2 = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
+  const wrong = status2 === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
+  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
+}
+
+// src/core/products.js
+var PRODUCTS_FAST_MS = 2e3;
+var PRODUCTS_SLOW_MS = 3e4;
+var STEPS = Object.freeze(["copy", "install", "build", "start"]);
+var DEVICES = Object.freeze({ pc: null, tablet: Object.freeze({ w: 768, h: 1024 }), phone: Object.freeze({ w: 390, h: 844 }) });
+var BEZEL = 10;
+var LOCAL_URL = /^http:\/\/127\.0\.0\.1:471\d\d\/$/;
+var GITHUB_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/;
+var SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+var WHY = ["no_code", "cancelled", "no_web", "video"];
+var localUrl = (v) => typeof v === "string" && !/\s/.test(v) && LOCAL_URL.test(v) ? v : null;
+var githubUrl = (v) => typeof v === "string" && !/\s/.test(v) && GITHUB_URL.test(v) ? v : null;
+function frameUrl(url, appOrigin2) {
+  const ok = localUrl(url);
+  return ok && new URL(ok).origin !== appOrigin2 ? ok : null;
+}
+var productsOn = (health) => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes("products");
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str = (v, max = 200) => typeof v === "string" ? v.slice(0, max) : "";
+var one = (v, allowed, fallback) => allowed.includes(v) ? v : fallback;
+var when = (v) => {
+  const ms3 = typeof v === "string" && v ? Date.parse(v) : NaN;
+  return Number.isFinite(ms3) ? ms3 : null;
+};
+var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+function toProduct(raw) {
+  const p = obj(raw);
+  if (typeof p.slug !== "string" || !SLUG.test(p.slug)) return null;
+  const copy = obj(p.copy), run = obj(p.run), desktop = obj(p.desktop), test = obj(p.test);
+  return {
+    slug: p.slug,
+    name: str(p.name, 80) || p.slug,
+    kind: str(p.kind, 20),
+    platforms: (Array.isArray(p.platforms) ? p.platforms : []).filter((x) => typeof x === "string").slice(0, 8),
+    status: str(p.status, 20),
+    commit: str(p.commit, 40),
+    versionMs: when(p.commitDate),
+    repoUrl: githubUrl(p.repoUrl),
+    canOpen: p.canOpen === true,
+    canDesktop: p.canDesktop === true,
+    canTest: p.canTest === true,
+    whyNot: one(p.whyNot, WHY, null),
+    copy: { exists: copy.exists === true, outdated: copy.outdated === true, sizeMb: num(copy.sizeMb) },
+    run: { state: one(run.state, ["stopped", "preparing", "running", "failed"], "stopped"), step: one(run.step, STEPS, null), url: localUrl(run.url), error: str(run.error, 300) || null },
+    desktop: { state: one(desktop.state, ["stopped", "building", "running", "failed"], "stopped"), error: str(desktop.error, 300) || null },
+    test: {
+      state: one(test.state, ["never", "running", "passed", "failed", "error"], "never"),
+      commit: str(test.commit, 40),
+      atMs: when(test.finishedAt) ?? when(test.since),
+      problems: (Array.isArray(test.problems) ? test.problems : []).slice(0, 30).map((x) => ({ check: str(obj(x).check, 40), message: str(obj(x).message, 400) })).filter((x) => x.check || x.message)
+    }
+  };
+}
+function toProducts(body) {
+  const b = obj(body);
+  if (b.configured === false) return { ok: true, configured: false, reason: null, products: [] };
+  if (b.ok !== true || !Array.isArray(b.products)) return { ok: false, configured: true, reason: str(b.reason, 40) || "failed", products: [] };
+  return { ok: true, configured: true, reason: null, products: b.products.map(toProduct).filter(Boolean) };
+}
+function productsStatus({ health, error = null, data = null }) {
+  if (!health) return "loading";
+  if (health.reason === "wrong_profile") return "wrong_profile";
+  if (!health.present) return "unreachable";
+  if (!productsOn(health)) return health.reads?.includes("factory") ? "restart" : "nofactory";
+  if (data) return data.configured ? "ready" : "nofactory";
+  if (error) return !error.reason && healthFailure(error).reason === "wrong_profile" ? "restart" : "unavailable";
+  return "loading";
+}
+var isActive = (p) => p.run.state === "preparing" || p.run.state === "running" || p.desktop.state === "building" || p.desktop.state === "running" || p.test.state === "running";
+var productsPollMs = (data, waiting = false) => waiting || data?.products?.some(isActive) ? PRODUCTS_FAST_MS : PRODUCTS_SLOW_MS;
+var versionOutdated = (p) => p.run.state === "running" && p.copy.outdated;
+function dayOf(ms3, nowMs) {
+  if (ms3 == null) return null;
+  const day = (t) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
+  };
+  const diff = day(nowMs) - day(ms3);
+  return diff <= 0 ? "today" : diff === 1 ? "yesterday" : "date";
+}
+function testView(p) {
+  const { state: state2, commit, atMs, problems } = p.test;
+  return { state: state2, atMs, problems, old: state2 !== "never" && state2 !== "running" && Boolean(commit && p.commit) && commit !== p.commit };
+}
+function cardActions(p) {
+  const out = [];
+  const run = p.run.state, desk2 = p.desktop.state;
+  if (p.canOpen) {
+    out.push(run === "preparing" ? "preparing" : "open");
+    if (run !== "preparing") out.push("browser");
+  }
+  if (run === "running" || run === "preparing") out.push("close");
+  if (p.test.state === "running") out.push("test-stop");
+  else if (p.canTest) out.push("test");
+  if (desk2 === "running" || desk2 === "building") out.push("desktop-stop");
+  else if (p.canDesktop) out.push("desktop");
+  if (p.repoUrl) out.push("github");
+  return out;
+}
+function deviceScale(device, availW, availH) {
+  const d = DEVICES[device];
+  if (!d || !(availW > 0) || !(availH > 0)) return 1;
+  return Math.min(1, availW / (d.w + BEZEL * 2), availH / (d.h + BEZEL * 2));
 }
 
 // src/core/translate.js
@@ -69,10 +216,10 @@ var REQUESTS_MAX = 50;
 var COMMAND_MAX_LINES = 12;
 var COMMAND_MAX_CHARS = 1200;
 var COMMAND_CUT_MARK = " …";
-var str = (v) => typeof v === "string" ? v : "";
-var oneLine = (s) => str(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+var str2 = (v) => typeof v === "string" ? v : "";
+var oneLine = (s) => str2(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 function cleanCommand(value) {
-  const all = str(value).replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/\p{Cf}/gu, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
+  const all = str2(value).replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/\p{Cf}/gu, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
   let text5 = all;
   const lines = text5.split("\n");
   if (lines.length > COMMAND_MAX_LINES) text5 = lines.slice(0, COMMAND_MAX_LINES).join("\n");
@@ -81,16 +228,16 @@ function cleanCommand(value) {
   return { text: cut4 ? text5.trimEnd() + COMMAND_CUT_MARK : text5, cut: cut4 };
 }
 function commandLine(command) {
-  const lines = str(command).split("\n").map((line2) => line2.trim()).filter(Boolean);
+  const lines = str2(command).split("\n").map((line2) => line2.trim()).filter(Boolean);
   if (!lines.length) return "";
   return lines.length > 1 && !lines[0].endsWith(COMMAND_CUT_MARK) ? lines[0] + COMMAND_CUT_MARK : lines[0];
 }
 function commandPanel(req, choice) {
   if (!CHOICES.includes(choice) || !choiceConfirms(choice)) return null;
-  const text5 = str(req?.command);
+  const text5 = str2(req?.command);
   return { text: text5, cut: Boolean(text5) && req?.commandCut === true, missing: !text5 };
 }
-var denyOnly = (req) => !str(req?.command) ? "missing" : req?.commandCut === true ? "cut" : null;
+var denyOnly = (req) => !str2(req?.command) ? "missing" : req?.commandCut === true ? "cut" : null;
 function readToEnd(box2) {
   const top = Number(box2?.scrollTop), view = Number(box2?.clientHeight), all = Number(box2?.scrollHeight);
   if (![top, view, all].every(Number.isFinite) || view <= 0) return false;
@@ -111,10 +258,10 @@ function choicesOf(raw) {
   allowed.add("deny");
   return CHOICES.filter((c) => allowed.has(c));
 }
-var requestIdOf = (raw) => str(raw?.request_id).trim() || str(raw?.prompt_id).trim();
+var requestIdOf = (raw) => str2(raw?.request_id).trim() || str2(raw?.prompt_id).trim();
 function normalizeRequest(raw, { sessionId, profile = "", nowMs = 0 } = {}) {
   if (!raw || typeof raw !== "object") return null;
-  const sid = str(sessionId).trim();
+  const sid = str2(sessionId).trim();
   const rid = requestIdOf(raw);
   if (!sid || !rid) return null;
   const command = cleanCommand(raw.command);
@@ -151,7 +298,7 @@ function approvalsReducer(state2, action) {
       return { ...state2, byKey: by4 };
     }
     case "snapshot": {
-      const sid = str(action.sessionId);
+      const sid = str2(action.sessionId);
       const rows2 = Array.isArray(action.rows) ? action.rows : [];
       const seen = /* @__PURE__ */ new Set();
       for (const row of rows2) {
@@ -165,7 +312,7 @@ function approvalsReducer(state2, action) {
       return { ...state2, byKey: capRequests(by4), unreadable: dropKey(state2.unreadable, sid) };
     }
     case "unreadable": {
-      const sid = str(action.sessionId);
+      const sid = str2(action.sessionId);
       if (action.gone) {
         for (const key of Object.keys(by4)) if (by4[key].sessionId === sid) delete by4[key];
         return { ...state2, byKey: by4, unreadable: dropKey(state2.unreadable, sid) };
@@ -192,9 +339,9 @@ function capUnreadable(flags) {
   return Object.fromEntries(keys.slice(keys.length - UNREADABLE_MAX).map((k) => [k, flags[k]]));
 }
 var keepCommand = (r, known2) => r.command || !known2.command ? r : { ...r, command: known2.command, commandCut: known2.commandCut, choices: known2.choices };
-function dropKey(obj, key) {
-  if (!(key in obj)) return obj;
-  const next = { ...obj };
+function dropKey(obj2, key) {
+  if (!(key in obj2)) return obj2;
+  const next = { ...obj2 };
   delete next[key];
   return next;
 }
@@ -228,11 +375,11 @@ function readLiveSessions(data) {
   const waiting = [];
   const titles = {};
   for (const row of rows2) {
-    const id = str(row?.id).trim();
+    const id = str2(row?.id).trim();
     if (!id) continue;
     ids.push(id);
     if (row.status === "waiting") waiting.push(id);
-    if (str(row.title).trim()) titles[id] = row.title;
+    if (str2(row.title).trim()) titles[id] = row.title;
   }
   return { ids, waiting, titles };
 }
@@ -748,9 +895,9 @@ var projectAt = (ox, oy, x, y, z = 0) => [ox + (x - y) * TW2, oy + (x + y) * TH2
 var STRIP_PITCH = 3.9;
 
 // src/scene/util.js
-function hash(str4) {
+function hash(str5) {
   let h = 2166136261;
-  for (const ch of str4) {
+  for (const ch of str5) {
     h ^= ch.codePointAt(0);
     h = Math.imul(h, 16777619);
   }
@@ -2100,10 +2247,10 @@ function parseModelOptions(payload) {
     const models = [];
     const ids = /* @__PURE__ */ new Set();
     for (const m of Array.isArray(r.models) ? r.models : []) {
-      const one2 = readModel(m, r.pricing);
-      if (one2 && !ids.has(one2.id)) {
-        ids.add(one2.id);
-        models.push(one2);
+      const one3 = readModel(m, r.pricing);
+      if (one3 && !ids.has(one3.id)) {
+        ids.add(one3.id);
+        models.push(one3);
       }
     }
     providers.push({ slug: slug2, name: cleanName(r.name, slug2), ready: r.authenticated !== false, current: r.is_current === true, models });
@@ -2188,7 +2335,7 @@ var readRoute = (r) => ({
   provider: reportedName(r?.provider),
   model: reportedName(r?.model)
 });
-var num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+var num2 = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 var clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 var SEAT_WHY = Object.freeze(["relay", "instruction"]);
 function pairsAreSound(pairs) {
@@ -2207,20 +2354,20 @@ function toLlm(body) {
   const sp = body.spend && typeof body.spend === "object" ? body.spend : {};
   const route = body.route && typeof body.route === "object" ? { provider: reportedName(body.route.provider) ?? "", model: reportedName(body.route.model) ?? "", priced: body.route.priced === true } : null;
   const fiches = body.fiches && typeof body.fiches === "object" ? body.fiches : {};
-  const decor = fiches.decor && typeof fiches.decor === "object" && fiches.decor.fiche ? { fiche: fiches.decor.fiche, style: String(fiches.decor.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decor.at, 0), model: reportedName(fiches.decor.model) ?? "" } : null;
-  const decorPending = fiches.decorPending && typeof fiches.decorPending === "object" && fiches.decorPending.fiche ? { fiche: fiches.decorPending.fiche, style: String(fiches.decorPending.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decorPending.at, 0) } : null;
+  const decor = fiches.decor && typeof fiches.decor === "object" && fiches.decor.fiche ? { fiche: fiches.decor.fiche, style: String(fiches.decor.style ?? "").slice(0, STYLE_MAX), at: num2(fiches.decor.at, 0), model: reportedName(fiches.decor.model) ?? "" } : null;
+  const decorPending = fiches.decorPending && typeof fiches.decorPending === "object" && fiches.decorPending.fiche ? { fiche: fiches.decorPending.fiche, style: String(fiches.decorPending.style ?? "").slice(0, STYLE_MAX), at: num2(fiches.decorPending.at, 0) } : null;
   const outfits = dict();
   for (const [name5, e] of Object.entries(fiches.outfits && typeof fiches.outfits === "object" ? fiches.outfits : {})) {
-    if (e && typeof e === "object" && typeof e.role === "string") outfits[name5] = { role: e.role, at: num(e.at, 0) };
+    if (e && typeof e === "object" && typeof e.role === "string") outfits[name5] = { role: e.role, at: num2(e.at, 0) };
   }
   const art = {};
   const HEX4 = /^#[0-9a-f]{6}$/;
   for (const [key, e] of Object.entries(fiches.art && typeof fiches.art === "object" ? fiches.art : {})) {
     const p = e && typeof e === "object" ? e.poster : null;
-    if (p && MOTIFS.includes(p.motif) && HEX4.test(p.sky) && HEX4.test(p.accent)) art[key] = { poster: { motif: p.motif, sky: p.sky, accent: p.accent }, at: num(e.at, 0) };
+    if (p && MOTIFS.includes(p.motif) && HEX4.test(p.sky) && HEX4.test(p.accent)) art[key] = { poster: { motif: p.motif, sky: p.sky, accent: p.accent }, at: num2(e.at, 0) };
   }
   const sf = fiches.seating && typeof fiches.seating === "object" ? fiches.seating : null;
-  const seating = sf && Array.isArray(sf.pairs) && pairsAreSound(sf.pairs) ? { pairs: sf.pairs.map((p) => ({ a: p.a, b: p.b, why: p.why })), at: num(sf.at, 0), instructions: String(sf.instructions ?? "").slice(0, INSTR_MAX) } : null;
+  const seating = sf && Array.isArray(sf.pairs) && pairsAreSound(sf.pairs) ? { pairs: sf.pairs.map((p) => ({ a: p.a, b: p.b, why: p.why })), at: num2(sf.at, 0), instructions: String(sf.instructions ?? "").slice(0, INSTR_MAX) } : null;
   const thoughts = (Array.isArray(fiches.thoughts) ? fiches.thoughts : []).filter((t) => t && typeof t.name === "string" && isThought(t.text)).map((t) => ({ name: t.name, text: t.text }));
   const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
   const picked = body.settings.models && typeof body.settings.models === "object" ? body.settings.models : {};
@@ -2228,7 +2375,7 @@ function toLlm(body) {
   const routesIn = body.routes && typeof body.routes === "object" ? body.routes : {};
   const lanes = Object.fromEntries(LLM_LANES.map((l) => {
     const e = lanesIn[l] && typeof lanesIn[l] === "object" ? lanesIn[l] : {};
-    const b = e.busy && typeof e.busy === "object" && typeof e.busy.feature === "string" ? { feature: e.busy.feature, since: num(e.busy.since, 0) } : null;
+    const b = e.busy && typeof e.busy === "object" && typeof e.busy.feature === "string" ? { feature: e.busy.feature, since: num2(e.busy.since, 0) } : null;
     return [l, { ...readRoute(e), task: typeof e.task === "string" ? e.task : null, priced: typeof e.priced === "boolean" ? e.priced : null, busy: b }];
   }));
   const routes = Object.fromEntries(Object.keys(LLM_LANE_OF).filter((f) => routesIn[f] && typeof routesIn[f] === "object").map((f) => [f, { lane: LLM_LANE_OF[f], ...readRoute(routesIn[f]) }]));
@@ -2240,16 +2387,16 @@ function toLlm(body) {
     routes,
     settings: {
       features: Object.fromEntries(LLM_ALL.map((f) => [f, on[f] === true])),
-      capUsd: clamp(num(body.settings.capUsd, 1), 0, CAP_USD_MAX),
-      callCap: clamp(Math.trunc(num(body.settings.callCap, 300)), 0, CALL_CAP_MAX),
+      capUsd: clamp(num2(body.settings.capUsd, 1), 0, CAP_USD_MAX),
+      callCap: clamp(Math.trunc(num2(body.settings.callCap, 300)), 0, CALL_CAP_MAX),
       models: { strong: cleanModelPick(picked.strong), light: cleanModelPick(picked.light) }
     },
-    spend: { month: String(sp.month ?? ""), usd: num(sp.usd), calls: Math.trunc(num(sp.calls)), unpriced: Math.trunc(num(sp.unpriced)) },
+    spend: { month: String(sp.month ?? ""), usd: num2(sp.usd), calls: Math.trunc(num2(sp.calls)), unpriced: Math.trunc(num2(sp.unpriced)) },
     route,
     fiches: { decor, decorPending, outfits, art, seating, thoughts },
     costs: Object.fromEntries(LLM_ALL.map((f) => [f, { lastUsd: costs[f] && Number.isFinite(costs[f].lastUsd) ? costs[f].lastUsd : null, status: costs[f] && typeof costs[f].status === "string" ? costs[f].status : null }])),
     // the drafts the agent half keeps for a closed window (id, when, the bot a revision is about): never their content
-    pending: Object.fromEntries(LLM_USEFUL.filter((f) => body.pending?.[f] && typeof body.pending[f] === "object" && typeof body.pending[f].id === "string").map((f) => [f, { id: body.pending[f].id, at: num(body.pending[f].at, 0), target: typeof body.pending[f].target === "string" ? body.pending[f].target : null }]))
+    pending: Object.fromEntries(LLM_USEFUL.filter((f) => body.pending?.[f] && typeof body.pending[f] === "object" && typeof body.pending[f].id === "string").map((f) => [f, { id: body.pending[f].id, at: num2(body.pending[f].at, 0), target: typeof body.pending[f].target === "string" ? body.pending[f].target : null }]))
   };
 }
 function capReached(state2, feature) {
@@ -2299,8 +2446,8 @@ function settingsBody(state2, change = {}) {
   const models = Object.fromEntries(LLM_LANES.map((l) => [l, l in asked ? cleanModelPick(asked[l]) : cleanModelPick(kept2[l])]));
   return {
     features: { ...Object.fromEntries(LLM_FEATURES.map((f) => [f, features[f] === true])), ...useful },
-    capUsd: Math.round(clamp(num(Number(capUsd), state2.settings.capUsd), 0, CAP_USD_MAX) * 100) / 100,
-    callCap: clamp(Math.trunc(num(Number(callCap), state2.settings.callCap)), 0, CALL_CAP_MAX),
+    capUsd: Math.round(clamp(num2(Number(capUsd), state2.settings.capUsd), 0, CAP_USD_MAX) * 100) / 100,
+    callCap: clamp(Math.trunc(num2(Number(callCap), state2.settings.callCap)), 0, CALL_CAP_MAX),
     models
   };
 }
@@ -2671,12 +2818,12 @@ function toRequest(draft, id) {
 function validateRequest(req) {
   const cards = Array.isArray(req?.cards) ? req.cards : [];
   const phases = Array.isArray(req?.phases) ? req.phases : [];
-  const str4 = (v, min, max, multiline2 = false) => typeof v === "string" && v.trim().length >= min && v.length <= max && printable(v, multiline2);
-  if (!str4(req?.goal, 1, MAX_GOAL)) return "invalid";
-  if (phases.length < 1 || phases.length > MAX_PHASES || !phases.every((p) => str4(p?.name, 1, MAX_NAME))) return "invalid";
+  const str5 = (v, min, max, multiline2 = false) => typeof v === "string" && v.trim().length >= min && v.length <= max && printable(v, multiline2);
+  if (!str5(req?.goal, 1, MAX_GOAL)) return "invalid";
+  if (phases.length < 1 || phases.length > MAX_PHASES || !phases.every((p) => str5(p?.name, 1, MAX_NAME))) return "invalid";
   if (cards.length < 1 || cards.length > MAX_CARDS) return "invalid";
   if (Boolean(req.board) === Boolean(req.newBoard)) return "invalid";
-  if (req.newBoard && !(typeof req.newBoard.slug === "string" && req.newBoard.slug.length >= 1 && req.newBoard.slug.length <= 128 && str4(req.newBoard.name, 1, MAX_NAME))) return "invalid";
+  if (req.newBoard && !(typeof req.newBoard.slug === "string" && req.newBoard.slug.length >= 1 && req.newBoard.slug.length <= 128 && str5(req.newBoard.name, 1, MAX_NAME))) return "invalid";
   const refs2 = cards.map((c) => c?.ref);
   if (new Set(refs2).size !== refs2.length) return "invalid";
   for (const c of cards) {
@@ -2691,7 +2838,7 @@ function validateRequest(req) {
     if (c.maxRuntime != null && !(Number.isInteger(c.maxRuntime) && c.maxRuntime >= MIN_RUNTIME && c.maxRuntime <= MAX_RUNTIME)) return "invalid";
     if (c.kind === "guard") {
       if ([c.title, c.assignee, c.model, c.provider, c.body, c.workspace, c.maxRuntime].some((v) => v != null)) return "invalid";
-    } else if (!str4(c.title, 1, MAX_TITLE) || typeof c.assignee !== "string" || !/^[a-z0-9][a-z0-9\-_]{0,63}$/.test(c.assignee) || GUARD_REF_RE.test(c.ref)) return "invalid";
+    } else if (!str5(c.title, 1, MAX_TITLE) || typeof c.assignee !== "string" || !/^[a-z0-9][a-z0-9\-_]{0,63}$/.test(c.assignee) || GUARD_REF_RE.test(c.ref)) return "invalid";
   }
   const byRef = new Map(cards.map((c) => [c.ref, c]));
   const work = cards.filter((c) => c.kind === "card");
@@ -3626,12 +3773,12 @@ function span(seconds, lang4 = "en") {
   if (s >= 3600) return `${Math.floor(s / 3600)}${sp}${w.h}${m ? `${sp}${m}${sp}${w.min}` : ""}`;
   return s >= 60 ? `${Math.floor(s / 60)}${sp}${w.min}` : `${s}${sp}${w.s}`;
 }
-var num2 = (value, lang4) => {
+var num3 = (value, lang4) => {
   const tie = isNum(value) && Number.isInteger(value * 8) && !Number.isInteger(value * 4);
   const n = !isNum(value) ? 0 : tie ? (Math.floor(value * 100) + (Math.floor(value * 100) % 2 ? 1 : 0)) / 100 : Number(value.toFixed(2));
   return n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").replace(".", (WORDS[lang4] || WORDS.en).dec);
 };
-var money = (value, lang4) => (WORDS[lang4] || WORDS.en).dollar.replace("{}", num2(value, lang4)).replace(/ /g, lang4 !== "en" ? NBSP : " ");
+var money = (value, lang4) => (WORDS[lang4] || WORDS.en).dollar.replace("{}", num3(value, lang4)).replace(/ /g, lang4 !== "en" ? NBSP : " ");
 var int = (value, dflt = 0, top = 1e6) => isNum(value) ? Math.min(Math.max(Math.trunc(value), 0), top) : dflt;
 var age = (fact, now) => isNum(fact.since) && isNum(now) ? Math.max(now - fact.since, 0) : null;
 function cleanFact(fact) {
@@ -3934,7 +4081,7 @@ function testState(answer, nowMs) {
   return { kind: "error", reason };
 }
 var cooldownUntil = (nowMs) => nowMs + TEST_WAIT_S * 1e3;
-function testView(state2, nowMs, coolUntil = 0) {
+function testView2(state2, nowMs, coolUntil = 0) {
   if (state2?.kind === "sending") return { busy: true, disabled: true, line: null };
   const wait = Math.max(state2?.kind === "wait" ? state2.until : 0, coolUntil) - nowMs;
   const waiting = wait > 0;
@@ -4089,14 +4236,14 @@ function formatRelative(targetMs, nowMs, locale) {
 }
 
 // src/core/util.js
-var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num4 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 var count = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
-var str2 = (v) => typeof v === "string" ? v : "";
+var str3 = (v) => typeof v === "string" ? v : "";
 var trimmed = (v) => typeof v === "string" ? v.trim() : "";
 var lastTouch = (t) => Math.max(t.completedMs || 0, t.startedMs || 0, t.createdMs || 0);
-var oneLine2 = (v) => str2(v).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+var oneLine2 = (v) => str3(v).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 function cutWords(text5, max) {
-  const chars2 = [...str2(text5)];
+  const chars2 = [...str3(text5)];
   if (chars2.length <= max) return chars2.join("");
   let head2 = chars2.slice(0, max - 1);
   if (chars2[max - 1] !== " " && head2.lastIndexOf(" ") >= Math.floor(max / 2)) head2 = head2.slice(0, head2.lastIndexOf(" "));
@@ -4108,27 +4255,27 @@ var RECENT_SKILL_MS = 7 * 864e5;
 var OWN_SKILLS_MAX = 40;
 var DESCRIPTION_MAX3 = 280;
 function toSkill(raw) {
-  const name5 = str2(raw?.name).trim();
+  const name5 = str3(raw?.name).trim();
   if (!name5) return null;
   return {
     name: name5,
-    category: str2(raw?.category).trim(),
-    tags: (Array.isArray(raw?.tags) ? raw.tags : []).map(str2).map((x) => x.trim()).filter(Boolean).slice(0, 8)
+    category: str3(raw?.category).trim(),
+    tags: (Array.isArray(raw?.tags) ? raw.tags : []).map(str3).map((x) => x.trim()).filter(Boolean).slice(0, 8)
   };
 }
 function toSession(raw) {
   if (!raw || typeof raw !== "object") return null;
-  return { title: str2(raw.title), lastActiveMs: toMs(raw.last_active), source: str2(raw.source) };
+  return { title: str3(raw.title), lastActiveMs: toMs(raw.last_active), source: str3(raw.source) };
 }
 function toNonEmptySession(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const id = str2(raw.id).trim().slice(0, 200);
-  const messages2 = num3(raw.message_count);
+  const id = str3(raw.id).trim().slice(0, 200);
+  const messages2 = num4(raw.message_count);
   if (!id || messages2 == null || messages2 <= 0) return null;
-  return { id, title: str2(raw.title).trim().slice(0, 300), lastActiveMs: toMs(raw.last_active), messages: Math.floor(messages2) };
+  return { id, title: str3(raw.title).trim().slice(0, 300), lastActiveMs: toMs(raw.last_active), messages: Math.floor(messages2) };
 }
 function toHistoryProfile(raw) {
-  const name5 = str2(raw?.name).trim();
+  const name5 = str3(raw?.name).trim();
   if (!name5) return null;
   const sk = raw?.skills && typeof raw.skills === "object" ? raw.skills : {};
   const ownRaw = Array.isArray(sk.own) ? sk.own : (Array.isArray(sk.names) ? sk.names : []).map((name6) => ({ name: name6 }));
@@ -4136,41 +4283,41 @@ function toHistoryProfile(raw) {
   const stats = raw?.stats && typeof raw.stats === "object" ? raw.stats : {};
   return {
     name: name5,
-    description: str2(raw.description).trim().slice(0, DESCRIPTION_MAX3),
+    description: str3(raw.description).trim().slice(0, DESCRIPTION_MAX3),
     skills: {
       own,
-      count: num3(sk.count) ?? 0,
-      enabled: num3(sk.enabled) ?? 0,
-      disabled: num3(sk.disabled) ?? 0,
-      recent: (Array.isArray(sk.recent) ? sk.recent : []).map((r) => ({ name: str2(r?.name), mtimeMs: toMs(r?.mtime) })).filter((r) => r.name && r.mtimeMs != null)
+      count: num4(sk.count) ?? 0,
+      enabled: num4(sk.enabled) ?? 0,
+      disabled: num4(sk.disabled) ?? 0,
+      recent: (Array.isArray(sk.recent) ? sk.recent : []).map((r) => ({ name: str3(r?.name), mtimeMs: toMs(r?.mtime) })).filter((r) => r.name && r.mtimeMs != null)
     },
-    stats: { firstSeenMs: toMs(stats.firstSeen), inputTokens: num3(stats.inputTokens) ?? 0, cacheReadTokens: num3(stats.cacheReadTokens) ?? 0 },
+    stats: { firstSeenMs: toMs(stats.firstSeen), inputTokens: num4(stats.inputTokens) ?? 0, cacheReadTokens: num4(stats.cacheReadTokens) ?? 0 },
     lastSession: toSession(raw.lastSession),
     lastNonEmptySession: toNonEmptySession(raw.lastNonEmptySession),
     worker: toSession(raw.worker),
     // sessions.model of the newest worker session (what it really ran with), exact string
-    workerModel: str2(raw.workerModel).trim().slice(0, 120) || null,
+    workerModel: str3(raw.workerModel).trim().slice(0, 120) || null,
     // the bot's own default model (read from its raw config.yaml), exact string; null when unknown
-    defaultModel: str2(raw.defaultModel).trim().slice(0, 120) || null,
-    defaultProvider: str2(raw.defaultProvider).trim().slice(0, 120) || null
+    defaultModel: str3(raw.defaultModel).trim().slice(0, 120) || null,
+    defaultProvider: str3(raw.defaultProvider).trim().slice(0, 120) || null
   };
 }
 function toHistoryBoard(raw) {
-  const slug2 = str2(raw?.slug);
+  const slug2 = str3(raw?.slug);
   if (!slug2) return null;
   return {
     slug: slug2,
-    runs: (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => r && typeof r === "object" && str2(r.outcome) && str2(r.profile)).map((r) => ({ profile: str2(r.profile), startedMs: toMs(r.startedAt), endedMs: toMs(r.endedAt), outcome: str2(r.outcome), ...str2(r.task) ? { task: str2(r.task) } : {} })),
-    events: (Array.isArray(raw.events) ? raw.events : []).filter((e) => e && typeof e === "object" && str2(e.kind)).map((e) => ({ task: str2(e.task), kind: str2(e.kind), ms: toMs(e.ts) })),
+    runs: (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => r && typeof r === "object" && str3(r.outcome) && str3(r.profile)).map((r) => ({ profile: str3(r.profile), startedMs: toMs(r.startedAt), endedMs: toMs(r.endedAt), outcome: str3(r.outcome), ...str3(r.task) ? { task: str3(r.task) } : {} })),
+    events: (Array.isArray(raw.events) ? raw.events : []).filter((e) => e && typeof e === "object" && str3(e.kind)).map((e) => ({ task: str3(e.task), kind: str3(e.kind), ms: toMs(e.ts) })),
     // parent -> child links between the cards of the board; the key is absent when the agent half does not serve them
-    ...Array.isArray(raw.links) ? { links: raw.links.filter((l) => Array.isArray(l) && str2(l[0]) && str2(l[1])).map((l) => [str2(l[0]), str2(l[1])]) } : {}
+    ...Array.isArray(raw.links) ? { links: raw.links.filter((l) => Array.isArray(l) && str3(l[0]) && str3(l[1])).map((l) => [str3(l[0]), str3(l[1])]) } : {}
   };
 }
 function toCronRuns(raw) {
-  const name5 = str2(raw?.name).trim();
+  const name5 = str3(raw?.name).trim();
   if (!name5) return null;
   const runs = (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => Array.isArray(r) && toMs(r[0]) != null).map((r) => [toMs(r[0]), r[1] ? 1 : 0]);
-  return { profile: str2(raw.profile), name: name5, runs };
+  return { profile: str3(raw.profile), name: name5, runs };
 }
 var PARTIAL_REASONS = Object.freeze(["unreadable", "locked", "schema", "missing"]);
 var PARTIAL_MAX = 60;
@@ -4180,7 +4327,7 @@ function toPartial(raw) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const p of raw) {
-    const source = str2(p?.source);
+    const source = str3(p?.source);
     if (!PARTIAL_SOURCE.test(source)) continue;
     const reason = PARTIAL_REASONS.includes(p.reason) ? p.reason : "unreadable";
     if (seen.has(`${source}/${reason}`)) continue;
@@ -4467,32 +4614,32 @@ var GATE_BODY_MAX = 16e3;
 var GATE_COMMENTS_MAX = 3;
 var GATE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 var multiline = (v, max = GATE_BODY_MAX) => {
-  const text5 = str2(v).split(/\r\n|\r|\n/).map(oneLine2).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const text5 = str3(v).split(/\r\n|\r|\n/).map(oneLine2).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return [...text5].length <= max ? text5 : `${[...text5].slice(0, max - 1).join("").trimEnd()}…`;
 };
 function toGate(t) {
   const g = t.gate;
-  if (!g || typeof g !== "object" || !GATE_NAME.test(str2(g.name)) || str2(t.assignee) || t.status !== "ready" && t.status !== "todo" && t.status !== "blocked") return null;
+  if (!g || typeof g !== "object" || !GATE_NAME.test(str3(g.name)) || str3(t.assignee) || t.status !== "ready" && t.status !== "todo" && t.status !== "blocked") return null;
   if (t.status === "blocked") return { name: g.name, wait: false, rejected: true, body: "", cut: false, comments: [] };
   const wait = t.status !== "ready";
   return {
     name: g.name,
     wait,
     body: wait ? "" : multiline(g.body),
-    cut: !wait && (g.cut === true || str2(g.body).length > GATE_BODY_MAX),
+    cut: !wait && (g.cut === true || str3(g.body).length > GATE_BODY_MAX),
     // the text served is not the whole card: the page says so
     comments: wait || !Array.isArray(g.comments) ? [] : g.comments.slice(-GATE_COMMENTS_MAX).map((c) => ({ author: oneLine2(c?.author).slice(0, 60) || "?", body: multiline(c?.body, 600), atMs: toMs(c?.at) })).filter((c) => c.body)
   };
 }
 function toBoard(raw) {
-  const tasks = (Array.isArray(raw?.tasks) ? raw.tasks : []).filter((t) => t && typeof t === "object" && str2(t.id) && str2(t.status)).map((t) => ({
+  const tasks = (Array.isArray(raw?.tasks) ? raw.tasks : []).filter((t) => t && typeof t === "object" && str3(t.id) && str3(t.status)).map((t) => ({
     id: t.id,
     title: oneLine2(t.title),
     status: t.status,
     // the reason the bot gave when it blocked the card (`/live`, already cleaned and cut by the agent half): drawn as text, cleaned again here
     // since the page never trusts a text it did not write; absent when there is none. Read for a blocked card only.
     ...t.status === "blocked" && oneLine2(t.blockReason) ? { blockReason: cutWords(oneLine2(t.blockReason), BLOCK_REASON_MAX) } : {},
-    assignee: str2(t.assignee) || null,
+    assignee: str3(t.assignee) || null,
     ...toGate(t) ? { gate: toGate(t) } : {},
     // an alert of the factory (board `factory`, title starting with ⚠): served until it is done or acknowledged here
     ...t.alert === true && t.acked !== true && !DONE2.has(t.status) ? { alert: true, alertBody: multiline(t.alertBody) } : {},
@@ -4503,11 +4650,11 @@ function toBoard(raw) {
     completedMs: toMs(t.completedAt),
     heartbeatMs: toMs(t.heartbeatAt),
     // model the card pins; null = the bot's own default. Exact strings, never normalised.
-    modelOverride: str2(t.modelOverride).trim() || null,
-    providerOverride: str2(t.providerOverride).trim() || null,
+    modelOverride: str3(t.modelOverride).trim() || null,
+    providerOverride: str3(t.providerOverride).trim() || null,
     // a guard of a campaign written by Officecraft: `guard`, `head` (the head guard, else a phase guard), `campaign` (the first 8
     // characters of its id) and, on the head guard, `campaignSize` (the campaign's cards that are not archived). Nothing else is read.
-    ...t.guard === true ? { guard: true, head: t.head === true, campaign: str2(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {}
+    ...t.guard === true ? { guard: true, head: t.head === true, campaign: str3(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {}
   }));
   const counts = dict();
   for (const t of tasks) counts[t.status] = (counts[t.status] || 0) + 1;
@@ -4515,7 +4662,7 @@ function toBoard(raw) {
   return {
     // the links that still hold a card back (`/live`: [parent id, child id], ids only); [] from an agent half that does not serve them, and in a replay
     links: toLinks(raw?.links),
-    slug: str2(raw?.slug) || "board",
+    slug: str3(raw?.slug) || "board",
     // when the board was created (kanban boards metadata); the game layer dates « builder » with it
     createdMs: toMs(raw?.createdAt),
     tasks,
@@ -4585,23 +4732,23 @@ function toOps(raw) {
   const g = raw?.gateway;
   const gateway = g && typeof g === "object" ? {
     // Hermes writes starting | running | degraded (alive, platforms retrying, crons run) | stopped | startup_failed
-    state: str2(g.state) || null,
+    state: str3(g.state) || null,
     up: isGatewayUp(g.state),
     down: isGatewayDown(g.state),
     degraded: isGatewayDegraded(g.state),
-    platforms: (Array.isArray(g.platforms) ? g.platforms : []).map((p) => ({ name: str2(p?.name), state: str2(p?.state), attention: Boolean(p?.needsAttention) })).filter((p) => p.name)
+    platforms: (Array.isArray(g.platforms) ? g.platforms : []).map((p) => ({ name: str3(p?.name), state: str3(p?.state), attention: Boolean(p?.needsAttention) })).filter((p) => p.name)
   } : null;
-  const crons = (Array.isArray(raw?.crons) ? raw.crons : []).filter((c) => c && str2(c.name)).map((c) => {
-    const status2 = str2(c.last_status).toLowerCase();
+  const crons = (Array.isArray(raw?.crons) ? raw.crons : []).filter((c) => c && str3(c.name)).map((c) => {
+    const status2 = str3(c.last_status).toLowerCase();
     return {
-      key: `${str2(c.profile) || "default"}/${c.name}`,
+      key: `${str3(c.profile) || "default"}/${c.name}`,
       name: c.name,
-      profile: str2(c.profile) || "default",
+      profile: str3(c.profile) || "default",
       enabled: c.enabled !== false && !c.paused_at,
-      schedule: str2(c.schedule_display),
+      schedule: str3(c.schedule_display),
       lastRunMs: toMs(c.last_run_at),
       nextRunMs: toMs(c.next_run_at),
-      failing: c.enabled !== false && ((num3(c.failure_streak) || 0) > 0 || status2 !== "" && !OK_RUN.has(status2))
+      failing: c.enabled !== false && ((num4(c.failure_streak) || 0) > 0 || status2 !== "" && !OK_RUN.has(status2))
     };
   });
   return { gateway, crons };
@@ -4663,7 +4810,7 @@ function toUsage(u) {
   };
 }
 function toBoardReplay(raw) {
-  const slug2 = str2(raw?.slug);
+  const slug2 = str3(raw?.slug);
   if (!slug2) return null;
   const cards = {};
   if (raw.cards && typeof raw.cards === "object") {
@@ -5202,9 +5349,11 @@ var en = {
   navPanel: "Panel",
   navWork: "In progress",
   navLearn: "Learning",
+  navProducts: "Products",
   palettePanel: "Open Panel",
   paletteWork: "Open In progress",
   paletteLearn: "Open Learning",
+  paletteProducts: "Open Products",
   title: "Officecraft",
   loading: "Loading your agents…",
   emptyTitle: "No agents yet",
@@ -5251,7 +5400,7 @@ var en = {
     new: "No sessions yet",
     unknown: "Unknown"
   },
-  lastActivity: (when) => `Last activity ${when}`,
+  lastActivity: (when2) => `Last activity ${when2}`,
   noActivity: "No activity recorded",
   openSession: (name5) => `Open ${name5}'s latest session`,
   noSession: (name5) => `${name5} has no session to open`,
@@ -5331,11 +5480,11 @@ var en = {
     cards: "Cards",
     quietFor: (span3) => `silent for ${span3}`,
     since: {
-      working: (when) => `Started ${when}`,
-      waiting: (when) => `Oldest blocked card created ${when}`,
-      waitingBlocked: (when) => `Oldest card blocked ${when}`,
-      stale: (when) => `Last signal ${when}`,
-      activity: (when) => `Last activity ${when}`
+      working: (when2) => `Started ${when2}`,
+      waiting: (when2) => `Oldest blocked card created ${when2}`,
+      waitingBlocked: (when2) => `Oldest card blocked ${when2}`,
+      stale: (when2) => `Last signal ${when2}`,
+      activity: (when2) => `Last activity ${when2}`
     }
   },
   role: {
@@ -5574,8 +5723,8 @@ var en = {
   inbox: {
     empty: "Nothing needs your decision.",
     noBoard: "No projects yet, so nothing can be waiting. Create one with hermes kanban boards create <name>.",
-    created: (when) => `created ${when}`,
-    blockedSince: (when) => `blocked ${when}`,
+    created: (when2) => `created ${when2}`,
+    blockedSince: (when2) => `blocked ${when2}`,
     unassigned: "unassigned",
     more: (n) => `${n} more`
   },
@@ -5884,7 +6033,7 @@ var en = {
     unknownAgent: "unknown agent",
     untitled: "untitled session",
     noSummary: "Hermes gave no summary for this request.",
-    asked: (when) => `asked ${when}`,
+    asked: (when2) => `asked ${when2}`,
     unverified: "not rechecked",
     unverifiedTip: "The last read of this session failed: the request may already be settled.",
     choicesLabel: (who) => `Answers to ${who}’s request`,
@@ -7101,6 +7250,102 @@ var en = {
       kind: { crash: "Crash", timeout: "Timeout", protocol: "Protocol", gave_up: "Given up", blocked: "Blocked", alert: "Alert" },
       undoneKind: { gave_up: "Given up", blocked_long: "Blocked for more than 24 h", rejected_gate: "Rejected gate" }
     },
+    products: {
+      viewer: (n) => `${n}, in use`,
+      intro: "What the factory has built. Open it and use it right here: it runs from a copy, the product is not touched.",
+      loading: "Looking for the factory’s products…",
+      empty: "The factory has no products yet.",
+      stale: "Showing the last good read: the factory did not answer in time.",
+      restart: "The page turns on when Hermes restarts its server (it happens by itself when no agent is working).",
+      noFactory: "No factory is configured, so there are no products to show here.",
+      unavailable: {
+        title: "The products cannot be shown",
+        missing: "The factory’s program is not in its folder. Install (or repair) it and come back to this page.",
+        version: "Your version of the factory cannot open products yet. Update it and come back to this page.",
+        timeout: "The factory took too long to answer. It will be asked again in a few seconds.",
+        failed: "The factory could not answer. It will be asked again in a few seconds."
+      },
+      kind: { app: "App", game: "Game", data: "Data report", video: "Video" },
+      platform: { web: "Web (computer and phone)", desktop: "Desktop program", vertical: "Vertical video", horizontal: "Horizontal video" },
+      status: { active: "Active", paused: "Paused", cancelled: "Cancelled", done: "Finished" },
+      why: {
+        no_code: "Nothing has been built to open yet.",
+        cancelled: "It was cancelled before it was built.",
+        no_web: "It has no web version to open here.",
+        video: "Videos cannot be opened from here yet.",
+        other: "It cannot be opened now."
+      },
+      day: { today: "today", yesterday: "yesterday", on: (d) => `on ${d}` },
+      version: (d) => `Latest version: ${d}`,
+      opened: "Open",
+      opening: "Getting ready",
+      action: {
+        open: "Open",
+        preparing: "Getting ready…",
+        browser: "Open in the browser",
+        close: "Close",
+        test: "Test it",
+        "test-stop": "Stop the test",
+        desktop: "Open as a program",
+        "desktop-stop": "Close the program",
+        "desktop-cancel": "Cancel the build",
+        github: "View on GitHub"
+      },
+      step: {
+        wait: "Getting ready…",
+        copy: "Copying…",
+        install: "Installing parts (the first time takes a few minutes)…",
+        build: "Building…",
+        start: "Starting…"
+      },
+      failed: "It could not be opened",
+      desktop: {
+        building: "Compiling the program (the first time takes several minutes)…",
+        running: "The program is open on your computer.",
+        failed: "It could not be opened as a program"
+      },
+      test: {
+        never: "Not tested",
+        running: "Testing… it can take several minutes",
+        passed: (d) => `Tested ${d}, all good`,
+        problems: (n, d) => `${n} ${n === 1 ? "problem" : "problems"} (tested ${d})`,
+        failed: (d) => `The test run ${d} failed`,
+        error: "The test could not be completed",
+        old: "· of an earlier version"
+      },
+      outdated: "There is a new version.",
+      update: "Update",
+      more: "More options",
+      free: {
+        plain: "Free up space",
+        button: (mb) => `Free up space (${mb} MB)`,
+        ask: "The copy prepared to use it here is deleted. The product is not touched and it will take longer to open next time.",
+        yes: "Yes, free it",
+        no: "No",
+        busy: "Close it first."
+      },
+      back: "Back",
+      devices: "Screen size",
+      device: { pc: "Computer", tablet: "Tablet", phone: "Phone" },
+      reload: "Reload",
+      desktopNote: "Web view: the tray, notifications and shortcuts only work with “Open as a program”.",
+      closed: "The product is closed.",
+      openAgain: "Open again",
+      badUrl: "The factory gave an address that cannot be shown here.",
+      noBrowser: "The browser could not be opened. Copy this address:",
+      dismiss: "Got it",
+      err: {
+        busy: "The previous action is still running. Wait a moment.",
+        unknown_product: "The factory no longer has that product.",
+        factory_missing: "No factory is configured.",
+        missing: "The factory’s program was not found.",
+        version: "Your version of the factory cannot do this yet. Update it.",
+        timeout: "The factory took too long to answer: it may have been done.",
+        failed: "The factory could not do it.",
+        bad_output: "The factory answered something that cannot be read.",
+        unreachable: "Hermes could not be reached. Try again."
+      }
+    },
     learn: {
       region: "Learning: how each factory agent learns, and what you decide",
       tabs: "Factory agents",
@@ -7209,7 +7454,7 @@ var en = {
       slice: (i, n) => `Slice ${i}/${n}`,
       model: "Model",
       timeLabel: "Time used",
-      timeLeft: (when) => `${when} left`,
+      timeLeft: (when2) => `${when2} left`,
       timeOver: "Out of time",
       now: "Right now",
       nowNone: "No activity recorded yet.",
@@ -7243,7 +7488,7 @@ var en = {
       off: (n) => `${n} without a provider key`,
       quota: (label, ratio2) => `${label} free: ${ratio2} today`,
       quotaFull: (label) => `${label} free: today's quota used up`,
-      renews: (when) => `renews in ${when}`,
+      renews: (when2) => `renews in ${when2}`,
       filter: { label: "Filters", role: "Role", status: "Status", all: "All", problems: "Problems only", clear: "Clear filters" },
       role: { director: "Director", coding: "Coding", review: "Review", research: "Research", writing: "Writing", vision: "Vision", fast: "Fast" },
       status: { available: "Available", local: "Local", busy: "Busy", cooling: "Cooling down", exhausted: "Out of quota", degraded: "Degraded", no_key: "No key", disabled: "Switched off", down: "No data" },
@@ -7252,11 +7497,11 @@ var en = {
       used: (used, limit) => `${used} / ${limit} today`,
       usedNoLimit: (used) => `${used} today`,
       today: (ok, fail) => `today: ${ok} ✓ · ${fail} ✗`,
-      backIn: (when) => `back in ${when}`,
+      backIn: (when2) => `back in ${when2}`,
       checking: "checking…",
       pending: "pending",
       noFactory: "No factory is configured, so there are no models to show here.",
-      countdownLabel: (when) => `Back in ${when}`,
+      countdownLabel: (when2) => `Back in ${when2}`,
       tip: { context: (n) => `Context: ${n} tokens`, lastOk: (ago) => `Last success: ${ago}`, never: "No successes in the last 24 h", lastError: (text5) => `Last error: ${text5}`, tools: "Supports tools", vision: "Supports images", free: "Free tier" },
       free: "free",
       agent: { now: "now", idle: "No work in the last 24 h", none: "no recent model", pick: (name5) => `Highlight the models of ${name5}`, bar: "Models used in the last 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% of the work was done by the local model: check the quota of the cloud models`, segment: (name5, n) => `${name5}: ${n} ✓`, failSegment: (n) => `${n} failed attempts` },
@@ -7335,9 +7580,11 @@ var es = {
   navPanel: "Panel",
   navWork: "En curso",
   navLearn: "Aprendizaje",
+  navProducts: "Productos",
   palettePanel: "Abrir Panel",
   paletteWork: "Abrir En curso",
   paletteLearn: "Abrir Aprendizaje",
+  paletteProducts: "Abrir Productos",
   title: "Officecraft",
   loading: "Cargando los agentes…",
   emptyTitle: "Todavía no hay agentes",
@@ -7384,7 +7631,7 @@ var es = {
     new: "Sin sesiones",
     unknown: "Desconocido"
   },
-  lastActivity: (when) => `Última actividad ${when}`,
+  lastActivity: (when2) => `Última actividad ${when2}`,
   noActivity: "Sin actividad registrada",
   openSession: (name5) => `Abrir la última sesión de ${name5}`,
   noSession: (name5) => `${name5} no tiene ninguna sesión que abrir`,
@@ -7464,11 +7711,11 @@ var es = {
     cards: "Tarjetas",
     quietFor: (span3) => `en silencio desde hace ${span3}`,
     since: {
-      working: (when) => `Iniciada ${when}`,
-      waiting: (when) => `Tarjeta bloqueada más antigua creada ${when}`,
-      waitingBlocked: (when) => `Tarjeta bloqueada más antigua ${when}`,
-      stale: (when) => `Última señal ${when}`,
-      activity: (when) => `Última actividad ${when}`
+      working: (when2) => `Iniciada ${when2}`,
+      waiting: (when2) => `Tarjeta bloqueada más antigua creada ${when2}`,
+      waitingBlocked: (when2) => `Tarjeta bloqueada más antigua ${when2}`,
+      stale: (when2) => `Última señal ${when2}`,
+      activity: (when2) => `Última actividad ${when2}`
     }
   },
   role: {
@@ -7707,8 +7954,8 @@ var es = {
   inbox: {
     empty: "No hay nada pendiente de decisión.",
     noBoard: "Aún no hay proyectos, así que no hay nada pendiente. Crea uno con hermes kanban boards create <nombre>.",
-    created: (when) => `creada ${when}`,
-    blockedSince: (when) => `bloqueada ${when}`,
+    created: (when2) => `creada ${when2}`,
+    blockedSince: (when2) => `bloqueada ${when2}`,
     unassigned: "sin asignar",
     more: (n) => `${n} más`
   },
@@ -8017,7 +8264,7 @@ var es = {
     unknownAgent: "agente desconocido",
     untitled: "sesión sin título",
     noSummary: "Hermes no dio ningún resumen de esta solicitud.",
-    asked: (when) => `pedida ${when}`,
+    asked: (when2) => `pedida ${when2}`,
     unverified: "sin verificar",
     unverifiedTip: "La última lectura de esta sesión falló: puede que la solicitud ya esté resuelta.",
     choicesLabel: (who) => `Respuestas a la solicitud de ${who}`,
@@ -9234,6 +9481,102 @@ var es = {
       kind: { crash: "Caída", timeout: "Tiempo agotado", protocol: "Protocolo", gave_up: "Abandonada", blocked: "Bloqueada", alert: "Alerta" },
       undoneKind: { gave_up: "Abandonada", blocked_long: "Bloqueada más de 24 h", rejected_gate: "Puerta rechazada" }
     },
+    products: {
+      viewer: (n) => `${n}, en uso`,
+      intro: "Lo que la fábrica ha construido. Ábrelo y úsalo aquí mismo: se trabaja sobre una copia, el producto no se toca.",
+      loading: "Buscando los productos de la fábrica…",
+      empty: "La fábrica todavía no tiene productos.",
+      stale: "Mostrando la última lectura buena: la fábrica no respondió a tiempo.",
+      restart: "La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).",
+      noFactory: "No hay ninguna fábrica configurada, así que no hay productos que mostrar aquí.",
+      unavailable: {
+        title: "No se pueden mostrar los productos",
+        missing: "No se encuentra el programa de la fábrica en su carpeta. Instálalo (o repáralo) y vuelve a esta página.",
+        version: "Tu versión de la fábrica todavía no sabe abrir productos. Actualízala y vuelve a esta página.",
+        timeout: "La fábrica tardó demasiado en responder. Se volverá a intentar en unos segundos.",
+        failed: "La fábrica no pudo responder. Se volverá a intentar en unos segundos."
+      },
+      kind: { app: "Aplicación", game: "Juego", data: "Informe de datos", video: "Video" },
+      platform: { web: "Web (PC y celular)", desktop: "Programa de escritorio", vertical: "Video vertical", horizontal: "Video horizontal" },
+      status: { active: "Activo", paused: "En pausa", cancelled: "Cancelado", done: "Terminado" },
+      why: {
+        no_code: "Todavía no hay nada construido que abrir.",
+        cancelled: "Se canceló antes de construirse.",
+        no_web: "No tiene una versión web que abrir aquí.",
+        video: "Los videos todavía no se pueden abrir desde aquí.",
+        other: "Ahora no se puede abrir."
+      },
+      day: { today: "hoy", yesterday: "ayer", on: (d) => `el ${d}` },
+      version: (d) => `Última versión: ${d}`,
+      opened: "Abierto",
+      opening: "Preparando",
+      action: {
+        open: "Abrir",
+        preparing: "Preparando…",
+        browser: "Abrir en el navegador",
+        close: "Cerrar",
+        test: "Probar",
+        "test-stop": "Detener la prueba",
+        desktop: "Abrir como programa",
+        "desktop-stop": "Cerrar el programa",
+        "desktop-cancel": "Cancelar la compilación",
+        github: "Ver en GitHub"
+      },
+      step: {
+        wait: "Preparando…",
+        copy: "Copiando…",
+        install: "Instalando piezas (la primera vez tarda unos minutos)…",
+        build: "Construyendo…",
+        start: "Arrancando…"
+      },
+      failed: "No se pudo abrir",
+      desktop: {
+        building: "Compilando el programa (la primera vez tarda varios minutos)…",
+        running: "El programa está abierto en tu computadora.",
+        failed: "No se pudo abrir como programa"
+      },
+      test: {
+        never: "Sin probar",
+        running: "Probando… puede tardar varios minutos",
+        passed: (d) => `Probado ${d}, todo bien`,
+        problems: (n, d) => `${n} ${n === 1 ? "problema" : "problemas"} (probado ${d})`,
+        failed: (d) => `La prueba de ${d} falló`,
+        error: "La prueba no se pudo completar",
+        old: "· de una versión anterior"
+      },
+      outdated: "Hay una versión nueva.",
+      update: "Actualizar",
+      more: "Más opciones",
+      free: {
+        plain: "Liberar espacio",
+        button: (mb) => `Liberar espacio (${mb} MB)`,
+        ask: "Se borra la copia preparada para usarlo aquí. El producto no se toca y la próxima vez tardará más en abrir.",
+        yes: "Sí, liberar",
+        no: "No",
+        busy: "Antes ciérralo."
+      },
+      back: "Volver",
+      devices: "Tamaño de pantalla",
+      device: { pc: "PC", tablet: "Tableta", phone: "Celular" },
+      reload: "Recargar",
+      desktopNote: "Vista web: la bandeja, los avisos y los atajos solo funcionan con «Abrir como programa».",
+      closed: "El producto está cerrado.",
+      openAgain: "Abrir de nuevo",
+      badUrl: "La fábrica dio una dirección que no se puede mostrar aquí.",
+      noBrowser: "No se pudo abrir el navegador. Copia esta dirección:",
+      dismiss: "Entendido",
+      err: {
+        busy: "Todavía se está haciendo lo anterior. Espera un momento.",
+        unknown_product: "La fábrica ya no tiene ese producto.",
+        factory_missing: "No hay ninguna fábrica configurada.",
+        missing: "No se encuentra el programa de la fábrica.",
+        version: "Tu versión de la fábrica todavía no sabe hacer esto. Actualízala.",
+        timeout: "La fábrica tardó demasiado en responder: puede que sí se haya hecho.",
+        failed: "La fábrica no pudo hacerlo.",
+        bad_output: "La fábrica respondió algo que no se entiende.",
+        unreachable: "No se pudo hablar con Hermes. Inténtalo de nuevo."
+      }
+    },
     learn: {
       region: "Aprendizaje: cómo aprende cada agente de la fábrica y lo que tú decides",
       tabs: "Agentes de la fábrica",
@@ -9342,7 +9685,7 @@ var es = {
       slice: (i, n) => `Trozo ${i}/${n}`,
       model: "Modelo",
       timeLabel: "Tiempo usado",
-      timeLeft: (when) => `quedan ${when}`,
+      timeLeft: (when2) => `quedan ${when2}`,
       timeOver: "Tiempo agotado",
       now: "Ahora mismo",
       nowNone: "Todavía no hay actividad registrada.",
@@ -9376,7 +9719,7 @@ var es = {
       off: (n) => `${n} sin clave del proveedor`,
       quota: (label, ratio2) => `${label} gratis: ${ratio2} hoy`,
       quotaFull: (label) => `${label} gratis: cuota de hoy agotada`,
-      renews: (when) => `se renueva en ${when}`,
+      renews: (when2) => `se renueva en ${when2}`,
       filter: { label: "Filtros", role: "Rol", status: "Estado", all: "Todos", problems: "Solo problemas", clear: "Quitar filtros" },
       role: { director: "Dirección", coding: "Código", review: "Revisión", research: "Investigación", writing: "Redacción", vision: "Visión", fast: "Rápido" },
       status: { available: "Disponible", local: "Local", busy: "Ocupado", cooling: "Enfriándose", exhausted: "Sin cuota", degraded: "Degradado", no_key: "Sin clave", disabled: "Apagado", down: "Sin datos" },
@@ -9385,11 +9728,11 @@ var es = {
       used: (used, limit) => `${used} / ${limit} hoy`,
       usedNoLimit: (used) => `${used} hoy`,
       today: (ok, fail) => `hoy: ${ok} ✓ · ${fail} ✗`,
-      backIn: (when) => `vuelve en ${when}`,
+      backIn: (when2) => `vuelve en ${when2}`,
       checking: "comprobando…",
       pending: "pendiente",
       noFactory: "No hay ninguna fábrica configurada, así que aquí no hay modelos que mostrar.",
-      countdownLabel: (when) => `Vuelve en ${when}`,
+      countdownLabel: (when2) => `Vuelve en ${when2}`,
       tip: { context: (n) => `Contexto: ${n} tokens`, lastOk: (ago) => `Último acierto: ${ago}`, never: "Sin aciertos en las últimas 24 h", lastError: (text5) => `Último error: ${text5}`, tools: "Admite herramientas", vision: "Admite imágenes", free: "Nivel gratuito" },
       free: "gratis",
       agent: { now: "ahora", idle: "Sin trabajo en las últimas 24 h", none: "sin modelo reciente", pick: (name5) => `Resaltar los modelos de ${name5}`, bar: "Modelos usados en las últimas 24 h", share: (pct) => `${pct}% local`, shareWarn: (pct) => `${pct}% del trabajo lo hizo el modelo local: revisa la cuota de los modelos de la nube`, segment: (name5, n) => `${name5}: ${n} ✓`, failSegment: (n) => `${n} intentos fallidos` },
@@ -9469,9 +9812,11 @@ var fr = {
   navPanel: "Panneau",
   navWork: "En cours",
   navLearn: "Apprentissage",
+  navProducts: "Produits",
   palettePanel: "Ouvrir le Panneau",
   paletteWork: "Ouvrir En cours",
   paletteLearn: "Ouvrir Apprentissage",
+  paletteProducts: "Ouvrir Produits",
   title: "Officecraft",
   loading: "Chargement des agents…",
   emptyTitle: "Aucun agent pour l’instant",
@@ -9518,7 +9863,7 @@ var fr = {
     new: "Aucune session",
     unknown: "Inconnu"
   },
-  lastActivity: (when) => `Dernière activité ${when}`,
+  lastActivity: (when2) => `Dernière activité ${when2}`,
   noActivity: "Aucune activité enregistrée",
   openSession: (name5) => `Ouvrir la dernière session ${de(name5)}`,
   noSession: (name5) => `${name5} n’a aucune session à ouvrir`,
@@ -9598,11 +9943,11 @@ var fr = {
     cards: "Cartes",
     quietFor: (span3) => `silencieuse depuis ${span3}`,
     since: {
-      working: (when) => `Démarrée ${when}`,
-      waiting: (when) => `Plus ancienne carte bloquée créée ${when}`,
-      waitingBlocked: (when) => `Plus ancienne carte bloquée ${when}`,
-      stale: (when) => `Dernier signe de vie ${when}`,
-      activity: (when) => `Dernière activité ${when}`
+      working: (when2) => `Démarrée ${when2}`,
+      waiting: (when2) => `Plus ancienne carte bloquée créée ${when2}`,
+      waitingBlocked: (when2) => `Plus ancienne carte bloquée ${when2}`,
+      stale: (when2) => `Dernier signe de vie ${when2}`,
+      activity: (when2) => `Dernière activité ${when2}`
     }
   },
   role: {
@@ -9841,8 +10186,8 @@ var fr = {
   inbox: {
     empty: "Rien n’attend de décision.",
     noBoard: "Aucun projet pour l’instant, donc rien n’attend. Créez-en un avec hermes kanban boards create <nom>.",
-    created: (when) => `créée ${when}`,
-    blockedSince: (when) => `bloquée ${when}`,
+    created: (when2) => `créée ${when2}`,
+    blockedSince: (when2) => `bloquée ${when2}`,
     unassigned: "non assignée",
     more: (n) => `${n} ${n === 1 ? "autre" : "autres"}`
   },
@@ -10151,7 +10496,7 @@ var fr = {
     unknownAgent: "agent inconnu",
     untitled: "session sans titre",
     noSummary: "Hermes n’a donné aucun résumé pour cette demande.",
-    asked: (when) => `demandée ${when}`,
+    asked: (when2) => `demandée ${when2}`,
     unverified: "non vérifiée",
     unverifiedTip: "La dernière lecture de cette session a échoué : la demande a peut-être déjà reçu une réponse.",
     choicesLabel: (who) => `Réponses à la demande ${de(who)}`,
@@ -11368,6 +11713,102 @@ var fr = {
       kind: { crash: "Plantage", timeout: "Délai dépassé", protocol: "Protocole", gave_up: "Abandonnée", blocked: "Bloquée", alert: "Alerte" },
       undoneKind: { gave_up: "Abandonnée", blocked_long: "Bloquée depuis plus de 24 h", rejected_gate: "Porte rejetée" }
     },
+    products: {
+      viewer: (n) => `${n}, en cours d’utilisation`,
+      intro: "Ce que la fabrique a construit. Ouvrez-le et utilisez-le ici : on travaille sur une copie, le produit n’est pas touché.",
+      loading: "Recherche des produits de la fabrique…",
+      empty: "La fabrique n’a pas encore de produits.",
+      stale: "Dernière bonne lecture affichée : la fabrique n’a pas répondu à temps.",
+      restart: "La page s’active quand Hermes redémarre son serveur (cela se fait tout seul quand aucun agent ne travaille).",
+      noFactory: "Aucune fabrique n’est configurée, il n’y a donc aucun produit à montrer ici.",
+      unavailable: {
+        title: "Impossible de montrer les produits",
+        missing: "Le programme de la fabrique est introuvable dans son dossier. Installez-le (ou réparez-le) puis revenez sur cette page.",
+        version: "Votre version de la fabrique ne sait pas encore ouvrir les produits. Mettez-la à jour puis revenez sur cette page.",
+        timeout: "La fabrique a mis trop de temps à répondre. Nouvel essai dans quelques secondes.",
+        failed: "La fabrique n’a pas pu répondre. Nouvel essai dans quelques secondes."
+      },
+      kind: { app: "Application", game: "Jeu", data: "Rapport de données", video: "Vidéo" },
+      platform: { web: "Web (ordinateur et téléphone)", desktop: "Programme de bureau", vertical: "Vidéo verticale", horizontal: "Vidéo horizontale" },
+      status: { active: "Actif", paused: "En pause", cancelled: "Annulé", done: "Terminé" },
+      why: {
+        no_code: "Rien n’est encore construit à ouvrir.",
+        cancelled: "Il a été annulé avant d’être construit.",
+        no_web: "Il n’a pas de version web à ouvrir ici.",
+        video: "Les vidéos ne s’ouvrent pas encore d’ici.",
+        other: "Impossible de l’ouvrir pour le moment."
+      },
+      day: { today: "aujourd’hui", yesterday: "hier", on: (d) => `le ${d}` },
+      version: (d) => `Dernière version : ${d}`,
+      opened: "Ouvert",
+      opening: "Préparation",
+      action: {
+        open: "Ouvrir",
+        preparing: "Préparation…",
+        browser: "Ouvrir dans le navigateur",
+        close: "Fermer",
+        test: "Tester",
+        "test-stop": "Arrêter le test",
+        desktop: "Ouvrir comme programme",
+        "desktop-stop": "Fermer le programme",
+        "desktop-cancel": "Annuler la compilation",
+        github: "Voir sur GitHub"
+      },
+      step: {
+        wait: "Préparation…",
+        copy: "Copie…",
+        install: "Installation des pièces (la première fois prend quelques minutes)…",
+        build: "Construction…",
+        start: "Démarrage…"
+      },
+      failed: "Impossible de l’ouvrir",
+      desktop: {
+        building: "Compilation du programme (la première fois prend plusieurs minutes)…",
+        running: "Le programme est ouvert sur votre ordinateur.",
+        failed: "Impossible de l’ouvrir comme programme"
+      },
+      test: {
+        never: "Jamais testé",
+        running: "Test en cours… cela peut prendre plusieurs minutes",
+        passed: (d) => `Testé ${d}, tout va bien`,
+        problems: (n, d) => `${n} ${n === 1 ? "problème" : "problèmes"} (testé ${d})`,
+        failed: (d) => `Le test effectué ${d} a échoué`,
+        error: "Le test n’a pas pu aller au bout",
+        old: "· d’une version précédente"
+      },
+      outdated: "Il y a une nouvelle version.",
+      update: "Mettre à jour",
+      more: "Plus d’options",
+      free: {
+        plain: "Libérer de l’espace",
+        button: (mb) => `Libérer de l’espace (${mb} Mo)`,
+        ask: "La copie préparée pour l’utiliser ici est supprimée. Le produit n’est pas touché et la prochaine ouverture sera plus longue.",
+        yes: "Oui, libérer",
+        no: "Non",
+        busy: "Fermez-le d’abord."
+      },
+      back: "Retour",
+      devices: "Taille d’écran",
+      device: { pc: "Ordinateur", tablet: "Tablette", phone: "Téléphone" },
+      reload: "Recharger",
+      desktopNote: "Vue web : la zone de notification, les alertes et les raccourcis ne marchent qu’avec « Ouvrir comme programme ».",
+      closed: "Le produit est fermé.",
+      openAgain: "Rouvrir",
+      badUrl: "La fabrique a donné une adresse qui ne peut pas être montrée ici.",
+      noBrowser: "Impossible d’ouvrir le navigateur. Copiez cette adresse :",
+      dismiss: "Compris",
+      err: {
+        busy: "L’action précédente est encore en cours. Attendez un instant.",
+        unknown_product: "La fabrique n’a plus ce produit.",
+        factory_missing: "Aucune fabrique n’est configurée.",
+        missing: "Le programme de la fabrique est introuvable.",
+        version: "Votre version de la fabrique ne sait pas encore faire cela. Mettez-la à jour.",
+        timeout: "La fabrique a mis trop de temps à répondre : c’est peut-être fait.",
+        failed: "La fabrique n’a pas pu le faire.",
+        bad_output: "La fabrique a répondu quelque chose d’illisible.",
+        unreachable: "Impossible de joindre Hermes. Réessayez."
+      }
+    },
     learn: {
       region: "Apprentissage : comment chaque agent de l'usine apprend, et ce que tu décides",
       tabs: "Agents de l'usine",
@@ -11476,7 +11917,7 @@ var fr = {
       slice: (i, n) => `Tranche ${i}/${n}`,
       model: "Modèle",
       timeLabel: "Temps utilisé",
-      timeLeft: (when) => `il reste ${when}`,
+      timeLeft: (when2) => `il reste ${when2}`,
       timeOver: "Temps écoulé",
       now: "En ce moment",
       nowNone: "Aucune activité enregistrée pour l'instant.",
@@ -11510,7 +11951,7 @@ var fr = {
       off: (n) => `${n} sans clé de fournisseur`,
       quota: (label, ratio2) => `${label} gratuit : ${ratio2} aujourd'hui`,
       quotaFull: (label) => `${label} gratuit : quota du jour épuisé`,
-      renews: (when) => `se renouvelle dans ${when}`,
+      renews: (when2) => `se renouvelle dans ${when2}`,
       filter: { label: "Filtres", role: "Rôle", status: "État", all: "Tous", problems: "Problèmes seulement", clear: "Retirer les filtres" },
       role: { director: "Direction", coding: "Code", review: "Revue", research: "Recherche", writing: "Rédaction", vision: "Vision", fast: "Rapide" },
       status: { available: "Disponible", local: "Local", busy: "Occupé", cooling: "En pause", exhausted: "Sans quota", degraded: "Dégradé", no_key: "Sans clé", disabled: "Éteint", down: "Sans données" },
@@ -11519,11 +11960,11 @@ var fr = {
       used: (used, limit) => `${used} / ${limit} aujourd'hui`,
       usedNoLimit: (used) => `${used} aujourd'hui`,
       today: (ok, fail) => `aujourd'hui : ${ok} ✓ · ${fail} ✗`,
-      backIn: (when) => `de retour dans ${when}`,
+      backIn: (when2) => `de retour dans ${when2}`,
       checking: "vérification…",
       pending: "en attente",
       noFactory: "Aucune usine n'est configurée : il n'y a donc aucun modèle à afficher ici.",
-      countdownLabel: (when) => `De retour dans ${when}`,
+      countdownLabel: (when2) => `De retour dans ${when2}`,
       tip: { context: (n) => `Contexte : ${n} jetons`, lastOk: (ago) => `Dernier succès : ${ago}`, never: "Aucun succès ces dernières 24 h", lastError: (text5) => `Dernière erreur : ${text5}`, tools: "Gère les outils", vision: "Gère les images", free: "Offre gratuite" },
       free: "gratuit",
       agent: { now: "maintenant", idle: "Aucun travail ces dernières 24 h", none: "aucun modèle récent", pick: (name5) => `Mettre en avant les modèles de ${name5}`, bar: "Modèles utilisés ces dernières 24 h", share: (pct) => `${pct} % local`, shareWarn: (pct) => `${pct} % du travail a été fait par le modèle local : vérifiez le quota des modèles cloud`, segment: (name5, n) => `${name5} : ${n} ✓`, failSegment: (n) => `${n} tentatives échouées` },
@@ -11603,47 +12044,6 @@ var ENDONYMS = Object.freeze({ en: "English", fr: "Français", es: "Español" })
 import { EmptyState } from "@hermes/plugin-sdk";
 import { useCallback as useCallback4, useEffect as useEffect10, useMemo as useMemo2, useRef as useRef6, useState as useState7 } from "react";
 
-// src/core/health.js
-var HEALTH_RETRY_MS = 3e4;
-var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
-function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
-  if (!healthData?.present || !liveError) return false;
-  if (healthFailure(liveError).reason !== "wrong_profile") return false;
-  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS);
-}
-var HOME_PROFILE = "jaguar";
-var HOME_PROFILE_LABEL = "Jaguar";
-async function goHome(host11, ctx) {
-  try {
-    if (typeof host11?.newChat === "function") {
-      await host11.newChat(HOME_PROFILE);
-      return "switched";
-    }
-  } catch {
-  }
-  try {
-    if (typeof ctx?.runAction !== "function") return "refused";
-    const out = await ctx.runAction("nav.profiles");
-    return out?.ok !== false ? "opened" : "refused";
-  } catch {
-    return "refused";
-  }
-}
-var WRONG_PROFILE_RETRY_MS = 5e3;
-var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
-var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return "";
-  }
-})();
-function healthFailure(err) {
-  const status2 = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
-  const wrong = status2 === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
-  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
-}
-
 // src/core/modelsTab.js
 var MODELS_POLL_MS = 15e3;
 var OLLAMA_WARN = 0.2;
@@ -11707,7 +12107,7 @@ var toAgent = (a) => ({
   currentModel: name(a?.current_model, 160),
   lastOkMs: toMsIso(a?.last_ok_at),
   window: (Array.isArray(a?.window) ? a.window : []).filter((w) => w && typeof w === "object" && name(w.model, 160)).map((w) => ({ model: name(w.model, 160), ok: count(w.ok) ?? 0, fail: count(w.fail) ?? 0 })),
-  ollamaShare: Math.min(1, Math.max(0, num3(a?.ollama_share) ?? 0))
+  ollamaShare: Math.min(1, Math.max(0, num4(a?.ollama_share) ?? 0))
 });
 function toModelsView(raw) {
   if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
@@ -11883,7 +12283,7 @@ var toCard = (c) => {
   const trend = {};
   for (const k of TREND_KEYS) {
     const p = c?.trend?.[k];
-    if (Array.isArray(p) && p.length >= 2 && num3(p[0]) !== null && num3(p[1]) !== null) trend[k] = [p[0], p[1]];
+    if (Array.isArray(p) && p.length >= 2 && num4(p[0]) !== null && num4(p[1]) !== null) trend[k] = [p[0], p[1]];
   }
   return {
     done: nz(c.done),
@@ -14928,7 +15328,7 @@ function paneColor(s, z, s0, s1, z0, z1, night, view = "park") {
   if (Math.abs(u - Wd / 2) < 0.8 || Math.abs(v - Hd * 0.62) < 0.6) return fr2;
   return viewColor(view, s, v, Hd, night) || viewColor("park", s, v, Hd, night);
 }
-function whiteboard(p, TW = TW2, tint = false) {
+function whiteboard(p, TW = TW2, tint2 = false) {
   const s0 = (p.wx0 + 0.2) * TW;
   const s1 = (p.wx0 + p.ww - 0.2) * TW;
   const z0 = 30;
@@ -14951,7 +15351,7 @@ function whiteboard(p, TW = TW2, tint = false) {
     f: (s, z) => {
       const u = s - s0;
       const v = z1 - z;
-      if (tint && v >= 0 && v < 3.4 && u >= 0 && u <= s1 - s0) return hslc(p.hue, 55, 50);
+      if (tint2 && v >= 0 && v < 3.4 && u >= 0 && u <= s1 - s0) return hslc(p.hue, 55, 50);
       if (u < 1.5 || u > s1 - s0 - 1.5 || v < 1.5 || v > z1 - z0 - 1.5) return PAL.wbFrame;
       const ci = Math.max(0, Math.min(3, Math.floor((u - 2) / cw)));
       const cu = u - 2 - ci * cw;
@@ -17015,16 +17415,16 @@ function drawMonitor(px, x, y, w, faceCam, a, frame, night) {
   const Y0 = y + 0.07;
   const map = onY(px, Y0);
   const scr = { working: hx("#bfe4ff"), active: hx("#a9bfdc"), waiting: hx("#ffe1a8"), idle: hx("#1d2433"), stale: hx("#3a4150"), new: hx("#161a22"), off: hx("#161a22"), unknown: hx("#161a22") }[st] || hx("#161a22");
-  const ink10 = { working: hx("#2f6fc0"), active: hx("#4b6585"), waiting: hx("#c06a12") }[st];
+  const ink11 = { working: hx("#2f6fc0"), active: hx("#4b6585"), waiting: hx("#c06a12") }[st];
   px.poly([px.P(x + 0.06, Y0, z + 1.5), px.P(x + w - 0.06, Y0, z + 1.5), px.P(x + w - 0.06, Y0, z + h - 1.5), px.P(x + 0.06, Y0, z + h - 1.5)], (sx, sy) => {
     const [wx, wz] = map(sx, sy);
     const u = (wx - x) * TW2;
     const v = z + h - wz;
-    if (!ink10) return E(scr);
-    if (st === "waiting") return E(Math.abs(v - 4.5) < 2.2 && u > 3 && u < w * TW2 - 3 ? u < 6 ? ink10 : hx("#fff6e6") : scr);
+    if (!ink11) return E(scr);
+    if (st === "waiting") return E(Math.abs(v - 4.5) < 2.2 && u > 3 && u < w * TW2 - 3 ? u < 6 ? ink11 : hx("#fff6e6") : scr);
     const line2 = Math.floor(v + (st === "working" ? frame : 0)) % 3 === 0;
     const len = 3 + hash("l" + Math.floor((v + (st === "working" ? frame : 0)) / 3) + (a?.name || "")) % Math.max(2, Math.floor(w * TW2 - 5));
-    return E(line2 && u > 2 && u < len ? ink10 : scr);
+    return E(line2 && u > 2 && u < len ? ink11 : scr);
   });
   if (night && st !== "off") px.line(px.P(x, Y0, z + h), px.P(x + w, Y0, z + h), E(mulc(scr, 0.6)));
 }
@@ -18190,11 +18590,11 @@ function aspectBucket(ratio2, prev = null) {
 
 // src/scene/view.js
 var ZOOM_MAX = 6;
-var STEPS = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32]);
+var STEPS2 = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32]);
 var PAN_SLACK = 0.25;
 function zoomStops(fitS, dpr = 1) {
   const d = dpr > 0 ? dpr : 1;
-  return STEPS.map((m) => m / d).filter((S) => S > fitS * 1.04 && S <= ZOOM_MAX + 1e-9);
+  return STEPS2.map((m) => m / d).filter((S) => S > fitS * 1.04 && S <= ZOOM_MAX + 1e-9);
 }
 var screenToArt = (view, sx, sy) => [(sx - view.px) / view.S, (sy - view.py) / view.S];
 function clampView(view, { W, H, vw, vh, dpr = 1 }) {
@@ -18670,6 +19070,10 @@ var PATHS = {
     /* @__PURE__ */ jsx("path", { d: "M3 12a9 9 0 1 0 3-6.7" }),
     /* @__PURE__ */ jsx("path", { d: "M3 4v5h5" }),
     /* @__PURE__ */ jsx("path", { d: "M12 8v4l3 2" })
+  ] }),
+  reload: /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx("path", { d: "M20 12a8 8 0 1 1-2.3-5.6" }),
+    /* @__PURE__ */ jsx("path", { d: "M20 3v5h-5" })
   ] }),
   usage: /* @__PURE__ */ jsx("path", { d: "M4 20V11M10 20V5M16 20v-6M2 20h20" }),
   recruit: /* @__PURE__ */ jsxs(Fragment, { children: [
@@ -21076,17 +21480,17 @@ function trophyTip(ach, ctx = {}) {
   const at2 = clock2(ctx.readMs, ctx.lang);
   const src = ach.source === "cards" || ach.source === "boards" ? ["game.src.cards", ctx.boards ?? 0, at2] : [`game.src.${ach.source}`, at2];
   if (ach.hidden && !ach.unlocked) return { name: ["game.hidden.name"], fact: ["game.hidden.cond"], when: ["game.hidden.when"], where: null, source: null, tier: null, hidden: true };
-  let when;
-  if (ach.unavailable) when = ["game.unavailable"];
-  else if (!ach.unlocked) when = ["game.tip.locked", ach.progress?.[0] ?? 0, ach.progress?.[1] ?? 0, ach.id === "thrifty" ? "%" : ""];
-  else if (ach.recheck) when = ["game.tip.recheck"];
-  else if (ach.dated) when = ["game.tip.unlockedOn", dateText(ach.unlockedMs, ctx.lang)];
-  else when = ["game.tip.undated"];
+  let when2;
+  if (ach.unavailable) when2 = ["game.unavailable"];
+  else if (!ach.unlocked) when2 = ["game.tip.locked", ach.progress?.[0] ?? 0, ach.progress?.[1] ?? 0, ach.id === "thrifty" ? "%" : ""];
+  else if (ach.recheck) when2 = ["game.tip.recheck"];
+  else if (ach.dated) when2 = ["game.tip.unlockedOn", dateText(ach.unlockedMs, ctx.lang)];
+  else when2 = ["game.tip.undated"];
   const where = LEGACY[ach.id] ? [`game.ach.${ach.id}.where`] : ["game.where.medal"];
   return {
     name: [`game.ach.${ach.id}.name`],
     fact: ach.unlocked ? ach.fact : [`game.ach.${ach.id}.cond`],
-    when,
+    when: when2,
     where,
     source: src,
     // the tier reached and the next one (ids and thresholds: the interface words them, with the date of each tier)
@@ -21141,19 +21545,19 @@ function gameInputsKey(office, nowMs, history = null) {
 }
 
 // src/core/models.js
-var str3 = trimmed;
+var str4 = trimmed;
 function runningCard(agent, def) {
   const cards = runningCards(agent);
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
-  const pins = (t) => known2(str3(t.modelOverride) || null, def.model) || known2(str3(t.providerOverride) || null, def.provider);
+  const pins = (t) => known2(str4(t.modelOverride) || null, def.model) || known2(str4(t.providerOverride) || null, def.provider);
   return cards.find(pins) || cards[0] || null;
 }
 function modelOf(agent) {
-  const def = { model: str3(agent?.model), provider: str3(agent?.provider) };
+  const def = { model: str4(agent?.model), provider: str4(agent?.provider) };
   const task = runningCard(agent, def);
   if (!task) return { default: def, card: null, actual: null, differs: false };
-  const card = { model: str3(task.modelOverride) || null, provider: str3(task.providerOverride) || null, cardId: task.id, board: task.board };
-  const wm = str3(agent.workerModel);
+  const card = { model: str4(task.modelOverride) || null, provider: str4(task.providerOverride) || null, cardId: task.id, board: task.board };
+  const wm = str4(agent.workerModel);
   const fresh = !(typeof agent.workerActiveMs === "number" && typeof task.startedMs === "number" && agent.workerActiveMs < task.startedMs);
   const actual = wm && fresh ? { model: wm } : null;
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
@@ -21163,15 +21567,15 @@ function modelOf(agent) {
 }
 function pinOf(task, agent) {
   if (!task || !agent) return null;
-  const model = str3(task.modelOverride) || null;
-  const provider = str3(task.providerOverride) || null;
-  const def = { model: str3(agent.model), provider: str3(agent.provider) };
+  const model = str4(task.modelOverride) || null;
+  const provider = str4(task.providerOverride) || null;
+  const def = { model: str4(agent.model), provider: str4(agent.provider) };
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
   const pinned = known2(model, def.model) || known2(provider, def.provider);
   return pinned ? { model, provider, default: def } : null;
 }
-var cardModel = (task, agent) => str3(task?.modelOverride) || str3(agent?.model) || "";
-var modelText = (m) => str3(m?.model) || str3(m?.provider);
+var cardModel = (task, agent) => str4(task?.modelOverride) || str4(agent?.model) || "";
+var modelText = (m) => str4(m?.model) || str4(m?.provider);
 function withWorkerModels(agents, history) {
   if (!history?.ok) return agents;
   return (agents || []).map((a) => {
@@ -21180,8 +21584,8 @@ function withWorkerModels(agents, history) {
     const next = { ...a };
     let changed = false;
     const fill2 = (key, value) => {
-      if (str3(next[key])) return;
-      const v = str3(value);
+      if (str4(next[key])) return;
+      const v = str4(value);
       if (!v || v === "null") return;
       next[key] = v;
       changed = true;
@@ -21559,9 +21963,9 @@ var OPTION_KEYS = Object.freeze({
 var REASONS3 = /* @__PURE__ */ new Set(["missing", "version", "timeout", "failed", "bad_output"]);
 var line = (v, n = 300) => oneLine2(v).slice(0, n);
 var list = (v) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : [];
-var SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-var slug = (v) => typeof v === "string" && SLUG.test(v) ? v : null;
-var ms2 = (v) => num3(v) == null ? null : Math.round(num3(v) * 1e3);
+var SLUG2 = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+var slug = (v) => typeof v === "string" && SLUG2.test(v) ? v : null;
+var ms2 = (v) => num4(v) == null ? null : Math.round(num4(v) * 1e3);
 var REF = /^(?:products|state)(?:\/[^/\\:*?"<>|\u0000-\u001f]+)+$/;
 var refs = (v) => (Array.isArray(v) ? v : []).filter((p) => typeof p === "string" && p.length <= 400 && REF.test(p) && !p.split("/").some((s) => s === "." || s === ".."));
 function head(raw) {
@@ -21573,7 +21977,7 @@ function head(raw) {
 var base = (raw) => ({ ok: true, configured: true, running: typeof raw.running === "boolean" ? raw.running : null, partial: list(raw.partial).length > 0 || Array.isArray(raw.partial) && raw.partial.length > 0 });
 var toShots = (v) => ({ phone: refs(v?.phone), tablet: refs(v?.tablet), pc: refs(v?.pc) });
 var shotCount = (shots) => shots.phone.length + shots.tablet.length + shots.pc.length;
-var DEVICES = Object.freeze(["phone", "tablet", "pc"]);
+var DEVICES2 = Object.freeze(["phone", "tablet", "pc"]);
 var toDecision = (d) => {
   const board = slug(d.board);
   const card = typeof d.card === "string" && /^t_[0-9a-f]{8}$/.test(d.card) ? d.card : null;
@@ -21596,7 +22000,7 @@ var toDecision = (d) => {
     detail: multiline(d.detail, 1500),
     byAgent: d.detailAuthor !== "factory",
     warning: line(d.warning, 500) || null,
-    options: list(d.options).map((o) => ({ id: str2(o.id), label: line(o.label, 60), effect: line(o.effect, 400), needsText: o.needsText === true })).filter((o) => o.id),
+    options: list(d.options).map((o) => ({ id: str3(o.id), label: line(o.label, 60), effect: line(o.effect, 400), needsText: o.needsText === true })).filter((o) => o.id),
     shots: { design: toShots(files.designShots), app: toShots(files.appShots) },
     gallery: files.gallery === true,
     features: list(files.features).map((f) => ({ name: line(f.name, 120), must: f.must === true, description: line(f.description, 400) })).filter((f) => f.name),
@@ -21608,7 +22012,7 @@ function toDecisions(raw) {
   if (early) return early;
   return { ...base(raw), decisions: list(raw.decisions).map(toDecision).filter(Boolean) };
 }
-var rows = (v) => list(v).map((r) => ({ card: str2(r.card) || null, atMs: ms2(r.at), text: line(r.text) })).filter((r) => r.text);
+var rows = (v) => list(v).map((r) => ({ card: str3(r.card) || null, atMs: ms2(r.at), text: line(r.text) })).filter((r) => r.text);
 var DIGEST_GROUPS = Object.freeze(["finished", "running", "waiting", "stopped"]);
 var toJobs = (v) => list(v).filter((j) => slug(j.slug) && ["pause_product", "resume_product", "cancel_product"].includes(j.verb)).map((j) => ({ slug: j.slug, name: line(j.name, 80) || j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }));
 function toDigest(raw) {
@@ -27098,7 +27502,7 @@ var CARD_WIDTH = Object.freeze({ mobile: 176, desktop: 300 });
 var name2 = (v) => oneLine2(v).slice(0, 80) || null;
 var PATH_OK = /^(?:design|docs\/design)(?:\/[^/\\:*?"<>|\u0000-\u001f]+)+$/;
 var pathOf = (v) => {
-  const p = str2(v);
+  const p = str3(v);
   return p.length <= 300 && PATH_OK.test(p) && !p.split("/").some((s) => s === "." || s === "..") ? p : null;
 };
 var toFile = (f) => {
@@ -27111,8 +27515,8 @@ var toGate2 = (g) => {
   if (!g || typeof g !== "object" || !name2(g.id) || !name2(g.board)) return null;
   const status2 = name2(g.status) || "unknown";
   return {
-    id: str2(g.id).slice(0, 40),
-    board: str2(g.board).slice(0, 64),
+    id: str3(g.id).slice(0, 40),
+    board: str3(g.board).slice(0, 64),
     name: "design",
     status: status2,
     ready: g.ready === true && status2 === "ready",
@@ -27131,8 +27535,8 @@ function toDesigns(raw) {
     const files = {};
     for (const g of GROUPS2) files[g] = (Array.isArray(p.files?.[g]) ? p.files[g] : []).map(toFile).filter(Boolean);
     return {
-      slug: str2(p.slug).slice(0, 64),
-      name: name2(p.name) || str2(p.slug).slice(0, 64),
+      slug: str3(p.slug).slice(0, 64),
+      name: name2(p.name) || str3(p.slug).slice(0, 64),
       board: name2(p.board),
       status: name2(p.status),
       platforms: PLATFORMS.filter((x) => Array.isArray(p.platforms) && p.platforms.includes(x)),
@@ -27146,8 +27550,8 @@ function toDesigns(raw) {
 }
 function toDesignFile(raw) {
   if (!raw || typeof raw !== "object" || raw.ok !== true) return null;
-  if (raw.kind === "text" && typeof raw.text === "string") return { kind: "text", text: raw.text.slice(0, FILE_MAX), ext: str2(raw.ext), size: count(raw.size) ?? 0 };
-  if (raw.kind === "image" && IMAGE_URL.test(str2(raw.dataUrl))) return { kind: "image", dataUrl: raw.dataUrl, ext: str2(raw.ext), size: count(raw.size) ?? 0 };
+  if (raw.kind === "text" && typeof raw.text === "string") return { kind: "text", text: raw.text.slice(0, FILE_MAX), ext: str3(raw.ext), size: count(raw.size) ?? 0 };
+  if (raw.kind === "image" && IMAGE_URL.test(str3(raw.dataUrl))) return { kind: "image", dataUrl: raw.dataUrl, ext: str3(raw.ext), size: count(raw.size) ?? 0 };
   return null;
 }
 var IMAGE_URL = /^data:image\/(?:svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -27169,7 +27573,7 @@ var META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
 var REFRESH = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi;
 var BASE = /<base\b[^>]*>/gi;
 function previewDoc(html) {
-  const text5 = str2(html).replace(REFRESH, "").replace(BASE, "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
+  const text5 = str3(html).replace(REFRESH, "").replace(BASE, "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
   return `<!doctype html>${META}${text5}`;
 }
 function frameProps(html, platform, scale, title) {
@@ -27179,7 +27583,7 @@ function frameProps(html, platform, scale, title) {
     csp: PREVIEW_CSP,
     // the frame's own policy (Chromium enforces it on a srcdoc frame, whatever the document says)
     srcDoc: previewDoc(html),
-    title: str2(title).slice(0, 120),
+    title: str3(title).slice(0, 120),
     referrerPolicy: "no-referrer",
     tabIndex: -1,
     width: vp.w,
@@ -27201,7 +27605,7 @@ function gatePanel(gate, writes = []) {
 var gateItem = (gate) => ({ board: gate.board, id: gate.id, kind: "gate", code: `${gate.name} gate`, name: gate.name, title: `${gate.name} gate`, body: gate.body, cut: gate.cut, comments: gate.comments });
 var QUICK_FEEDBACK = Object.freeze(["desktop"]);
 function addFeedback(text5, line2, max) {
-  const cur = str2(text5);
+  const cur = str3(text5);
   if (cur.includes(line2)) return cur;
   const next = cur.trim() ? `${cur.replace(/\s+$/, "")}
 ${line2}` : line2;
@@ -27217,7 +27621,7 @@ var FONT_NAME = /(?:^|[-_. ])(?:font|typeface)(?:$|[-_. ])/i;
 var NOT_FAMILY = /size|weight|line|height|spacing|style|tracking|leading|stretch/i;
 var swatchName = (v) => oneLine2(v).slice(0, 60);
 function parseTokensCss(text5) {
-  const css = str2(text5).replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = str3(text5).replace(/\/\*[\s\S]*?\*\//g, "");
   const vars = /* @__PURE__ */ new Map();
   for (const m of css.matchAll(/--([A-Za-z0-9_-]{1,60})\s*:\s*([^;{}]{1,300})/g)) if (!vars.has(m[1])) vars.set(m[1], m[2].trim());
   const resolve = (raw) => {
@@ -27238,7 +27642,7 @@ function parseTokensCss(text5) {
 function parseTokensJson(text5) {
   let root;
   try {
-    root = JSON.parse(str2(text5));
+    root = JSON.parse(str3(text5));
   } catch {
     return { swatches: [], fonts: [] };
   }
@@ -27249,7 +27653,7 @@ function parseTokensJson(text5) {
     if (node && typeof node === "object" && !Array.isArray(node)) {
       const leaf = node.value ?? node.$value;
       if (typeof leaf === "string" || Array.isArray(leaf)) {
-        take(path, leaf, str2(node.type ?? node.$type));
+        take(path, leaf, str3(node.type ?? node.$type));
         return;
       }
       for (const [k, v] of Object.entries(node)) visit(v, [...path, k], depth + 1);
@@ -27267,9 +27671,9 @@ function parseTokensJson(text5) {
   return { swatches, fonts };
 }
 var tokensOf = (file, ext) => ext === ".css" ? parseTokensCss(file) : ext === ".json" ? parseTokensJson(file) : { swatches: [], fonts: [] };
-var isTokensFile = (path) => /(?:^|\/)tokens\.(?:css|json)$/i.test(str2(path));
+var isTokensFile = (path) => /(?:^|\/)tokens\.(?:css|json)$/i.test(str3(path));
 function mdInline(text5) {
-  const plain2 = str2(text5).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+  const plain2 = str3(text5).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
   const out = [];
   for (const part of plain2.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
     if (!part) continue;
@@ -27281,7 +27685,7 @@ function mdInline(text5) {
 }
 var BLOCKS_MAX = 2e3;
 function mdBlocks(text5) {
-  const lines = str2(text5).replace(/\r\n?/g, "\n").split("\n");
+  const lines = str3(text5).replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let para = [];
   const flush = () => {
@@ -28353,14 +28757,14 @@ function Shots({ ctx, decision, kind, t }) {
   const [view, setView] = useState23(null);
   const opener = useRef23(null);
   if (!shotCount(shots)) return null;
-  const all = DEVICES.flatMap((device) => shots[device].map((src, i) => ({ src, device, alt: t("own.shots.alt", `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })));
+  const all = DEVICES2.flatMap((device) => shots[device].map((src, i) => ({ src, device, alt: t("own.shots.alt", `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })));
   const close = () => {
     setView(null);
     setTimeout(() => opener.current?.focus());
   };
   return /* @__PURE__ */ jsxs24("div", { "data-shots": kind, children: [
     /* @__PURE__ */ jsx27("h4", { children: t(`own.shots.${kind}`) }),
-    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES.filter((d) => shots[d].length).map((device) => {
+    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES2.filter((d) => shots[d].length).map((device) => {
       const first = all.find((s) => s.device === device);
       return /* @__PURE__ */ jsxs24("div", { className: `dev ${device}`, "data-device": device, children: [
         /* @__PURE__ */ jsxs24("span", { className: "fine", children: [
@@ -28680,8 +29084,8 @@ function DecisionsTab({ office, history, orders, writes, openCard, approvals = [
       row.key
     );
   };
-  const one2 = (row) => row.kind === "gate" || row.kind === "alert" ? /* @__PURE__ */ jsx29(FactoryRow, { row, decisions: owner?.decisions ?? null, orders, writes, openCard, grouped, project: project2, nowMs, targeted: targeted(row.factory), t }, row.key) : row.kind === "approval" ? /* @__PURE__ */ jsx29(ApprovalRow, { row, orders: answer, nowMs, grouped, filtered: Boolean(project2), sceneAgent: sceneBy.get(row.req.profile), onModelFollowUp, t }, row.key) : card(row);
-  const list2 = (rs) => /* @__PURE__ */ jsx29("ul", { className: "ux-dcl", children: rs.map(one2) });
+  const one3 = (row) => row.kind === "gate" || row.kind === "alert" ? /* @__PURE__ */ jsx29(FactoryRow, { row, decisions: owner?.decisions ?? null, orders, writes, openCard, grouped, project: project2, nowMs, targeted: targeted(row.factory), t }, row.key) : row.kind === "approval" ? /* @__PURE__ */ jsx29(ApprovalRow, { row, orders: answer, nowMs, grouped, filtered: Boolean(project2), sceneAgent: sceneBy.get(row.req.profile), onModelFollowUp, t }, row.key) : card(row);
+  const list2 = (rs) => /* @__PURE__ */ jsx29("ul", { className: "ux-dcl", children: rs.map(one3) });
   const groups = grouped ? groupRows(shown) : null;
   const empty = !shown.length;
   return /* @__PURE__ */ jsxs25("section", { "data-inbox": true, "data-count": view.total + factory.length, "aria-label": t("ux.tab.decisions"), children: [
@@ -28930,13 +29334,13 @@ var toAgent2 = (a) => {
     protocol: count(a?.protocol_violations) ?? 0,
     blocks: count(a?.blocks) ?? 0,
     givenUp: count(a?.given_up) ?? 0,
-    medianS: num3(a?.median_seconds),
-    totalS: num3(a?.total_seconds),
+    medianS: num4(a?.median_seconds),
+    totalS: num4(a?.total_seconds),
     strikes,
     strikeTotal: count(a?.strike_total) ?? Object.values(strikes).reduce((n, v) => n + v, 0)
   };
 };
-var one = (o, extra = {}) => ({ kind: name3(o?.kind), product: name3(o?.product), board: name3(o?.board), task: name3(o?.task), title: text4(o?.title), agent: name3(o?.agent), atMs: toMs(o?.at), ...extra });
+var one2 = (o, extra = {}) => ({ kind: name3(o?.kind), product: name3(o?.product), board: name3(o?.board), task: name3(o?.task), title: text4(o?.title), agent: name3(o?.agent), atMs: toMs(o?.at), ...extra });
 function toFactory(raw) {
   if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
   if (raw.configured === false) return { ok: true, configured: false };
@@ -28950,10 +29354,10 @@ function toFactory(raw) {
     product: name3(raw.product),
     products: list2(raw.products, (p) => ({ slug: name3(p.slug), name: name3(p.name) || name3(p.slug), board: name3(p.board), status: name3(p.status) })).filter((p) => p.slug),
     agents: list2(raw.scorecard?.agents, toAgent2).filter((a) => a.agent),
-    wins: list2(raw.wins, (w) => one(w, { runs: count(w.runs) ?? 0 })),
-    failures: list2(raw.failures, (f) => one(f)).filter((f) => FAIL_KINDS2.has(f.kind)),
+    wins: list2(raw.wins, (w) => one2(w, { runs: count(w.runs) ?? 0 })),
+    failures: list2(raw.failures, (f) => one2(f)).filter((f) => FAIL_KINDS2.has(f.kind)),
     repeats: list2(raw.repeats, (r) => ({ kind: name3(r.kind), agent: name3(r.agent), label: r.label ? text4(r.label) : null, count: count(r.count) ?? 0, lastMs: toMs(r.last), products: Array.isArray(r.products) ? r.products.map(name3).filter(Boolean) : [] })),
-    undone: list2(raw.undone, (u) => one(u)).filter((u) => UNDONE_KINDS.has(u.kind)),
+    undone: list2(raw.undone, (u) => one2(u)).filter((u) => UNDONE_KINDS.has(u.kind)),
     alerts: list2(raw.alerts, (a) => ({ atMs: toMs(a.ts), product: name3(a.product), message: text4(a.message), seen: a.seen === true })),
     gates: { waiting: count(raw.gates?.waiting) ?? 0, rejected: count(raw.gates?.rejected) ?? 0 }
   };
@@ -28989,7 +29393,7 @@ function sortAgents2(agents, key = "agent", dir = "asc") {
 }
 var firstDir = (key) => COLUMNS2.find((c) => c.key === key)?.text ? "asc" : "desc";
 function span2(seconds) {
-  const s = num3(seconds);
+  const s = num4(seconds);
   if (s == null) return null;
   const n = Math.round(s);
   if (n < 60) return `${n} s`;
@@ -29292,11 +29696,11 @@ function Countdown({ untilMs, nowMs, status: status2, renew = false, fetching = 
   if (left2 <= 0) return /* @__PURE__ */ jsx35("span", { className: "oc-cd done", "data-cd": fetching ? "checking" : "pending", children: fetching ? t("ux.mod.checking") : t("ux.mod.pending") });
   const u = unitsOf(t);
   const text5 = remainingText(left2, u);
-  const when = renew ? t("ux.mod.renews", text5) : t("ux.mod.backIn", text5);
+  const when2 = renew ? t("ux.mod.renews", text5) : t("ux.mod.backIn", text5);
   const frac = ringFraction(status2, untilMs, nowMs);
   return /* @__PURE__ */ jsxs31("span", { className: "oc-cd", "data-cd": status2, role: "timer", "aria-live": "off", "aria-label": renew ? t("ux.mod.renews", coarseText(left2, u)) : t("ux.mod.countdownLabel", coarseText(left2, u)), title: clockText(untilMs, nowMs, dayWords(t)), children: [
     /* @__PURE__ */ jsx35("span", { className: "ring", style: { "--p": `${Math.round(frac * 360)}deg` }, "aria-hidden": "true" }),
-    /* @__PURE__ */ jsx35("span", { className: "tx ux-mono", "aria-hidden": "true", children: when })
+    /* @__PURE__ */ jsx35("span", { className: "tx ux-mono", "aria-hidden": "true", children: when2 })
   ] });
 }
 function Chips({ roles, roleName }) {
@@ -30393,7 +30797,7 @@ function usePageVisible() {
 }
 function agentFacts(a, t, nowMs, badge, labelBy = (n) => n) {
   const state2 = t(`state.${a.state}`);
-  const when = a.lastActivityMs ? t("lastActivity", t.ago(a.lastActivityMs)) : t("noActivity");
+  const when2 = a.lastActivityMs ? t("lastActivity", t.ago(a.lastActivityMs)) : t("noActivity");
   const pin = badge ? `. ${t("badge.label", badge.code, badge.card)}` : "";
   const tag = taskTag(a, nowMs);
   const full = tagText(tag, t);
@@ -30404,7 +30808,7 @@ function agentFacts(a, t, nowMs, badge, labelBy = (n) => n) {
   const wait = tag?.wait ? t("waitTip", tag.wait) : "";
   const by4 = a.state === "queued" ? waitsOn(a, labelBy).join(", ") : "";
   const said = wait ? `${state2}, ${wait}` : by4 ? `${state2}, ${t("queue.tip", by4)}` : state2;
-  return { state: state2, code: codeText(lab.code, lab.more, t), quiet: lab.quiet === true, wait: lab.wait === true, tag: full, cardsText: cards, quietText: quiet3, label: `${a.label || a.name} — ${said}. ${when}${pin}${more}`, tip: [said, full, cards, quiet3].filter(Boolean).join(" · ") };
+  return { state: state2, code: codeText(lab.code, lab.more, t), quiet: lab.quiet === true, wait: lab.wait === true, tag: full, cardsText: cards, quietText: quiet3, label: `${a.label || a.name} — ${said}. ${when2}${pin}${more}`, tip: [said, full, cards, quiet3].filter(Boolean).join(" · ") };
 }
 function Island({ board, hall, count: count2, dim, active, onPick, t }) {
   const style = useProjectStyle(hall ? null : board.slug);
@@ -32187,30 +32591,30 @@ function dayRanges(nowMs, n = DAYS_SHOWN) {
 }
 function toTokens(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const t = { input: num3(raw.input), output: num3(raw.output), cacheRead: num3(raw.cacheRead), cacheWrite: num3(raw.cacheWrite), reasoning: num3(raw.reasoning) };
+  const t = { input: num4(raw.input), output: num4(raw.output), cacheRead: num4(raw.cacheRead), cacheWrite: num4(raw.cacheWrite), reasoning: num4(raw.reasoning) };
   for (const k of Object.keys(t)) if (t[k] != null && t[k] < 0) t[k] = null;
   return Object.values(t).every((v) => v == null) ? null : t;
 }
 function toLine(m) {
   if (!m || typeof m !== "object") return null;
-  const model = str2(m.model).slice(0, 120);
+  const model = str3(m.model).slice(0, 120);
   if (!model) return null;
   const priced = m.priced === true;
-  const usd = priced && num3(m.usd) != null && m.usd >= 0 ? m.usd : null;
+  const usd = priced && num4(m.usd) != null && m.usd >= 0 ? m.usd : null;
   return {
     model,
-    provider: str2(m.provider).slice(0, 120),
-    task: /^[a-z_]{0,40}$/.test(str2(m.task)) ? str2(m.task) : "",
+    provider: str3(m.provider).slice(0, 120),
+    task: /^[a-z_]{0,40}$/.test(str3(m.task)) ? str3(m.task) : "",
     apiCalls: count(m.apiCalls),
     tokens: toTokens(m.tokens),
     priced,
     usd,
     costKind: priced ? COST_KINDS.has(m.costKind) && m.costKind !== "unpriced" ? m.costKind : "estimated" : "unpriced",
-    costSource: str2(m.costSource).slice(0, 40)
+    costSource: str3(m.costSource).slice(0, 40)
   };
 }
 function toProfile(p) {
-  const profile = str2(p?.profile);
+  const profile = str3(p?.profile);
   if (!profile) return null;
   const reason = STATES2.has(p.reason) ? p.reason : null;
   return {
@@ -32223,14 +32627,14 @@ function toProfile(p) {
   };
 }
 function toUsage2(body) {
-  const sec = (v) => num3(v) != null && v >= 0 ? Math.round(v * 1e3) : null;
+  const sec = (v) => num4(v) != null && v >= 0 ? Math.round(v * 1e3) : null;
   if (!body || body.ok !== true || !Array.isArray(body.profiles) || sec(body.from) == null || sec(body.to) == null) return { ok: false, profiles: [], routes: [] };
   return {
     ok: true,
     fromMs: sec(body.from),
     toMs: sec(body.to),
     profiles: body.profiles.map(toProfile).filter(Boolean),
-    routes: (Array.isArray(body.routes) ? body.routes : []).filter((r) => r && str2(r.model)).map((r) => ({ model: str2(r.model).slice(0, 120), provider: str2(r.provider).slice(0, 120), priced: r.priced === true })),
+    routes: (Array.isArray(body.routes) ? body.routes : []).filter((r) => r && str3(r.model)).map((r) => ({ model: str3(r.model).slice(0, 120), provider: str3(r.provider).slice(0, 120), priced: r.priced === true })),
     partial: toPartial(body.partial) ?? []
   };
 }
@@ -32377,9 +32781,9 @@ var iso = (v) => {
 };
 function toWindow(w) {
   if (!w || typeof w !== "object") return null;
-  const used = num3(w.used_percent);
+  const used = num4(w.used_percent);
   if (used == null) return null;
-  return { label: str2(w.label).slice(0, 60), usedPercent: Math.min(100, Math.max(0, used)), resetsAtMs: iso(w.resets_at), scope: w.scope === "model" ? "model" : "account" };
+  return { label: str3(w.label).slice(0, 60), usedPercent: Math.min(100, Math.max(0, used)), resetsAtMs: iso(w.resets_at), scope: w.scope === "model" ? "model" : "account" };
 }
 var sameWindows = (a, b) => a.length === b.length && a.every((w, i) => w.label === b[i].label && w.usedPercent === b[i].usedPercent && w.resetsAtMs === b[i].resetsAtMs);
 function quotaOf(payload, routes) {
@@ -32394,7 +32798,7 @@ function quotaOf(payload, routes) {
     if (usage && Array.isArray(usage.accounts)) {
       for (const a of usage.accounts) {
         const windows = (Array.isArray(a?.windows) ? a.windows : []).map(toWindow).filter(Boolean);
-        if (windows.length) entries.push({ account: str2(a.label).slice(0, 40) || null, windows });
+        if (windows.length) entries.push({ account: str3(a.label).slice(0, 40) || null, windows });
       }
     } else if (usage && Array.isArray(usage.windows)) {
       const windows = usage.windows.map(toWindow).filter(Boolean);
@@ -32416,7 +32820,7 @@ function quotaOf(payload, routes) {
 function nousBalance(body) {
   if (!body || body.available !== true) return null;
   const text5 = (v) => typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : null;
-  const bar = (b) => b && typeof b === "object" && num3(b.fill_fraction) != null ? { fill: Math.min(1, Math.max(0, b.fill_fraction)), remaining: text5(b.remaining_display), total: text5(b.total_display), spent: text5(b.spent_display) } : null;
+  const bar = (b) => b && typeof b === "object" && num4(b.fill_fraction) != null ? { fill: Math.min(1, Math.max(0, b.fill_fraction)), remaining: text5(b.remaining_display), total: text5(b.total_display), spent: text5(b.spent_display) } : null;
   const out = { plan: text5(body.plan_name), renews: text5(body.renews_display), spendable: text5(body.total_spendable_display), planBar: bar(body.plan_bar), topupBar: bar(body.topup_bar) };
   return out.spendable || out.planBar || out.topupBar ? out : null;
 }
@@ -33893,7 +34297,7 @@ function SettingsFormNotify() {
     /* @__PURE__ */ jsx50("h4", { className: "oc-nt-sub", "data-notify-recipients": true, children: t("notify.recipients") }),
     state2.partial || state2.missing.length ? /* @__PURE__ */ jsx50("p", { className: "oc-sx-warn", role: "status", "data-notify-partial": true, children: t(state2.partial ? "notify.partial" : "notify.missingKept") }) : null,
     state2.targets.map((target2, i) => {
-      const view = testView(tests[target2.key], now, cool);
+      const view = testView2(tests[target2.key], now, cool);
       const failed = tests[target2.key]?.kind === "error";
       return /* @__PURE__ */ jsx50(
         SettingsRow,
@@ -35508,22 +35912,502 @@ function PanelPage({ ctx }) {
   ] }) });
 }
 
+// src/ui/ProductsPage.jsx
+import { EmptyState as EmptyState4 } from "@hermes/plugin-sdk";
+import { useCallback as useCallback13, useEffect as useEffect39, useRef as useRef44, useState as useState44 } from "react";
+
+// src/data/products.js
+import { useQuery as useQuery15 } from "@hermes/plugin-sdk";
+var PRODUCTS_KEY = [PLUGIN_ID, "products"];
+function useProducts(ctx, { enabled, waiting }) {
+  return useQuery15({
+    queryKey: PRODUCTS_KEY,
+    queryFn: async () => {
+      const body = toProducts(await ctx.rest("/products", { timeoutMs: 3e4 }));
+      if (!body.ok) throw Object.assign(new Error(`products read failed (${body.reason})`), { reason: body.reason });
+      return body;
+    },
+    enabled: Boolean(enabled) && typeof ctx?.rest === "function",
+    refetchInterval: (query) => productsPollMs(query.state.data, waiting),
+    refetchIntervalInBackground: false,
+    refetchOnReconnect: false,
+    staleTime: 1e3,
+    retry: 1,
+    retryDelay: 5e3
+  });
+}
+async function sendProductAction(ctx, action, product) {
+  if (typeof ctx?.rest !== "function") return { ok: false, reason: "unreachable", message: null };
+  try {
+    const res = await ctx.rest("/products", { method: "POST", body: { action, product }, timeoutMs: 58e3 });
+    return res?.ok === true ? { ok: true } : { ok: false, reason: typeof res?.reason === "string" ? res.reason.slice(0, 40) : "failed", message: typeof res?.message === "string" ? res.message.slice(0, 300) : null };
+  } catch {
+    return { ok: false, reason: "unreachable", message: null };
+  }
+}
+async function openOutside(ctx, url) {
+  try {
+    if (typeof ctx?.os?.openExternal === "function") return await ctx.os.openExternal(url) !== false;
+    return typeof window !== "undefined" && window.open(url, "_blank", "noopener,noreferrer") !== void 0;
+  } catch {
+    return false;
+  }
+}
+
+// src/ui/ProductParts.jsx
+import { jsx as jsx57, jsxs as jsxs53 } from "react/jsx-runtime";
+function Progress({ run, t }) {
+  const at2 = STEPS.indexOf(run.step);
+  return /* @__PURE__ */ jsxs53("div", { className: "oc-pr-box", "data-pr-progress": run.step ?? "", children: [
+    /* @__PURE__ */ jsxs53("p", { className: "oc-pr-now", role: "status", children: [
+      /* @__PURE__ */ jsx57("span", { className: "oc-pr-spin", "aria-hidden": "true" }),
+      t(`ux.products.step.${at2 < 0 ? "wait" : run.step}`)
+    ] }),
+    /* @__PURE__ */ jsx57("ol", { className: "oc-pr-steps", "aria-hidden": "true", children: STEPS.map((step, i) => /* @__PURE__ */ jsx57("li", { "data-step": i < at2 ? "done" : i === at2 ? "now" : "todo" }, step)) })
+  ] });
+}
+function Problem({ title, text: text5 }) {
+  return /* @__PURE__ */ jsxs53("div", { className: "oc-pr-box", "data-tone": "bad", role: "alert", children: [
+    /* @__PURE__ */ jsx57("p", { children: /* @__PURE__ */ jsx57("b", { children: title }) }),
+    text5 ? /* @__PURE__ */ jsx57("p", { children: text5 }) : null
+  ] });
+}
+
+// src/ui/productStyles.js
+var T25 = "var(--ui-text-secondary)";
+var T36 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
+var ORANGE13 = "var(--ui-orange, var(--ui-accent))";
+var GREEN11 = "var(--ui-green, var(--ui-accent))";
+var RED11 = "var(--ui-red, var(--destructive, var(--ui-orange)))";
+var ink9 = (hue) => `color-mix(in oklab, ${hue} 55%, var(--foreground))`;
+var tint = (hue) => `color-mix(in oklab, ${hue} 16%, ${CARD})`;
+var PRODUCTS_CSS = `
+.oc-pr{flex:1 1 auto;min-height:0;overflow:auto;padding:4px;color:var(--foreground)}
+.oc-pr p{margin:0}
+.oc-pr .fine{font-size:12px;color:${T36}}
+.oc-pr-intro{margin:0 0 12px!important;font-size:13px;color:${T25}}
+.oc-pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin:0;padding:0;list-style:none}
+.oc-pr-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;border:1px solid ${EDGE};border-radius:12px;background:${CARD}}
+.oc-pr-card[data-muted]{border-style:dashed;background:transparent}
+.oc-pr-card[data-muted] h3{color:${T25}}
+.oc-pr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.oc-pr-head h3{min-width:0;margin:0;font-size:16px;line-height:24px;font-weight:700;overflow-wrap:anywhere}
+.oc-pr-meta{font-size:12.5px;line-height:20px;color:${T25}}
+.oc-pr-pill{flex:0 0 auto;padding:0 8px;border-radius:12px;font-size:11.5px;line-height:24px;font-weight:600;white-space:nowrap;color:${ink9(GREEN11)};background:${tint(GREEN11)}}
+.oc-pr-pill[data-tone="wait"]{color:${ink9(ORANGE13)};background:${tint(ORANGE13)}}
+.oc-pr-test{display:flex;align-items:center;gap:8px;font-size:13px;line-height:20px;color:${T25}}
+.oc-pr-test[data-tone="good"]{color:${ink9(GREEN11)}}
+.oc-pr-test[data-tone="bad"]{color:${ink9(RED11)}}
+.oc-pr-problems summary{display:flex;align-items:center;gap:8px;min-height:24px;cursor:pointer;font-size:13px;font-weight:600;color:${ink9(RED11)}}
+.oc-pr-problems summary:focus-visible,.oc-pr-more summary:focus-visible{${RING_FOCUS}}
+.oc-pr-problems ul{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto;margin:8px 0 0;padding:8px 12px;border-radius:8px;background:${SUNKEN};list-style:none;font-size:12px;overflow-wrap:anywhere}
+.oc-pr-box{display:flex;flex-direction:column;gap:8px;padding:8px 12px;border-radius:8px;background:${SUNKEN};font-size:12.5px;line-height:20px;overflow-wrap:anywhere}
+.oc-pr-box[data-tone="bad"]{color:${ink9(RED11)};background:${tint(RED11)}}
+.oc-pr-box[data-tone="wait"]{color:var(--foreground);background:${tint(ORANGE13)}}
+.oc-pr-box .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.oc-pr-box a,.oc-pr-box code{overflow-wrap:anywhere}
+.oc-pr-now{display:flex;align-items:center;gap:8px}
+.oc-pr-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0;padding:0;list-style:none}
+.oc-pr-steps li{height:4px;border-radius:2px;background:color-mix(in oklab, var(--foreground) 14%, transparent)}
+.oc-pr-steps li[data-step="done"]{background:var(--ui-accent)}
+.oc-pr-steps li[data-step="now"]{background:var(--ui-accent);animation:oc-pr-pulse 1.2s ease-in-out infinite}
+.oc-pr-spin{flex:0 0 auto;width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in oklab, var(--ui-accent) 28%, transparent);border-top-color:var(--ui-accent);animation:oc-pr-spin .9s linear infinite}
+.oc-pr-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px}
+.oc-pr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid ${EDGE};border-radius:6px;background:${CARD};color:var(--foreground);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
+.oc-pr-btn:hover{border-color:var(--ui-accent);background:color-mix(in oklab, var(--ui-accent) 8%, ${CARD})}
+.oc-pr-btn:focus-visible{${RING_FOCUS}}
+.oc-pr-btn[data-primary]{min-width:104px;border-color:var(--ui-accent);background:var(--ui-accent);color:${ON_ACCENT};font-weight:600}
+.oc-pr-btn[data-primary]:hover{background:color-mix(in oklab, var(--ui-accent) 86%, var(--foreground))}
+.oc-pr-btn[disabled]{opacity:.55;cursor:default}
+.oc-pr-btn[aria-pressed="true"]{border-color:var(--ui-accent);background:color-mix(in oklab, var(--ui-accent) 18%, ${CARD});font-weight:600}
+.oc-pr-more{font-size:12.5px}
+.oc-pr-more summary{display:inline-flex;align-items:center;gap:4px;min-height:24px;cursor:pointer;color:${T36}}
+.oc-pr-more .in{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.oc-pr-view{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;border:1px solid ${EDGE};border-radius:12px;overflow:hidden;background:${CARD};color:var(--foreground)}
+.oc-pr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border-bottom:1px solid ${EDGE}}
+.oc-pr-bar h2{flex:1 1 120px;min-width:0;margin:0;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oc-pr-devices{display:flex;gap:4px}
+.oc-pr-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:8px 12px;border-bottom:1px solid ${EDGE};font-size:12.5px;background:${tint(ORANGE13)}}
+.oc-pr-stage{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:200px;overflow:hidden;background:${SUNKEN}}
+.oc-pr-stage[data-device="tablet"],.oc-pr-stage[data-device="phone"]{padding:12px}
+.oc-pr-dev{position:relative;flex:0 0 auto;width:100%;height:100%}
+.oc-pr-bezel{width:100%;height:100%;transform-origin:top left}
+.oc-pr-stage:not([data-device="pc"]) .oc-pr-bezel{padding:10px;border:0;border-radius:28px;background:color-mix(in oklab, var(--foreground) 38%, ${CARD})}
+.oc-pr-bezel iframe{display:block;width:100%;height:100%;border:0;background:Canvas}
+.oc-pr-stage:not([data-device="pc"]) .oc-pr-bezel iframe{border-radius:18px}
+.oc-pr-gone{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(100%,360px);padding:24px;text-align:center;font-size:13px}
+.oc-pr-gone .oc-pr-box{align-self:stretch}
+@keyframes oc-pr-spin{to{transform:rotate(360deg)}}
+@keyframes oc-pr-pulse{50%{opacity:.35}}
+@container ux (max-width: 640px){
+  .oc-pr-bar .oc-pr-btn .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .oc-pr-bar h2{flex-basis:100%;order:-1}
+  .oc-pr-bar{gap:4px}
+  .oc-pr-bar .oc-pr-btn{padding:0 8px}
+}
+@media (prefers-reduced-motion: reduce){
+  .oc-pr-spin,.oc-pr-steps li[data-step="now"]{animation:none}
+}
+`;
+
+// src/ui/ProductViewer.jsx
+import { useEffect as useEffect38, useRef as useRef43, useState as useState43 } from "react";
+import { Fragment as Fragment32, jsx as jsx58, jsxs as jsxs54 } from "react/jsx-runtime";
+var appOrigin = () => typeof window !== "undefined" ? window.location.origin : "";
+function useBox2(ref) {
+  const [box2, setBox] = useState43({ w: 0, h: 0 });
+  useEffect38(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver !== "function") return void 0;
+    const seen = new ResizeObserver(([entry]) => setBox({ w: entry.contentRect.width, h: entry.contentRect.height }));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [ref]);
+  return box2;
+}
+function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose, onOpenAgain, onUpdate, onDesktop, busy, notice, t }) {
+  const [reload, setReload] = useState43(0);
+  const stage = useRef43(null);
+  const back = useRef43(null);
+  const box2 = useBox2(stage);
+  useEffect38(() => {
+    back.current?.focus();
+  }, []);
+  const src = p.run.state === "running" ? frameUrl(p.run.url, appOrigin()) : null;
+  const d = DEVICES[device];
+  const k = deviceScale(device, box2.w, box2.h);
+  const outer = d ? { width: (d.w + BEZEL * 2) * k, height: (d.h + BEZEL * 2) * k } : void 0;
+  const inner = d ? { width: d.w + BEZEL * 2, height: d.h + BEZEL * 2, transform: `scale(${k})` } : void 0;
+  const desktopish = p.canDesktop || p.platforms.includes("desktop");
+  return /* @__PURE__ */ jsxs54("section", { className: "oc-pr-view", "aria-label": t("ux.products.viewer", p.name), "data-pr-viewer": p.slug, onKeyDown: (e) => {
+    if (e.key === "Escape") onBack();
+  }, children: [
+    /* @__PURE__ */ jsxs54("div", { className: "oc-pr-bar", children: [
+      /* @__PURE__ */ jsxs54("button", { ref: back, type: "button", className: "oc-pr-btn", "data-pr-act": "back", onClick: onBack, children: [
+        /* @__PURE__ */ jsx58(Icon, { name: "back", size: 14 }),
+        " ",
+        t("ux.products.back")
+      ] }),
+      /* @__PURE__ */ jsx58("h2", { children: p.name }),
+      /* @__PURE__ */ jsx58("div", { className: "oc-pr-devices", role: "group", "aria-label": t("ux.products.devices"), children: Object.keys(DEVICES).map((key) => /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-device": key, "aria-pressed": device === key, onClick: () => onDevice(key), children: t(`ux.products.device.${key}`) }, key)) }),
+      /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "reload", disabled: !src, title: t("ux.products.reload"), onClick: () => setReload((n) => n + 1), children: [
+        /* @__PURE__ */ jsx58(Icon, { name: "reload", size: 14 }),
+        /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.reload") })
+      ] }),
+      /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "browser", disabled: !src, title: t("ux.products.action.browser"), onClick: onBrowser, children: [
+        /* @__PURE__ */ jsx58(Icon, { name: "ext", size: 14 }),
+        /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.action.browser") })
+      ] }),
+      /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "close", disabled: busy, title: t("ux.products.action.close"), onClick: onClose, children: [
+        /* @__PURE__ */ jsx58(Icon, { name: "x", size: 14 }),
+        /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.action.close") })
+      ] })
+    ] }),
+    versionOutdated(p) ? /* @__PURE__ */ jsxs54("div", { className: "oc-pr-note", role: "status", "data-pr-outdated": true, children: [
+      /* @__PURE__ */ jsx58("span", { children: t("ux.products.outdated") }),
+      /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy, onClick: onUpdate, children: t("ux.products.update") })
+    ] }) : null,
+    desktopish ? /* @__PURE__ */ jsxs54("div", { className: "oc-pr-note", "data-pr-desktopnote": true, children: [
+      /* @__PURE__ */ jsx58("span", { children: t("ux.products.desktopNote") }),
+      p.canDesktop && p.desktop.state !== "running" && p.desktop.state !== "building" ? /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "desktop", disabled: busy, onClick: onDesktop, children: t("ux.products.action.desktop") }) : null,
+      p.desktop.state === "building" ? /* @__PURE__ */ jsx58("span", { role: "status", children: t("ux.products.desktop.building") }) : null,
+      p.desktop.state === "running" ? /* @__PURE__ */ jsx58("span", { role: "status", children: t("ux.products.desktop.running") }) : null
+    ] }) : null,
+    notice,
+    /* @__PURE__ */ jsx58("div", { className: "oc-pr-stage", ref: stage, "data-device": device, children: src ? /* @__PURE__ */ jsx58("div", { className: "oc-pr-dev", style: outer, children: /* @__PURE__ */ jsx58("div", { className: "oc-pr-bezel", style: inner, children: /* @__PURE__ */ jsx58("iframe", { src, title: p.name, sandbox: "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups", referrerPolicy: "no-referrer" }, reload) }) }) : /* @__PURE__ */ jsx58("div", { className: "oc-pr-gone", role: "status", "data-pr-gone": true, children: p.run.state === "preparing" ? /* @__PURE__ */ jsx58(Progress, { run: p.run, t }) : /* @__PURE__ */ jsxs54(Fragment32, { children: [
+      p.run.state === "failed" ? /* @__PURE__ */ jsx58(Problem, { title: t("ux.products.failed"), text: p.run.error }) : /* @__PURE__ */ jsx58("p", { children: t(p.run.state === "running" ? "ux.products.badUrl" : "ux.products.closed") }),
+      /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-primary": true, "data-pr-act": "open", disabled: busy, onClick: onOpenAgain, children: t("ux.products.openAgain") })
+    ] }) }) })
+  ] });
+}
+
+// src/ui/ProductsPage.jsx
+import { Fragment as Fragment33, jsx as jsx59, jsxs as jsxs55 } from "react/jsx-runtime";
+var KINDS = ["app", "game", "data", "video"];
+var PLATFORMS2 = ["web", "desktop", "vertical", "horizontal"];
+var STATUSES4 = ["active", "paused", "cancelled", "done"];
+var REASONS4 = ["busy", "unknown_product", "factory_missing", "missing", "version", "timeout", "failed", "bad_output", "unreachable"];
+var ICON4 = { open: "play", browser: "ext", close: "x", test: "check", "test-stop": "x", desktop: "terminal", "desktop-stop": "x", github: "ext" };
+var INTENT_MS = 2e4;
+function dayText(ms3, t) {
+  const day = dayOf(ms3, Date.now());
+  if (day !== "date") return t(`ux.products.day.${day}`);
+  const opts = { day: "numeric", month: "short", ...new Date(ms3).getFullYear() === (/* @__PURE__ */ new Date()).getFullYear() ? {} : { year: "numeric" } };
+  return t("ux.products.day.on", new Intl.DateTimeFormat(t.lang, opts).format(ms3));
+}
+function TestLine({ p, t }) {
+  const v = testView(p);
+  const day = v.atMs == null ? "" : dayText(v.atMs, t);
+  const old = v.old ? /* @__PURE__ */ jsxs55("span", { className: "fine", children: [
+    " ",
+    t("ux.products.test.old")
+  ] }) : null;
+  if (v.state === "running") return /* @__PURE__ */ jsxs55("p", { className: "oc-pr-test", role: "status", "data-pr-test": "running", children: [
+    /* @__PURE__ */ jsx59("span", { className: "oc-pr-spin", "aria-hidden": "true" }),
+    t("ux.products.test.running")
+  ] });
+  if (v.state === "passed") return /* @__PURE__ */ jsxs55("p", { className: "oc-pr-test", "data-pr-test": "passed", "data-tone": "good", children: [
+    /* @__PURE__ */ jsx59(Icon, { name: "check", size: 16 }),
+    /* @__PURE__ */ jsxs55("span", { children: [
+      t("ux.products.test.passed", day),
+      old
+    ] })
+  ] });
+  if (v.state === "failed" && v.problems.length) {
+    return /* @__PURE__ */ jsxs55("details", { className: "oc-pr-problems", "data-pr-test": "failed", children: [
+      /* @__PURE__ */ jsxs55("summary", { children: [
+        /* @__PURE__ */ jsx59(Icon, { name: "warn", size: 16 }),
+        /* @__PURE__ */ jsxs55("span", { children: [
+          t("ux.products.test.problems", v.problems.length, day),
+          old
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx59("ul", { children: v.problems.map((x, i) => /* @__PURE__ */ jsxs55("li", { children: [
+        x.check ? /* @__PURE__ */ jsxs55("b", { children: [
+          x.check,
+          ": "
+        ] }) : null,
+        x.message
+      ] }, i)) })
+    ] });
+  }
+  if (v.state === "failed") return /* @__PURE__ */ jsxs55("p", { className: "oc-pr-test", "data-pr-test": "failed", "data-tone": "bad", children: [
+    /* @__PURE__ */ jsx59(Icon, { name: "warn", size: 16 }),
+    /* @__PURE__ */ jsxs55("span", { children: [
+      t("ux.products.test.failed", day),
+      old
+    ] })
+  ] });
+  if (v.state === "error") return /* @__PURE__ */ jsxs55("p", { className: "oc-pr-test", "data-pr-test": "error", "data-tone": "bad", children: [
+    /* @__PURE__ */ jsx59(Icon, { name: "warn", size: 16 }),
+    /* @__PURE__ */ jsxs55("span", { children: [
+      t("ux.products.test.error"),
+      old
+    ] })
+  ] });
+  return p.canTest ? /* @__PURE__ */ jsxs55("p", { className: "oc-pr-test", "data-pr-test": "never", children: [
+    /* @__PURE__ */ jsx59(Icon, { name: "info", size: 16 }),
+    t("ux.products.test.never")
+  ] }) : null;
+}
+function Notice2({ notice, onDismiss, t }) {
+  if (!notice) return null;
+  return /* @__PURE__ */ jsxs55("div", { className: "oc-pr-box", "data-tone": "bad", role: "alert", "data-pr-notice": true, children: [
+    notice.url ? /* @__PURE__ */ jsxs55("p", { children: [
+      t("ux.products.noBrowser"),
+      " ",
+      /* @__PURE__ */ jsx59("code", { children: notice.url })
+    ] }) : /* @__PURE__ */ jsx59("p", { children: notice.message ?? t(`ux.products.err.${REASONS4.includes(notice.reason) ? notice.reason : "failed"}`) }),
+    /* @__PURE__ */ jsx59("div", { className: "row", children: /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "dismiss", onClick: onDismiss, children: t("ux.products.dismiss") }) })
+  ] });
+}
+function Card2({ p, busy, notice, on, onDismiss, t }) {
+  const [sure, setSure] = useState44(false);
+  const actions = cardActions(p);
+  const muted2 = !p.canOpen && !p.canDesktop && !p.canTest;
+  const meta = [
+    KINDS.includes(p.kind) ? t(`ux.products.kind.${p.kind}`) : null,
+    ...p.platforms.filter((x) => PLATFORMS2.includes(x)).map((x) => t(`ux.products.platform.${x}`)),
+    STATUSES4.includes(p.status) ? t(`ux.products.status.${p.status}`) : null
+  ].filter(Boolean);
+  const active = isActive(p);
+  return /* @__PURE__ */ jsxs55("li", { className: "oc-pr-card", "data-product": p.slug, "data-muted": muted2 ? "" : void 0, children: [
+    /* @__PURE__ */ jsxs55("div", { className: "oc-pr-head", children: [
+      /* @__PURE__ */ jsx59("h3", { children: p.name }),
+      p.run.state === "running" ? /* @__PURE__ */ jsx59("span", { className: "oc-pr-pill", children: t("ux.products.opened") }) : p.run.state === "preparing" ? /* @__PURE__ */ jsx59("span", { className: "oc-pr-pill", "data-tone": "wait", children: t("ux.products.opening") }) : null
+    ] }),
+    /* @__PURE__ */ jsx59("p", { className: "oc-pr-meta", children: meta.join(" · ") }),
+    p.versionMs != null ? /* @__PURE__ */ jsx59("p", { className: "oc-pr-meta", children: t("ux.products.version", dayText(p.versionMs, t)) }) : null,
+    !p.canOpen ? /* @__PURE__ */ jsx59("p", { className: "oc-pr-meta", "data-pr-why": p.whyNot ?? "", children: t(`ux.products.why.${p.whyNot ?? "other"}`) }) : null,
+    /* @__PURE__ */ jsx59(TestLine, { p, t }),
+    p.run.state === "preparing" ? /* @__PURE__ */ jsx59(Progress, { run: p.run, t }) : null,
+    p.run.state === "failed" ? /* @__PURE__ */ jsx59(Problem, { title: t("ux.products.failed"), text: p.run.error }) : null,
+    p.desktop.state === "building" ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-box", children: /* @__PURE__ */ jsxs55("p", { className: "oc-pr-now", role: "status", children: [
+      /* @__PURE__ */ jsx59("span", { className: "oc-pr-spin", "aria-hidden": "true" }),
+      t("ux.products.desktop.building")
+    ] }) }) : null,
+    p.desktop.state === "running" ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-box", children: /* @__PURE__ */ jsx59("p", { role: "status", children: t("ux.products.desktop.running") }) }) : null,
+    p.desktop.state === "failed" ? /* @__PURE__ */ jsx59(Problem, { title: t("ux.products.desktop.failed"), text: p.desktop.error }) : null,
+    versionOutdated(p) ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-box", "data-tone": "wait", "data-pr-outdated": true, children: /* @__PURE__ */ jsxs55("div", { className: "row", children: [
+      /* @__PURE__ */ jsx59("span", { children: t("ux.products.outdated") }),
+      /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "update", disabled: busy, onClick: () => on("update", p), children: t("ux.products.update") })
+    ] }) }) : null,
+    /* @__PURE__ */ jsx59(Notice2, { notice, onDismiss, t }),
+    actions.length ? /* @__PURE__ */ jsx59("div", { className: "oc-pr-acts", children: actions.map((a) => a === "preparing" ? /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-primary": true, disabled: true, children: t("ux.products.action.preparing") }, a) : /* @__PURE__ */ jsxs55("button", { type: "button", className: "oc-pr-btn", "data-primary": a === "open" ? "" : void 0, "data-pr-act": a, disabled: busy, onClick: () => on(a, p), children: [
+      /* @__PURE__ */ jsx59(Icon, { name: ICON4[a], size: 14 }),
+      t(`ux.products.action.${a === "desktop-stop" && p.desktop.state === "building" ? "desktop-cancel" : a}`)
+    ] }, a)) }) : null,
+    p.copy.exists ? /* @__PURE__ */ jsxs55("details", { className: "oc-pr-more", onToggle: (e) => {
+      if (!e.currentTarget.open) setSure(false);
+    }, children: [
+      /* @__PURE__ */ jsxs55("summary", { children: [
+        /* @__PURE__ */ jsx59(Icon, { name: "more", size: 16 }),
+        t("ux.products.more")
+      ] }),
+      /* @__PURE__ */ jsx59("div", { className: "in", children: sure ? /* @__PURE__ */ jsxs55(Fragment33, { children: [
+        /* @__PURE__ */ jsx59("span", { children: t("ux.products.free.ask") }),
+        /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "remove-yes", disabled: busy || active, onClick: () => {
+          setSure(false);
+          on("remove", p);
+        }, children: t("ux.products.free.yes") }),
+        /* @__PURE__ */ jsx59("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "remove-no", onClick: () => setSure(false), children: t("ux.products.free.no") })
+      ] }) : /* @__PURE__ */ jsxs55(Fragment33, { children: [
+        /* @__PURE__ */ jsxs55("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "remove", disabled: busy || active, onClick: () => setSure(true), children: [
+          /* @__PURE__ */ jsx59(Icon, { name: "trash", size: 14 }),
+          p.copy.sizeMb ? t("ux.products.free.button", new Intl.NumberFormat(t.lang, { maximumFractionDigits: 0 }).format(p.copy.sizeMb)) : t("ux.products.free.plain")
+        ] }),
+        active ? /* @__PURE__ */ jsx59("span", { className: "fine", children: t("ux.products.free.busy") }) : null
+      ] }) })
+    ] }) : null
+  ] });
+}
+function ProductsPage({ ctx }) {
+  const t = useT();
+  const health = useBackendHealth(ctx);
+  const [intent, setIntent] = useState44(null);
+  const [busy, setBusy] = useState44({});
+  const [notices, setNotices] = useState44({});
+  const [viewing, setViewing] = useState44(null);
+  const [device, setDevice] = useState44("pc");
+  const inFlight = useRef44(/* @__PURE__ */ new Set());
+  const query = useProducts(ctx, { enabled: productsOn(health.data), waiting: Boolean(intent) || Object.keys(busy).length > 0 });
+  const data = query.data ?? null;
+  const products = data?.products ?? [];
+  const recheckAt = useRef44(0);
+  useEffect39(() => {
+    const now = Date.now();
+    if (!shouldRecheckHealth(health.data, query.error, recheckAt.current, now)) return;
+    recheckAt.current = now;
+    health.refetch();
+  }, [query.errorUpdatedAt]);
+  const notify = useCallback13((slug2, notice) => setNotices((n) => ({ ...n, [slug2]: notice })), []);
+  const send = useCallback13(async (slug2, action) => {
+    if (inFlight.current.has(slug2)) return false;
+    inFlight.current.add(slug2);
+    setBusy((b) => ({ ...b, [slug2]: true }));
+    notify(slug2, null);
+    const res = await sendProductAction(ctx, action, slug2);
+    if (!res.ok) notify(slug2, res);
+    await query.refetch();
+    inFlight.current.delete(slug2);
+    setBusy(({ [slug2]: _done, ...rest3 }) => rest3);
+    return res.ok;
+  }, [ctx, query.refetch, notify]);
+  const show = useCallback13(async (p, target2) => {
+    if (target2 === "viewer") {
+      setViewing(p.slug);
+      return;
+    }
+    if (!await openOutside(ctx, p.run.url)) notify(p.slug, { url: p.run.url });
+  }, [ctx, notify]);
+  const start = useCallback13(async (slug2, target2) => {
+    setIntent({ slug: slug2, target: target2, sent: false, at: Date.now() });
+    const ok = await send(slug2, "start");
+    setIntent((i) => i?.slug !== slug2 ? i : ok ? { ...i, sent: true, at: Date.now() } : null);
+  }, [send]);
+  useEffect39(() => {
+    if (!intent?.sent) return;
+    const p = products.find((x) => x.slug === intent.slug);
+    if (p?.run.state === "running" && p.run.url) {
+      setIntent(null);
+      show(p, intent.target);
+    } else if (!p || p.run.state === "failed" || p.run.state === "stopped" && Date.now() - intent.at > INTENT_MS) setIntent(null);
+  }, [intent, query.dataUpdatedAt]);
+  const open = (p, target2) => p.run.state === "running" && p.run.url ? show(p, target2) : start(p.slug, target2);
+  const update = async (p, target2) => {
+    if (await send(p.slug, "stop")) await start(p.slug, target2);
+  };
+  const close = (p) => {
+    setIntent((i) => i?.slug === p.slug ? null : i);
+    return send(p.slug, "stop");
+  };
+  const on = (action, p) => {
+    if (action === "open") return open(p, "viewer");
+    if (action === "browser") return open(p, "browser");
+    if (action === "close") return close(p);
+    if (action === "update") return update(p, "viewer");
+    if (action === "github") return openOutside(ctx, p.repoUrl).then((ok) => {
+      if (!ok) notify(p.slug, { url: p.repoUrl });
+    });
+    return send(p.slug, action);
+  };
+  const viewed = viewing ? products.find((p) => p.slug === viewing) ?? null : null;
+  const leave = () => {
+    const slug2 = viewing;
+    setViewing(null);
+    setIntent((i) => i?.slug === slug2 ? null : i);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => document.querySelector(`[data-product="${slug2}"] [data-pr-act="open"]`)?.focus());
+  };
+  const status2 = productsStatus({ health: health.data, error: query.error, data });
+  let body;
+  if (status2 === "wrong_profile") {
+    body = null;
+  } else if (status2 === "unreachable") {
+    body = /* @__PURE__ */ jsx59(EmptyState4, { title: t("unreachableTitle"), description: t("unreachableBody") });
+  } else if (status2 === "restart") {
+    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", role: "status", "data-pr-status": "restart", children: t("ux.products.restart") });
+  } else if (status2 === "nofactory") {
+    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", "data-pr-status": "nofactory", children: t("ux.products.noFactory") });
+  } else if (status2 === "unavailable") {
+    const reason = query.error?.reason;
+    body = /* @__PURE__ */ jsx59("div", { "data-pr-status": "unavailable", "data-reason": reason ?? "", children: /* @__PURE__ */ jsx59(EmptyState4, { title: t("ux.products.unavailable.title"), description: t(`ux.products.unavailable.${["missing", "version", "timeout"].includes(reason) ? reason : "failed"}`) }) });
+  } else if (status2 === "loading") {
+    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty fine", role: "status", children: t("ux.products.loading") });
+  } else if (viewed) {
+    body = /* @__PURE__ */ jsx59(
+      ProductViewer,
+      {
+        p: viewed,
+        device,
+        onDevice: setDevice,
+        t,
+        busy: Boolean(busy[viewed.slug]),
+        onBack: leave,
+        onBrowser: () => show(viewed, "browser"),
+        onClose: () => {
+          leave();
+          close(viewed);
+        },
+        onOpenAgain: () => start(viewed.slug, "viewer"),
+        onUpdate: () => update(viewed, "viewer"),
+        onDesktop: () => send(viewed.slug, "desktop"),
+        notice: notices[viewed.slug] ? /* @__PURE__ */ jsx59(Notice2, { notice: notices[viewed.slug], onDismiss: () => notify(viewed.slug, null), t }) : null
+      },
+      viewed.slug
+    );
+  } else {
+    body = /* @__PURE__ */ jsxs55("main", { className: "oc-pr", "data-products": true, "aria-label": t("navProducts"), children: [
+      query.isError ? /* @__PURE__ */ jsx59("p", { className: "fine oc-pr-intro", role: "status", "data-pr-stale": true, children: t("ux.products.stale") }) : null,
+      products.length ? /* @__PURE__ */ jsxs55(Fragment33, { children: [
+        /* @__PURE__ */ jsx59("p", { className: "oc-pr-intro", children: t("ux.products.intro") }),
+        /* @__PURE__ */ jsx59("ul", { className: "oc-pr-grid", children: products.map((p) => /* @__PURE__ */ jsx59(Card2, { p, busy: Boolean(busy[p.slug]), notice: notices[p.slug], on, onDismiss: () => notify(p.slug, null), t }, p.slug)) })
+      ] }) : /* @__PURE__ */ jsx59("p", { className: "ux-empty", "data-pr-empty": true, children: t("ux.products.empty") })
+    ] });
+  }
+  return /* @__PURE__ */ jsxs55("div", { className: "ux", style: page, lang: t.lang, children: [
+    /* @__PURE__ */ jsx59("style", { children: PANEL_CSS + PAGE_CSS + PRODUCTS_CSS }),
+    /* @__PURE__ */ jsx59(PageHeader, { t, title: t("navProducts"), counts: { total: 0, working: 0 } }),
+    health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx59(ProfileNotice, { ctx, t }) : null,
+    body
+  ] });
+}
+
 // src/ui/SettingsPage.jsx
-import { jsx as jsx57 } from "react/jsx-runtime";
+import { jsx as jsx60 } from "react/jsx-runtime";
 function SettingsPage() {
-  return /* @__PURE__ */ jsx57("div", { className: "oc-sf-page", children: /* @__PURE__ */ jsx57(SettingsForm, {}) });
+  return /* @__PURE__ */ jsx60("div", { className: "oc-sf-page", children: /* @__PURE__ */ jsx60(SettingsForm, {}) });
 }
 
 // src/ui/StatusChip.jsx
 import { host as host9, Tip as Tip2 } from "@hermes/plugin-sdk";
-import { jsx as jsx58 } from "react/jsx-runtime";
+import { jsx as jsx61 } from "react/jsx-runtime";
 function StatusChip() {
   const t = useT();
   const roster = useRoster(CHIP_POLL_MS);
   const desks = roster.data?.desks ?? [];
   if (!roster.data?.ok || desks.length === 0) return null;
   const counts = summarize2(desks);
-  const button = /* @__PURE__ */ jsx58(
+  const button = /* @__PURE__ */ jsx61(
     "button",
     {
       type: "button",
@@ -35544,12 +36428,12 @@ function StatusChip() {
       children: t("chip", counts.working, counts.total)
     }
   );
-  return typeof Tip2 === "function" ? /* @__PURE__ */ jsx58(Tip2, { label: t("chipTip"), children: button }) : button;
+  return typeof Tip2 === "function" ? /* @__PURE__ */ jsx61(Tip2, { label: t("chipTip"), children: button }) : button;
 }
 
 // src/ui/WorkPage.jsx
-import { EmptyState as EmptyState4 } from "@hermes/plugin-sdk";
-import { useCallback as useCallback13, useEffect as useEffect38, useMemo as useMemo24, useRef as useRef43, useState as useState43 } from "react";
+import { EmptyState as EmptyState5 } from "@hermes/plugin-sdk";
+import { useCallback as useCallback14, useEffect as useEffect40, useMemo as useMemo24, useRef as useRef45, useState as useState45 } from "react";
 
 // src/core/work.js
 var WORK_POLL_MS = 5e3;
@@ -35565,7 +36449,7 @@ function workStatus({ health, workError = null, data = null }) {
   return "loading";
 }
 var name4 = (v, n = 80) => oneLine2(v).slice(0, n) || null;
-var KINDS = ["tool", "message", "thinking"];
+var KINDS2 = ["tool", "message", "thinking"];
 var toCard2 = (c) => c && typeof c === "object" && name4(c.task_id, 40) ? {
   board: name4(c.board, 64),
   taskId: name4(c.task_id, 40),
@@ -35585,7 +36469,7 @@ var toTree = (w) => w && typeof w === "object" ? {
   commits: (Array.isArray(w.commits) ? w.commits : []).filter((c) => c && name4(c.message, 120)).slice(0, 8).map((c) => ({ sha: name4(c.sha, 12), message: name4(c.message, 120), atMs: toMsIso(c.at) })),
   lastWriteMs: toMsIso(w.last_write_at)
 } : null;
-var toStep = (s) => ({ atMs: toMsIso(s?.at), kind: KINDS.includes(s?.kind) ? s.kind : "tool", tool: name4(s?.tool, 40), summary: name4(s?.summary, 160) || "" });
+var toStep = (s) => ({ atMs: toMsIso(s?.at), kind: KINDS2.includes(s?.kind) ? s.kind : "tool", tool: name4(s?.tool, 40), summary: name4(s?.summary, 160) || "" });
 var toAgent3 = (a) => ({
   name: name4(a?.name, 64),
   animal: name4(a?.animal, 40),
@@ -35634,10 +36518,10 @@ function stepKind(step) {
 var nowStep = (activity) => activity.find((s) => s.summary) ?? activity[0] ?? null;
 
 // src/data/work.js
-import { useQuery as useQuery15 } from "@hermes/plugin-sdk";
+import { useQuery as useQuery16 } from "@hermes/plugin-sdk";
 var WORK_KEY = [PLUGIN_ID, "work"];
 function useWork(ctx, { enabled }) {
-  return useQuery15({
+  return useQuery16({
     queryKey: WORK_KEY,
     queryFn: async () => {
       const body = toWork(await ctx.rest("/work", { timeoutMs: 1e4 }));
@@ -35655,55 +36539,55 @@ function useWork(ctx, { enabled }) {
 }
 
 // src/ui/workStyles.js
-var T25 = "var(--ui-text-secondary)";
-var T36 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
-var ORANGE13 = "var(--ui-orange, var(--ui-accent))";
-var GREEN11 = "var(--ui-green, var(--ui-accent))";
-var RED11 = "var(--ui-red, var(--destructive, var(--ui-orange)))";
-var ink9 = (hue) => `color-mix(in oklab, ${hue} 55%, var(--foreground))`;
+var T26 = "var(--ui-text-secondary)";
+var T37 = "color-mix(in oklab, var(--ui-text-secondary) 55%, var(--ui-text-tertiary))";
+var ORANGE14 = "var(--ui-orange, var(--ui-accent))";
+var GREEN12 = "var(--ui-green, var(--ui-accent))";
+var RED12 = "var(--ui-red, var(--destructive, var(--ui-orange)))";
+var ink10 = (hue) => `color-mix(in oklab, ${hue} 55%, var(--foreground))`;
 var WORK_CSS = `
 .oc-wk{flex:1 1 auto}
-.oc-wk .fine,.ux .fine.oc-wk-read{font-size:12px;color:${T36}}
-.oc-wk .note{margin:0 0 12px;color:${T25}}
+.oc-wk .fine,.ux .fine.oc-wk-read{font-size:12px;color:${T37}}
+.oc-wk .note{margin:0 0 12px;color:${T26}}
 .oc-wk-tab{gap:8px;height:44px;padding:0 12px}
 .oc-wk-tab .oc-portrait{width:24px;height:auto;border:0;image-rendering:pixelated}
 .oc-wk-tab[data-working] .nm{color:var(--foreground)}
-.oc-wk-dot{background:${GREEN11};animation-name:ux-pulse-green}
-@keyframes ux-pulse-green{0%{box-shadow:0 0 0 0 color-mix(in oklab, ${GREEN11} 55%, transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.oc-wk-dot{background:${GREEN12};animation-name:ux-pulse-green}
+@keyframes ux-pulse-green{0%{box-shadow:0 0 0 0 color-mix(in oklab, ${GREEN12} 55%, transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .oc-wk-body{display:flex;flex-direction:column;gap:16px}
 .oc-wk-head h2{margin:0 0 8px;font-size:17px;line-height:24px;font-weight:700;overflow-wrap:anywhere}
 .oc-wk-chips{display:flex;flex-wrap:wrap;gap:8px}
-.oc-wk-chip{padding:0 12px;border-radius:12px;font-size:12px;line-height:24px;color:${T25};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
-.oc-wk-chip[data-chip="stage"]{color:${ink9("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
-.oc-wk-chip[data-chip="slice"]{color:${ink9(COOL)};background:color-mix(in oklab, ${COOL} 16%, ${CARD})}
-.oc-wk-time{display:flex;flex-wrap:wrap;align-items:center;gap:12px;--tone:${GREEN11}}
-.oc-wk-time[data-warn]{--tone:${ORANGE13}}
+.oc-wk-chip{padding:0 12px;border-radius:12px;font-size:12px;line-height:24px;color:${T26};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
+.oc-wk-chip[data-chip="stage"]{color:${ink10("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
+.oc-wk-chip[data-chip="slice"]{color:${ink10(COOL)};background:color-mix(in oklab, ${COOL} 16%, ${CARD})}
+.oc-wk-time{display:flex;flex-wrap:wrap;align-items:center;gap:12px;--tone:${GREEN12}}
+.oc-wk-time[data-warn]{--tone:${ORANGE14}}
 .oc-wk-bar{flex:1 1 160px;height:12px;border-radius:6px;overflow:hidden;background:color-mix(in oklab, var(--foreground) 10%, transparent)}
 .oc-wk-bar i{display:block;height:100%;border-radius:6px;background:var(--tone);transition:width .6s linear}
-.oc-wk-time .lb{font-size:13px;font-weight:600;color:${ink9("var(--tone)")}}
+.oc-wk-time .lb{font-size:13px;font-weight:600;color:${ink10("var(--tone)")}}
 .oc-wk h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:600}
-.oc-wk h3 .n{font-size:11.5px;font-weight:400;color:${T36}}
-.oc-wk-now{padding:16px;border:1px solid ${EDGE};border-radius:12px;background:color-mix(in oklab, ${GREEN11} 6%, ${CARD});box-shadow:inset 4px 0 0 ${GREEN11}}
+.oc-wk h3 .n{font-size:11.5px;font-weight:400;color:${T37}}
+.oc-wk-now{padding:16px;border:1px solid ${EDGE};border-radius:12px;background:color-mix(in oklab, ${GREEN12} 6%, ${CARD});box-shadow:inset 4px 0 0 ${GREEN12}}
 .oc-wk-now .big{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;margin:0;font-size:15px;line-height:24px}
 .oc-wk-now .big .tx{overflow-wrap:anywhere}
 .oc-wk-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 .oc-wk-tl,.oc-wk-files,.oc-wk-commits{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .oc-wk-tl li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:32px;padding:4px 0;border-bottom:1px solid color-mix(in oklab, ${EDGE} 70%, transparent);font-size:12.5px}
-.oc-wk .ic{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:${T25};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
-.oc-wk .ic[data-step="write"]{color:${ink9(GREEN11)};background:color-mix(in oklab, ${GREEN11} 16%, ${CARD})}
-.oc-wk .ic[data-step="terminal"]{color:${ink9("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
-.oc-wk .ic[data-step="message"]{color:${ink9(ORANGE13)};background:color-mix(in oklab, ${ORANGE13} 16%, ${CARD})}
+.oc-wk .ic{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:${T26};background:color-mix(in oklab, var(--foreground) 7%, transparent)}
+.oc-wk .ic[data-step="write"]{color:${ink10(GREEN12)};background:color-mix(in oklab, ${GREEN12} 16%, ${CARD})}
+.oc-wk .ic[data-step="terminal"]{color:${ink10("var(--ui-accent)")};background:color-mix(in oklab, var(--ui-accent) 16%, ${CARD})}
+.oc-wk .ic[data-step="message"]{color:${ink10(ORANGE14)};background:color-mix(in oklab, ${ORANGE14} 16%, ${CARD})}
 .oc-wk .tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oc-wk-tl .tx{white-space:normal;overflow-wrap:anywhere}
-.oc-wk time{font-size:11.5px;color:${T36};white-space:nowrap}
+.oc-wk time{font-size:11.5px;color:${T37};white-space:nowrap}
 .oc-wk-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 .oc-wk-files li,.oc-wk-commits li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center;min-height:28px;font-size:12px}
 .oc-wk-commits li{grid-template-columns:64px minmax(0,1fr) auto}
 .oc-wk-files .st{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;font-size:11px;background:color-mix(in oklab, var(--foreground) 8%, transparent)}
-.oc-wk-files .st[data-st="A"],.oc-wk-files .st[data-st="?"]{color:${ink9(GREEN11)};background:color-mix(in oklab, ${GREEN11} 18%, ${CARD})}
-.oc-wk-files .st[data-st="M"]{color:${ink9(ORANGE13)};background:color-mix(in oklab, ${ORANGE13} 18%, ${CARD})}
-.oc-wk-files .st[data-st="D"],.oc-wk-files .st[data-st="U"]{color:${ink9(RED11)};background:color-mix(in oklab, ${RED11} 16%, ${CARD})}
-.oc-wk-commits code{font-size:11.5px;color:${T25}}
+.oc-wk-files .st[data-st="A"],.oc-wk-files .st[data-st="?"]{color:${ink10(GREEN12)};background:color-mix(in oklab, ${GREEN12} 18%, ${CARD})}
+.oc-wk-files .st[data-st="M"]{color:${ink10(ORANGE14)};background:color-mix(in oklab, ${ORANGE14} 18%, ${CARD})}
+.oc-wk-files .st[data-st="D"],.oc-wk-files .st[data-st="U"]{color:${ink10(RED12)};background:color-mix(in oklab, ${RED12} 16%, ${CARD})}
+.oc-wk-commits code{font-size:11.5px;color:${T26}}
 .oc-wk-copy{display:flex;align-items:center;gap:8px}
 .oc-wk-rest{align-items:flex-start;gap:8px;padding:24px 0}
 .oc-wk-rest h2{margin:0;font-size:17px}
@@ -35719,11 +36603,11 @@ var WORK_CSS = `
 `;
 
 // src/ui/WorkPage.jsx
-import { Fragment as Fragment32, jsx as jsx59, jsxs as jsxs53 } from "react/jsx-runtime";
+import { Fragment as Fragment34, jsx as jsx62, jsxs as jsxs56 } from "react/jsx-runtime";
 var STEP_ICON = { write: "edit", terminal: "terminal", read: "eye", search: "search", message: "msg", thinking: "spark", tool: "gear" };
 function useNow4(stepMs = 1e3) {
-  const [now, setNow] = useState43(() => Date.now());
-  useEffect38(() => {
+  const [now, setNow] = useState45(() => Date.now());
+  useEffect40(() => {
     const id = setInterval(() => setNow(Date.now()), stepMs);
     return () => clearInterval(id);
   }, [stepMs]);
@@ -35734,16 +36618,16 @@ var unitsOf2 = (t) => ({ d: t("ux.mod.unit.d"), h: t("ux.mod.unit.h"), min: t("u
 function Step2({ step, t }) {
   const kind = stepKind(step);
   const text5 = step.summary || (step.kind === "thinking" ? t("ux.work.thought") : "");
-  return /* @__PURE__ */ jsxs53(Fragment32, { children: [
-    /* @__PURE__ */ jsx59("span", { className: "ic", "data-step": kind, title: t(`ux.work.kind.${kind}`), children: /* @__PURE__ */ jsx59(Icon, { name: STEP_ICON[kind], size: 14 }) }),
-    /* @__PURE__ */ jsx59("span", { className: "tx", title: text5, children: text5 }),
-    /* @__PURE__ */ jsx59("time", { className: "ux-mono", title: step.atMs ? new Date(step.atMs).toLocaleTimeString(t.lang) : void 0, children: step.atMs ? t.ago(step.atMs) : "" })
+  return /* @__PURE__ */ jsxs56(Fragment34, { children: [
+    /* @__PURE__ */ jsx62("span", { className: "ic", "data-step": kind, title: t(`ux.work.kind.${kind}`), children: /* @__PURE__ */ jsx62(Icon, { name: STEP_ICON[kind], size: 14 }) }),
+    /* @__PURE__ */ jsx62("span", { className: "tx", title: text5, children: text5 }),
+    /* @__PURE__ */ jsx62("time", { className: "ux-mono", title: step.atMs ? new Date(step.atMs).toLocaleTimeString(t.lang) : void 0, children: step.atMs ? t.ago(step.atMs) : "" })
   ] });
 }
 function CopyPath({ path, t }) {
-  const [state2, setState] = useState43(null);
-  const timer = useRef43(0);
-  useEffect38(() => () => clearTimeout(timer.current), []);
+  const [state2, setState] = useState45(null);
+  const timer = useRef45(0);
+  useEffect40(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(path);
@@ -35754,12 +36638,12 @@ function CopyPath({ path, t }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState(null), 2500);
   };
-  return /* @__PURE__ */ jsxs53("span", { className: "oc-wk-copy", children: [
-    /* @__PURE__ */ jsxs53("button", { type: "button", className: "ux-b sm", "data-wk-copy": true, onClick: copy, children: [
-      /* @__PURE__ */ jsx59(Icon, { name: "copy", size: 14 }),
+  return /* @__PURE__ */ jsxs56("span", { className: "oc-wk-copy", children: [
+    /* @__PURE__ */ jsxs56("button", { type: "button", className: "ux-b sm", "data-wk-copy": true, onClick: copy, children: [
+      /* @__PURE__ */ jsx62(Icon, { name: "copy", size: 14 }),
       t("ux.work.copy")
     ] }),
-    /* @__PURE__ */ jsx59("span", { className: "fine", role: "status", children: state2 ? t(`ux.work.${state2}`) : "" })
+    /* @__PURE__ */ jsx62("span", { className: "fine", role: "status", children: state2 ? t(`ux.work.${state2}`) : "" })
   ] });
 }
 function Working({ a, nowMs, t }) {
@@ -35768,71 +36652,71 @@ function Working({ a, nowMs, t }) {
   const now = nowStep(a.activity);
   const u = unitsOf2(t);
   const w = a.worktree;
-  return /* @__PURE__ */ jsxs53("div", { className: "oc-wk-body", "data-wk-working": true, children: [
-    /* @__PURE__ */ jsxs53("header", { className: "oc-wk-head", children: [
-      /* @__PURE__ */ jsx59("h2", { children: c.title }),
-      /* @__PURE__ */ jsxs53("span", { className: "oc-wk-chips", children: [
-        c.stage ? /* @__PURE__ */ jsx59("span", { className: "oc-wk-chip", "data-chip": "stage", children: c.stage }) : null,
-        c.slice ? /* @__PURE__ */ jsxs53("span", { className: "oc-wk-chip", "data-chip": "slice", children: [
+  return /* @__PURE__ */ jsxs56("div", { className: "oc-wk-body", "data-wk-working": true, children: [
+    /* @__PURE__ */ jsxs56("header", { className: "oc-wk-head", children: [
+      /* @__PURE__ */ jsx62("h2", { children: c.title }),
+      /* @__PURE__ */ jsxs56("span", { className: "oc-wk-chips", children: [
+        c.stage ? /* @__PURE__ */ jsx62("span", { className: "oc-wk-chip", "data-chip": "stage", children: c.stage }) : null,
+        c.slice ? /* @__PURE__ */ jsxs56("span", { className: "oc-wk-chip", "data-chip": "slice", children: [
           t("ux.work.slice", c.slice.index, c.slice.count),
           c.slice.title ? ` · ${c.slice.title}` : ""
         ] }) : null,
-        c.modelLabel ? /* @__PURE__ */ jsxs53("span", { className: "oc-wk-chip", "data-chip": "model", title: c.model, children: [
+        c.modelLabel ? /* @__PURE__ */ jsxs56("span", { className: "oc-wk-chip", "data-chip": "model", title: c.model, children: [
           t("ux.work.model"),
           ": ",
           c.modelLabel
         ] }) : null
       ] })
     ] }),
-    time ? /* @__PURE__ */ jsxs53("div", { className: "oc-wk-time", "data-warn": time.warn ? "" : void 0, children: [
-      /* @__PURE__ */ jsx59("span", { className: "oc-wk-bar", role: "progressbar", "aria-label": t("ux.work.timeLabel"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(time.frac * 100), children: /* @__PURE__ */ jsx59("i", { style: { width: `${Math.round(time.frac * 100)}%` } }) }),
-      /* @__PURE__ */ jsx59("span", { className: "lb ux-mono", role: "timer", "aria-live": "off", "aria-label": time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", coarseText(time.leftMs, u)), children: /* @__PURE__ */ jsx59("span", { "aria-hidden": "true", children: time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", remainingText(time.leftMs, u)) }) })
+    time ? /* @__PURE__ */ jsxs56("div", { className: "oc-wk-time", "data-warn": time.warn ? "" : void 0, children: [
+      /* @__PURE__ */ jsx62("span", { className: "oc-wk-bar", role: "progressbar", "aria-label": t("ux.work.timeLabel"), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(time.frac * 100), children: /* @__PURE__ */ jsx62("i", { style: { width: `${Math.round(time.frac * 100)}%` } }) }),
+      /* @__PURE__ */ jsx62("span", { className: "lb ux-mono", role: "timer", "aria-live": "off", "aria-label": time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", coarseText(time.leftMs, u)), children: /* @__PURE__ */ jsx62("span", { "aria-hidden": "true", children: time.over ? t("ux.work.timeOver") : t("ux.work.timeLeft", remainingText(time.leftMs, u)) }) })
     ] }) : null,
-    /* @__PURE__ */ jsxs53("section", { className: "oc-wk-now", "aria-label": t("ux.work.now"), "data-wk-now": true, children: [
-      /* @__PURE__ */ jsx59("h3", { children: t("ux.work.now") }),
-      now ? /* @__PURE__ */ jsx59("p", { className: "big", children: /* @__PURE__ */ jsx59(Step2, { step: now, t }) }) : /* @__PURE__ */ jsx59("p", { className: "fine", children: t("ux.work.nowNone") })
+    /* @__PURE__ */ jsxs56("section", { className: "oc-wk-now", "aria-label": t("ux.work.now"), "data-wk-now": true, children: [
+      /* @__PURE__ */ jsx62("h3", { children: t("ux.work.now") }),
+      now ? /* @__PURE__ */ jsx62("p", { className: "big", children: /* @__PURE__ */ jsx62(Step2, { step: now, t }) }) : /* @__PURE__ */ jsx62("p", { className: "fine", children: t("ux.work.nowNone") })
     ] }),
-    /* @__PURE__ */ jsxs53("div", { className: "oc-wk-cols", children: [
-      /* @__PURE__ */ jsxs53("section", { "aria-label": t("ux.work.activity"), children: [
-        /* @__PURE__ */ jsxs53("h3", { children: [
+    /* @__PURE__ */ jsxs56("div", { className: "oc-wk-cols", children: [
+      /* @__PURE__ */ jsxs56("section", { "aria-label": t("ux.work.activity"), children: [
+        /* @__PURE__ */ jsxs56("h3", { children: [
           t("ux.work.activity"),
-          /* @__PURE__ */ jsx59("span", { className: "n ux-mono", children: a.activity.length || "" })
+          /* @__PURE__ */ jsx62("span", { className: "n ux-mono", children: a.activity.length || "" })
         ] }),
-        a.activity.length ? /* @__PURE__ */ jsx59("ol", { className: "oc-wk-tl", "data-wk-activity": true, children: a.activity.map((st, i) => /* @__PURE__ */ jsx59("li", { children: /* @__PURE__ */ jsx59(Step2, { step: st, t }) }, `${st.atMs}-${i}`)) }) : /* @__PURE__ */ jsx59("p", { className: "fine", children: t("ux.work.activityNone") })
+        a.activity.length ? /* @__PURE__ */ jsx62("ol", { className: "oc-wk-tl", "data-wk-activity": true, children: a.activity.map((st, i) => /* @__PURE__ */ jsx62("li", { children: /* @__PURE__ */ jsx62(Step2, { step: st, t }) }, `${st.atMs}-${i}`)) }) : /* @__PURE__ */ jsx62("p", { className: "fine", children: t("ux.work.activityNone") })
       ] }),
-      /* @__PURE__ */ jsx59("div", { className: "oc-wk-side", children: w ? /* @__PURE__ */ jsxs53(Fragment32, { children: [
-        /* @__PURE__ */ jsxs53("section", { "aria-label": t("ux.work.files"), children: [
-          /* @__PURE__ */ jsxs53("h3", { children: [
+      /* @__PURE__ */ jsx62("div", { className: "oc-wk-side", children: w ? /* @__PURE__ */ jsxs56(Fragment34, { children: [
+        /* @__PURE__ */ jsxs56("section", { "aria-label": t("ux.work.files"), children: [
+          /* @__PURE__ */ jsxs56("h3", { children: [
             t("ux.work.files"),
-            /* @__PURE__ */ jsx59("span", { className: "n ux-mono", children: w.changedTotal || w.changed.length || "" })
+            /* @__PURE__ */ jsx62("span", { className: "n ux-mono", children: w.changedTotal || w.changed.length || "" })
           ] }),
-          w.changed.length ? /* @__PURE__ */ jsx59("ul", { className: "oc-wk-files", "data-wk-files": true, children: w.changed.map((f) => /* @__PURE__ */ jsxs53("li", { children: [
-            /* @__PURE__ */ jsx59("b", { className: "st ux-mono", "data-st": f.status, title: t(`ux.work.st.${f.status}`), children: f.status }),
-            /* @__PURE__ */ jsx59("span", { className: "tx", title: f.path, children: f.path })
-          ] }, f.path)) }) : /* @__PURE__ */ jsx59("p", { className: "fine", children: t("ux.work.filesNone") }),
-          w.changedTotal > w.changed.length ? /* @__PURE__ */ jsx59("p", { className: "fine", "data-wk-more": true, children: t("ux.work.filesMore", w.changedTotal - w.changed.length) }) : null
+          w.changed.length ? /* @__PURE__ */ jsx62("ul", { className: "oc-wk-files", "data-wk-files": true, children: w.changed.map((f) => /* @__PURE__ */ jsxs56("li", { children: [
+            /* @__PURE__ */ jsx62("b", { className: "st ux-mono", "data-st": f.status, title: t(`ux.work.st.${f.status}`), children: f.status }),
+            /* @__PURE__ */ jsx62("span", { className: "tx", title: f.path, children: f.path })
+          ] }, f.path)) }) : /* @__PURE__ */ jsx62("p", { className: "fine", children: t("ux.work.filesNone") }),
+          w.changedTotal > w.changed.length ? /* @__PURE__ */ jsx62("p", { className: "fine", "data-wk-more": true, children: t("ux.work.filesMore", w.changedTotal - w.changed.length) }) : null
         ] }),
-        /* @__PURE__ */ jsxs53("section", { "aria-label": t("ux.work.commits"), children: [
-          /* @__PURE__ */ jsxs53("h3", { children: [
+        /* @__PURE__ */ jsxs56("section", { "aria-label": t("ux.work.commits"), children: [
+          /* @__PURE__ */ jsxs56("h3", { children: [
             t("ux.work.commits"),
-            /* @__PURE__ */ jsx59("span", { className: "n ux-mono", children: w.commits.length || "" })
+            /* @__PURE__ */ jsx62("span", { className: "n ux-mono", children: w.commits.length || "" })
           ] }),
-          w.commits.length ? /* @__PURE__ */ jsx59("ul", { className: "oc-wk-commits", "data-wk-commits": true, children: w.commits.map((k) => /* @__PURE__ */ jsxs53("li", { children: [
-            /* @__PURE__ */ jsx59("code", { className: "ux-mono", children: k.sha }),
-            /* @__PURE__ */ jsx59("span", { className: "tx", title: k.message, children: k.message }),
-            /* @__PURE__ */ jsx59("time", { className: "ux-mono", children: k.atMs ? t.ago(k.atMs) : "" })
-          ] }, k.sha + k.message)) }) : /* @__PURE__ */ jsx59("p", { className: "fine", children: t("ux.work.commitsNone") })
+          w.commits.length ? /* @__PURE__ */ jsx62("ul", { className: "oc-wk-commits", "data-wk-commits": true, children: w.commits.map((k) => /* @__PURE__ */ jsxs56("li", { children: [
+            /* @__PURE__ */ jsx62("code", { className: "ux-mono", children: k.sha }),
+            /* @__PURE__ */ jsx62("span", { className: "tx", title: k.message, children: k.message }),
+            /* @__PURE__ */ jsx62("time", { className: "ux-mono", children: k.atMs ? t.ago(k.atMs) : "" })
+          ] }, k.sha + k.message)) }) : /* @__PURE__ */ jsx62("p", { className: "fine", children: t("ux.work.commitsNone") })
         ] }),
-        w.path ? /* @__PURE__ */ jsx59(CopyPath, { path: w.path, t }) : null
-      ] }) : /* @__PURE__ */ jsx59("p", { className: "fine", children: t("ux.work.noTree") }) })
+        w.path ? /* @__PURE__ */ jsx62(CopyPath, { path: w.path, t }) : null
+      ] }) : /* @__PURE__ */ jsx62("p", { className: "fine", children: t("ux.work.noTree") }) })
     ] })
   ] });
 }
 function Resting({ a, t }) {
-  return /* @__PURE__ */ jsxs53("div", { className: "oc-wk-body oc-wk-rest", "data-wk-resting": true, children: [
-    /* @__PURE__ */ jsx59("h2", { children: t("ux.work.resting") }),
-    /* @__PURE__ */ jsx59("p", { children: t("ux.work.restingBody") }),
-    /* @__PURE__ */ jsx59("p", { className: "fine", children: a.lastDone ? t("ux.work.lastDone", a.lastDone.title, a.lastDone.finishedMs ? t.ago(a.lastDone.finishedMs) : "—") : t("ux.work.noneDone") })
+  return /* @__PURE__ */ jsxs56("div", { className: "oc-wk-body oc-wk-rest", "data-wk-resting": true, children: [
+    /* @__PURE__ */ jsx62("h2", { children: t("ux.work.resting") }),
+    /* @__PURE__ */ jsx62("p", { children: t("ux.work.restingBody") }),
+    /* @__PURE__ */ jsx62("p", { className: "fine", children: a.lastDone ? t("ux.work.lastDone", a.lastDone.title, a.lastDone.finishedMs ? t.ago(a.lastDone.finishedMs) : "—") : t("ux.work.noneDone") })
   ] });
 }
 function WorkPage({ ctx }) {
@@ -35841,21 +36725,21 @@ function WorkPage({ ctx }) {
   const query = useWork(ctx, { enabled: workOn(health.data) });
   const data = query.data ?? null;
   const nowMs = useNow4();
-  const recheckAt = useRef43(0);
-  useEffect38(() => {
+  const recheckAt = useRef45(0);
+  useEffect40(() => {
     const now = Date.now();
     if (!shouldRecheckHealth(health.data, query.error, recheckAt.current, now)) return;
     recheckAt.current = now;
     health.refetch();
   }, [query.errorUpdatedAt]);
-  const [chosen, setChosen] = useState43(null);
+  const [chosen, setChosen] = useState45(null);
   const agents = data?.agents ?? [];
   const tab = pickTab2(agents, chosen);
-  const rowRef = useRef43(null);
+  const rowRef = useRef45(null);
   const sceneBy = useMemo24(() => new Map(toSceneModel(office, { nowMs: nowOffice, profiles }).agents.map((a) => [a.name, a])), [office, profiles, nowOffice]);
   const minimal = useMemo24(() => new Map(toSceneModel({ agents: agents.filter((a) => !sceneBy.has(a.name)).map((a) => ({ name: a.name, state: a.working ? "working" : "idle" })) }, {}).agents.map((a) => [a.name, a])), [agents, sceneBy]);
   const sceneOf = (a) => sceneBy.get(a.name) ?? minimal.get(a.name) ?? null;
-  useEffect38(() => {
+  useEffect40(() => {
     const row = rowRef.current;
     const el = row?.querySelector(`[data-wk-tab="${esc2(tab ?? "")}"]`);
     if (!row || !el) return;
@@ -35863,7 +36747,7 @@ function WorkPage({ ctx }) {
     const to = tabScrollTarget(r.left, r.right, row.scrollLeft, e.left, e.right, 16);
     if (to !== row.scrollLeft) row.scrollLeft = to;
   }, [tab]);
-  const onKey = useCallback13((e) => {
+  const onKey = useCallback14((e) => {
     const next = tabForKey(agents.map((a) => a.name), tab, e.key);
     if (!next) return;
     e.preventDefault();
@@ -35877,20 +36761,20 @@ function WorkPage({ ctx }) {
   if (status2 === "wrong_profile") {
     body = null;
   } else if (status2 === "unreachable") {
-    body = /* @__PURE__ */ jsx59(EmptyState4, { title: t("unreachableTitle"), description: t("unreachableBody") });
+    body = /* @__PURE__ */ jsx62(EmptyState5, { title: t("unreachableTitle"), description: t("unreachableBody") });
   } else if (status2 === "restart") {
-    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", role: "status", "data-wk-restart": true, children: t("ux.work.restart") });
+    body = /* @__PURE__ */ jsx62("p", { className: "ux-empty", role: "status", "data-wk-restart": true, children: t("ux.work.restart") });
   } else if (status2 === "nofactory") {
-    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", "data-wk-nofactory": true, children: t("ux.work.noFactory") });
+    body = /* @__PURE__ */ jsx62("p", { className: "ux-empty", "data-wk-nofactory": true, children: t("ux.work.noFactory") });
   } else if (status2 === "error") {
-    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", role: "alert", "data-wk-error": true, children: t("ux.work.error") });
+    body = /* @__PURE__ */ jsx62("p", { className: "ux-empty", role: "alert", "data-wk-error": true, children: t("ux.work.error") });
   } else if (status2 === "loading") {
-    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty fine", role: "status", children: t("ux.work.loading") });
+    body = /* @__PURE__ */ jsx62("p", { className: "ux-empty fine", role: "status", children: t("ux.work.loading") });
   } else if (!agents.length) {
-    body = /* @__PURE__ */ jsx59("p", { className: "ux-empty", "data-wk-empty": true, children: t("ux.work.empty") });
+    body = /* @__PURE__ */ jsx62("p", { className: "ux-empty", "data-wk-empty": true, children: t("ux.work.empty") });
   } else {
-    body = /* @__PURE__ */ jsxs53("aside", { className: "ux-panel oc-wk", "aria-label": t("ux.work.region"), "data-work": true, children: [
-      /* @__PURE__ */ jsx59("div", { className: "ux-tabs", ref: rowRef, role: "tablist", "aria-label": t("ux.work.tabs"), onKeyDown: onKey, children: agents.map((a) => /* @__PURE__ */ jsxs53(
+    body = /* @__PURE__ */ jsxs56("aside", { className: "ux-panel oc-wk", "aria-label": t("ux.work.region"), "data-work": true, children: [
+      /* @__PURE__ */ jsx62("div", { className: "ux-tabs", ref: rowRef, role: "tablist", "aria-label": t("ux.work.tabs"), onKeyDown: onKey, children: agents.map((a) => /* @__PURE__ */ jsxs56(
         "button",
         {
           type: "button",
@@ -35904,35 +36788,36 @@ function WorkPage({ ctx }) {
           className: "ux-tab oc-wk-tab",
           onClick: () => setChosen(a.name),
           children: [
-            sceneOf(a) ? /* @__PURE__ */ jsx59(Portrait, { agent: sceneOf(a) }) : null,
-            /* @__PURE__ */ jsx59("span", { className: "nm", children: a.name }),
-            a.working ? /* @__PURE__ */ jsxs53(Fragment32, { children: [
-              /* @__PURE__ */ jsx59("span", { className: "ux-pulse oc-wk-dot", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx59("span", { className: "ux-vh", children: t("ux.work.working") })
+            sceneOf(a) ? /* @__PURE__ */ jsx62(Portrait, { agent: sceneOf(a) }) : null,
+            /* @__PURE__ */ jsx62("span", { className: "nm", children: a.name }),
+            a.working ? /* @__PURE__ */ jsxs56(Fragment34, { children: [
+              /* @__PURE__ */ jsx62("span", { className: "ux-pulse oc-wk-dot", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx62("span", { className: "ux-vh", children: t("ux.work.working") })
             ] }) : null
           ]
         },
         a.name
       )) }),
-      /* @__PURE__ */ jsxs53("div", { className: "ux-pbody", id: "oc-wk-panel", role: "tabpanel", "aria-labelledby": `oc-wk-tab-${tab}`, tabIndex: 0, children: [
-        data.stale || query.isError ? /* @__PURE__ */ jsx59("p", { className: "note fine", "data-wk-stale": true, children: t("ux.work.stale") }) : null,
-        picked?.working ? /* @__PURE__ */ jsx59(Working, { a: picked, nowMs, t }) : picked ? /* @__PURE__ */ jsx59(Resting, { a: picked, t }) : null,
-        query.dataUpdatedAt ? /* @__PURE__ */ jsx59("p", { className: "fine oc-wk-read", "data-wk-read": true, children: t("ux.work.read", t.ago(query.dataUpdatedAt)) }) : null
+      /* @__PURE__ */ jsxs56("div", { className: "ux-pbody", id: "oc-wk-panel", role: "tabpanel", "aria-labelledby": `oc-wk-tab-${tab}`, tabIndex: 0, children: [
+        data.stale || query.isError ? /* @__PURE__ */ jsx62("p", { className: "note fine", "data-wk-stale": true, children: t("ux.work.stale") }) : null,
+        picked?.working ? /* @__PURE__ */ jsx62(Working, { a: picked, nowMs, t }) : picked ? /* @__PURE__ */ jsx62(Resting, { a: picked, t }) : null,
+        query.dataUpdatedAt ? /* @__PURE__ */ jsx62("p", { className: "fine oc-wk-read", "data-wk-read": true, children: t("ux.work.read", t.ago(query.dataUpdatedAt)) }) : null
       ] })
     ] });
   }
-  return /* @__PURE__ */ jsxs53("div", { className: "ux", style: page, lang: t.lang, children: [
-    /* @__PURE__ */ jsx59("style", { children: PANEL_CSS + PAGE_CSS + WORK_CSS }),
-    /* @__PURE__ */ jsx59(PageHeader, { t, title: t("navWork"), counts: { total: 0, working: 0 } }),
-    health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx59(ProfileNotice, { ctx, t }) : null,
+  return /* @__PURE__ */ jsxs56("div", { className: "ux", style: page, lang: t.lang, children: [
+    /* @__PURE__ */ jsx62("style", { children: PANEL_CSS + PAGE_CSS + WORK_CSS }),
+    /* @__PURE__ */ jsx62(PageHeader, { t, title: t("navWork"), counts: { total: 0, working: 0 } }),
+    health.data?.reason === "wrong_profile" ? /* @__PURE__ */ jsx62(ProfileNotice, { ctx, t }) : null,
     body
   ] });
 }
 
 // src/index.jsx
-import { jsx as jsx60 } from "react/jsx-runtime";
+import { jsx as jsx63 } from "react/jsx-runtime";
 var appLocale = () => typeof document !== "undefined" ? document.documentElement.lang : void 0;
 var currentLang = () => resolveLocale($languagePref.get(), appLocale(), systemLocales());
+var MENU_RETRY_MS = 6e4;
 var index_default = {
   id: PLUGIN_ID,
   name: "Officecraft",
@@ -35944,28 +36829,44 @@ var index_default = {
     ctx.i18n?.register?.(messages);
     const register = (item) => item.area ? ctx.register(item) : () => {
     };
-    register({ id: "page", area: ROUTES_AREA, data: { path: ROUTE }, render: () => /* @__PURE__ */ jsx60(OfficePage, { ctx }) });
-    register({ id: "panel", area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => /* @__PURE__ */ jsx60(PanelPage, { ctx }) });
-    register({ id: "work", area: ROUTES_AREA, data: { path: WORK_ROUTE }, render: () => /* @__PURE__ */ jsx60(WorkPage, { ctx }) });
-    register({ id: "learn", area: ROUTES_AREA, data: { path: LEARN_ROUTE }, render: () => /* @__PURE__ */ jsx60(LearningPage, { ctx }) });
-    register({ id: "chip", area: STATUSBAR_AREAS?.right, order: 140, render: () => /* @__PURE__ */ jsx60(StatusChip, {}) });
+    register({ id: "page", area: ROUTES_AREA, data: { path: ROUTE }, render: () => /* @__PURE__ */ jsx63(OfficePage, { ctx }) });
+    register({ id: "panel", area: ROUTES_AREA, data: { path: PANEL_ROUTE }, render: () => /* @__PURE__ */ jsx63(PanelPage, { ctx }) });
+    register({ id: "work", area: ROUTES_AREA, data: { path: WORK_ROUTE }, render: () => /* @__PURE__ */ jsx63(WorkPage, { ctx }) });
+    register({ id: "learn", area: ROUTES_AREA, data: { path: LEARN_ROUTE }, render: () => /* @__PURE__ */ jsx63(LearningPage, { ctx }) });
+    register({ id: "products", area: ROUTES_AREA, data: { path: PRODUCTS_ROUTE }, render: () => /* @__PURE__ */ jsx63(ProductsPage, { ctx }) });
+    register({ id: "chip", area: STATUSBAR_AREAS?.right, order: 140, render: () => /* @__PURE__ */ jsx63(StatusChip, {}) });
     if (typeof ctx.registerSettingsPage === "function") {
-      ctx.registerSettingsPage({ id: "settings", title: "Officecraft", icon: "organization", render: () => /* @__PURE__ */ jsx60(SettingsPage, {}) });
+      ctx.registerSettingsPage({ id: "settings", title: "Officecraft", icon: "organization", render: () => /* @__PURE__ */ jsx63(SettingsPage, {}) });
     }
     let disposeLabels = () => {
     };
     let labelledIn = null;
+    let hasProducts = false;
     const relabel = () => {
       const lang4 = currentLang();
-      if (lang4 === labelledIn) return;
-      labelledIn = lang4;
-      const t = (key) => translate(messages, lang4, key);
+      const key = `${lang4}:${hasProducts}`;
+      if (key === labelledIn) return;
+      labelledIn = key;
+      const t = (key2) => translate(messages, lang4, key2);
       disposeLabels();
       const disposers = [
         register({ id: "nav", area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: t("nav"), codicon: "organization" } }),
         register({ id: "nav-panel", area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t("navPanel"), codicon: "layout-panel" } }),
         register({ id: "nav-work", area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t("navWork"), codicon: "pulse" } }),
         register({ id: "nav-learn", area: SIDEBAR_NAV_AREA, data: { path: LEARN_ROUTE, label: t("navLearn"), codicon: "lightbulb" } }),
+        ...hasProducts ? [
+          register({ id: "nav-products", area: SIDEBAR_NAV_AREA, data: { path: PRODUCTS_ROUTE, label: t("navProducts"), codicon: "package" } }),
+          register({
+            id: "open-products",
+            area: PALETTE_AREA,
+            data: {
+              id: `${PLUGIN_ID}.open-products`,
+              label: t("paletteProducts"),
+              keywords: ["officecraft", "products", "apps", "factory", "productos", "fábrica", "aplicaciones", "juegos", "produits"],
+              run: () => host10.navigate(PRODUCTS_ROUTE)
+            }
+          })
+        ] : [],
         register({
           id: "open",
           area: PALETTE_AREA,
@@ -36010,6 +36911,25 @@ var index_default = {
       disposeLabels = () => disposers.forEach((dispose) => typeof dispose === "function" && dispose());
     };
     relabel();
+    let retry = null;
+    let disposed = false;
+    const askProducts = async () => {
+      if (typeof ctx.rest !== "function") return;
+      let found = false;
+      try {
+        found = productsOn({ present: true, ...await ctx.rest("/health", { timeoutMs: 1e4 }) });
+      } catch {
+      }
+      if (disposed) return;
+      if (found) {
+        hasProducts = true;
+        relabel();
+        return;
+      }
+      retry = setTimeout(askProducts, MENU_RETRY_MS);
+      retry?.unref?.();
+    };
+    askProducts();
     const unlisten = $languagePref.listen(relabel);
     let observer = null;
     if (typeof MutationObserver === "function" && typeof document !== "undefined") {
@@ -36017,6 +36937,8 @@ var index_default = {
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     }
     ctx.onDispose?.(() => {
+      disposed = true;
+      clearTimeout(retry);
       unlisten();
       observer?.disconnect();
       disposeLabels();

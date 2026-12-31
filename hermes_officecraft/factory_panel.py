@@ -1,6 +1,6 @@
 """The owner's panel of the software factory: the ONE module that knows the factory's contract (its ``docs/PANEL.md``, version 1).
 
-Everything the page shows about decisions, the digest, ideas and pauses comes from the factory's own CLI
+Everything the page shows about decisions, the digest, ideas, pauses and products (``factory showcase``) comes from the factory's own CLI
 (``<factory>/.venv/Scripts/factory.exe``), never from its files; if the contract changes, only this module does. The CLI is run
 with a list of arguments (no shell), a time limit, no console window, an explicit ``HERMES_HOME`` and its output in temporary
 files (a child of the CLI that outlives it cannot hold a pipe open). Reads are cached a few seconds, one run at a time per
@@ -52,11 +52,13 @@ IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", 
 
 
 class Unavailable(Exception):
-    """The factory could not be asked: ``missing`` (no CLI), ``version`` (another contract), ``timeout``, ``failed``, ``bad_output``."""
+    """The factory could not be asked: ``missing`` (no CLI), ``version`` (another contract), ``timeout``, ``failed``, ``bad_output``.
+    ``detail`` is what the CLI said when it refused (its ``error:`` line, no absolute path), or ``None``."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, detail: Optional[str] = None):
         super().__init__(reason)
         self.reason = reason
+        self.detail = detail
 
 
 class Refused(Exception):
@@ -138,7 +140,9 @@ def _run(root: Path, args: list[str], positional: tuple[str, ...] = (), *, timeo
         raise Unavailable("failed") from None
     if code != 0:
         log.warning("hermes-officecraft factory CLI %s %s exit %s", args[0], args[1] if len(args) > 1 else "", code)
-        raise Unavailable("version" if code == 2 and "invalid choice" in err else "failed")
+        if code == 2 and "invalid choice" in err:
+            raise Unavailable("version")
+        raise Unavailable("failed", _said(err))
     if len(out) > MAX_OUTPUT:
         raise Unavailable("bad_output")
     return out
@@ -155,6 +159,12 @@ def _json(root: Path, args: list[str], positional: tuple[str, ...] = (), *, time
     if data.get("version") != VERSION or isinstance(data.get("version"), bool):
         raise Unavailable("version")
     return data
+
+
+def _said(err: str) -> Optional[str]:
+    """The CLI's own words when it refuses: its last ``error: ...`` line on stderr (anything else is a traceback, not for the owner)."""
+    lines = [line for line in err.splitlines() if line.startswith("error: ")]
+    return (_clean(lines[-1][7:], 300) or None) if lines else None
 
 
 # ---------------------------------------------------------------- cache (one run at a time per command)
@@ -202,6 +212,14 @@ def _cached(key: tuple, fetch: Callable[[], Any], fresh: bool, ttl: float) -> An
 
 def _line(value: Any, limit: int = 300) -> str:
     return factory_view._text(value, limit).strip()
+
+
+_PATH_RE = re.compile(r'[A-Za-z]:[\\/](?:[^\\/:*?"<>|\r\n]+[\\/])*[^\\/:*?"<>|\s]*')
+
+
+def _clean(value: Any, limit: int = 300) -> str:
+    """A line with no absolute path in it."""
+    return _line(_PATH_RE.sub("…", value), limit) if isinstance(value, str) else ""
 
 
 def _num(value: Any) -> Optional[float]:
@@ -471,3 +489,69 @@ def idea_add(root: Path, text: str) -> str:
 def idea_change(root: Path, verb: str, idea_id: str) -> None:
     """``verb`` = ``start`` or ``discard``."""
     _write(root, ["ideas", verb], (idea_id,))
+
+# ---------------------------------------------------------------- products (``factory showcase``)
+
+PRODUCTS_TTL_S = 1.5               # the page asks every 2 s while something is in progress
+ACTION_TIMEOUT_S = 55.0            # start / test / desktop answer in seconds; Hermes cuts a request at 60 s
+PRODUCT_ACTIONS = ("start", "stop", "test", "test-stop", "desktop", "desktop-stop", "remove")
+# the only addresses the page may open or frame: the factory's own servers, and a repository on GitHub
+PRODUCT_URL_RE = re.compile(r"http://127\.0\.0\.1:471[0-9]{2}/")
+REPO_URL_RE = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?")
+COMMIT_RE = re.compile(r"^[0-9a-f]{4,40}$")
+WHY_NOT = ("no_code", "cancelled", "no_web", "video")
+RUN_STATES = ("stopped", "preparing", "running", "failed")
+RUN_STEPS = ("copy", "install", "build", "start")
+DESKTOP_STATES = ("stopped", "building", "running", "failed")
+TEST_STATES = ("never", "running", "passed", "failed", "error")
+
+
+def _one(value: Any, allowed: tuple, fallback: Optional[str] = None) -> Optional[str]:
+    return value if isinstance(value, str) and value in allowed else fallback
+
+
+def _full(value: Any, pattern: re.Pattern) -> Optional[str]:
+    return value if isinstance(value, str) and len(value) <= 300 and pattern.fullmatch(value) else None
+
+
+def _product(raw: dict) -> Optional[dict]:
+    slug = _slug(raw.get("slug"))
+    if slug is None:
+        return None
+    copy, run, desktop, test = ({} if not isinstance(raw.get(k), dict) else raw[k] for k in ("copy", "run", "desktop", "test"))
+    problems = [{"check": _line(p.get("check"), 40), "message": _clean(p.get("message"), 400)} for p in _dicts(test.get("problems"))[:30]]
+    return {
+        "slug": slug, "name": _line(raw.get("name"), 80) or slug, "kind": _line(raw.get("kind"), 20),
+        "platforms": [_line(p, 20) for p in (raw.get("platforms") if isinstance(raw.get("platforms"), list) else [])[:8] if isinstance(p, str)],
+        "status": _line(raw.get("status"), 20), "commit": _full(raw.get("commit"), COMMIT_RE), "commitDate": _line(raw.get("commit_date"), 40),
+        "repoUrl": _full(raw.get("repo_url"), REPO_URL_RE),
+        "canOpen": raw.get("can_open") is True, "canDesktop": raw.get("can_desktop") is True, "canTest": raw.get("can_test") is True,
+        "whyNot": _one(raw.get("why_not"), WHY_NOT),
+        "copy": {"exists": copy.get("exists") is True, "outdated": copy.get("outdated") is True, "sizeMb": _num(copy.get("size_mb"))},
+        "run": {"state": _one(run.get("state"), RUN_STATES, "stopped"), "step": _one(run.get("step"), RUN_STEPS),
+                "url": _full(run.get("url"), PRODUCT_URL_RE), "since": _line(run.get("since"), 40), "error": _clean(run.get("error")) or None},
+        "desktop": {"state": _one(desktop.get("state"), DESKTOP_STATES, "stopped"), "since": _line(desktop.get("since"), 40),
+                    "error": _clean(desktop.get("error")) or None},
+        "test": {"state": _one(test.get("state"), TEST_STATES, "never"), "commit": _full(test.get("commit"), COMMIT_RE),
+                 "since": _line(test.get("since"), 40), "finishedAt": _line(test.get("finished_at"), 40), "seconds": _num(test.get("seconds")),
+                 "problems": problems},
+    }
+
+
+def _products(root: Path) -> list[dict]:
+    data = _json(root, ["showcase", "list"])
+    if not isinstance(data.get("products"), list):
+        raise Unavailable("bad_output")
+    return [p for p in (_product(p) for p in _dicts(data["products"])) if p]
+
+
+def products(root: Path, *, fresh: bool = False) -> list[dict]:
+    return _cached(("products", str(root)), lambda: _products(root), fresh, PRODUCTS_TTL_S)
+
+
+def product_action(root: Path, action: str, slug: str) -> None:
+    """``factory showcase <action> <slug> --json`` (the caller has checked the slug against a fresh list; the page reads the list back)."""
+    try:
+        _json(root, ["showcase", action], (slug,), timeout=ACTION_TIMEOUT_S)
+    finally:
+        reset()

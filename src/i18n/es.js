@@ -5,9 +5,11 @@ export const es = {
   navPanel: 'Panel',
   navWork: 'En curso',
   navLearn: 'Aprendizaje',
+  navProducts: 'Productos',
   palettePanel: 'Abrir Panel',
   paletteWork: 'Abrir En curso',
   paletteLearn: 'Abrir Aprendizaje',
+  paletteProducts: 'Abrir Productos',
   title: 'Officecraft',
   loading: 'Cargando los agentes…',
   emptyTitle: 'Todavía no hay agentes',
@@ -1865,6 +1867,94 @@ export const es = {
       last: ago => `última ${ago}`,
       kind: { crash: 'Caída', timeout: 'Tiempo agotado', protocol: 'Protocolo', gave_up: 'Abandonada', blocked: 'Bloqueada', alert: 'Alerta' },
       undoneKind: { gave_up: 'Abandonada', blocked_long: 'Bloqueada más de 24 h', rejected_gate: 'Puerta rechazada' }
+    },
+    products: {
+      viewer: n => `${n}, en uso`,
+      intro: 'Lo que la fábrica ha construido. Ábrelo y úsalo aquí mismo: se trabaja sobre una copia, el producto no se toca.',
+      loading: 'Buscando los productos de la fábrica…',
+      empty: 'La fábrica todavía no tiene productos.',
+      stale: 'Mostrando la última lectura buena: la fábrica no respondió a tiempo.',
+      restart: 'La página se activa cuando Hermes reinicia su servidor (pasa solo cuando ningún agente está trabajando).',
+      noFactory: 'No hay ninguna fábrica configurada, así que no hay productos que mostrar aquí.',
+      unavailable: {
+        title: 'No se pueden mostrar los productos',
+        missing: 'No se encuentra el programa de la fábrica en su carpeta. Instálalo (o repáralo) y vuelve a esta página.',
+        version: 'Tu versión de la fábrica todavía no sabe abrir productos. Actualízala y vuelve a esta página.',
+        timeout: 'La fábrica tardó demasiado en responder. Se volverá a intentar en unos segundos.',
+        failed: 'La fábrica no pudo responder. Se volverá a intentar en unos segundos.'
+      },
+      kind: { app: 'Aplicación', game: 'Juego', data: 'Informe de datos', video: 'Video' },
+      platform: { web: 'Web (PC y celular)', desktop: 'Programa de escritorio', vertical: 'Video vertical', horizontal: 'Video horizontal' },
+      status: { active: 'Activo', paused: 'En pausa', cancelled: 'Cancelado', done: 'Terminado' },
+      why: {
+        no_code: 'Todavía no hay nada construido que abrir.',
+        cancelled: 'Se canceló antes de construirse.',
+        no_web: 'No tiene una versión web que abrir aquí.',
+        video: 'Los videos todavía no se pueden abrir desde aquí.',
+        other: 'Ahora no se puede abrir.'
+      },
+      day: { today: 'hoy', yesterday: 'ayer', on: d => `el ${d}` },
+      version: d => `Última versión: ${d}`,
+      opened: 'Abierto',
+      opening: 'Preparando',
+      action: {
+        open: 'Abrir', preparing: 'Preparando…', browser: 'Abrir en el navegador', close: 'Cerrar', test: 'Probar', 'test-stop': 'Detener la prueba',
+        desktop: 'Abrir como programa', 'desktop-stop': 'Cerrar el programa', 'desktop-cancel': 'Cancelar la compilación', github: 'Ver en GitHub'
+      },
+      step: {
+        wait: 'Preparando…',
+        copy: 'Copiando…',
+        install: 'Instalando piezas (la primera vez tarda unos minutos)…',
+        build: 'Construyendo…',
+        start: 'Arrancando…'
+      },
+      failed: 'No se pudo abrir',
+      desktop: {
+        building: 'Compilando el programa (la primera vez tarda varios minutos)…',
+        running: 'El programa está abierto en tu computadora.',
+        failed: 'No se pudo abrir como programa'
+      },
+      test: {
+        never: 'Sin probar',
+        running: 'Probando… puede tardar varios minutos',
+        passed: d => `Probado ${d}, todo bien`,
+        problems: (n, d) => `${n} ${n === 1 ? 'problema' : 'problemas'} (probado ${d})`,
+        failed: d => `La prueba de ${d} falló`,
+        error: 'La prueba no se pudo completar',
+        old: '· de una versión anterior'
+      },
+      outdated: 'Hay una versión nueva.',
+      update: 'Actualizar',
+      more: 'Más opciones',
+      free: {
+        plain: 'Liberar espacio',
+        button: mb => `Liberar espacio (${mb} MB)`,
+        ask: 'Se borra la copia preparada para usarlo aquí. El producto no se toca y la próxima vez tardará más en abrir.',
+        yes: 'Sí, liberar',
+        no: 'No',
+        busy: 'Antes ciérralo.'
+      },
+      back: 'Volver',
+      devices: 'Tamaño de pantalla',
+      device: { pc: 'PC', tablet: 'Tableta', phone: 'Celular' },
+      reload: 'Recargar',
+      desktopNote: 'Vista web: la bandeja, los avisos y los atajos solo funcionan con «Abrir como programa».',
+      closed: 'El producto está cerrado.',
+      openAgain: 'Abrir de nuevo',
+      badUrl: 'La fábrica dio una dirección que no se puede mostrar aquí.',
+      noBrowser: 'No se pudo abrir el navegador. Copia esta dirección:',
+      dismiss: 'Entendido',
+      err: {
+        busy: 'Todavía se está haciendo lo anterior. Espera un momento.',
+        unknown_product: 'La fábrica ya no tiene ese producto.',
+        factory_missing: 'No hay ninguna fábrica configurada.',
+        missing: 'No se encuentra el programa de la fábrica.',
+        version: 'Tu versión de la fábrica todavía no sabe hacer esto. Actualízala.',
+        timeout: 'La fábrica tardó demasiado en responder: puede que sí se haya hecho.',
+        failed: 'La fábrica no pudo hacerlo.',
+        bad_output: 'La fábrica respondió algo que no se entiende.',
+        unreachable: 'No se pudo hablar con Hermes. Inténtalo de nuevo.'
+      }
     },
     learn: {
       region: 'Aprendizaje: cómo aprende cada agente de la fábrica y lo que tú decides',

@@ -19,6 +19,8 @@
   (one small file into ``state/commands/``; ``learning_view.py``); same condition.
 - ``GET /panel/decisions|digest|ideas`` and ``GET /panel/image?path=`` : the owner's panel, read from the factory's CLI (``factory_panel.py``); its
   writes go through ``POST /orders``; same condition.
+- ``GET /products`` and ``POST /products`` : the factory's products, through ``factory showcase`` (open, close, test, run as a program, free space;
+  ``factory_panel.py`` / ``panel_orders.py``); same condition.
 - ``GET /work`` : what each factory agent is doing now: card, slice, model, worktree files and commits, latest steps (``work_view.py``); same condition.
 - ``GET /live``    : boards (cards, heartbeats) + gateway + cron jobs. Polled
   by the office every 5 s while the page is visible; no history, no skills.
@@ -67,7 +69,7 @@ def health_payload() -> dict:
         "plugin": "hermes-officecraft",
         "version": __version__,
         "api": API_VERSION,
-        "reads": [*READS, *(["factory", "designs", "models", "work", "learning", "panel"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
+        "reads": [*READS, *(["factory", "designs", "models", "work", "learning", "panel", "products"] if factory_view.configured() else [])],   # `factory`, `designs`, `models`, `work`: only when a factory is found (the page shows their tabs then)
         "capabilities": [*CAPABILITIES, *(orders.PANEL_VERBS if factory_view.configured() else ()), *(f"llm:{f}" for f in llm.engine().features_available()),
                          *(["llm:override"] if llm.engine().override_state() == "granted" else [])],
     }
@@ -247,6 +249,19 @@ def panel_image(path: str = Query(..., max_length=400)) -> dict:
         raise HTTPException(status_code={"not_found": 404, "too_large": 413}.get(exc.reason, 400), detail=exc.reason)
     except OSError:
         raise HTTPException(status_code=404, detail="not_found")
+
+
+@router.get("/products")
+def get_products() -> dict:
+    """The « Productos » page: ``factory showcase list``. A factory whose CLI has no ``showcase`` answers ``reason: version``."""
+    return _panel(lambda root: {"products": factory_panel.products(root)})
+
+
+@router.post("/products")
+async def post_product(request: Request) -> JSONResponse:
+    """One action on one product (``factory showcase <action> <slug>``): closed JSON body, the slug checked against a fresh list."""
+    cmd = await _read_body(request, panel_orders.ProductIn, panel_orders.MAX_PRODUCT_BODY_BYTES)
+    return JSONResponse(await run_in_threadpool(panel_orders.run_product, cmd))
 
 
 @router.get("/sprites")

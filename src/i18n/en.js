@@ -6,9 +6,11 @@ export const en = {
   navPanel: 'Panel',
   navWork: 'In progress',
   navLearn: 'Learning',
+  navProducts: 'Products',
   palettePanel: 'Open Panel',
   paletteWork: 'Open In progress',
   paletteLearn: 'Open Learning',
+  paletteProducts: 'Open Products',
   title: 'Officecraft',
   loading: 'Loading your agents…',
   emptyTitle: 'No agents yet',
@@ -1866,6 +1868,94 @@ export const en = {
       last: ago => `last ${ago}`,
       kind: { crash: 'Crash', timeout: 'Timeout', protocol: 'Protocol', gave_up: 'Given up', blocked: 'Blocked', alert: 'Alert' },
       undoneKind: { gave_up: 'Given up', blocked_long: 'Blocked for more than 24 h', rejected_gate: 'Rejected gate' }
+    },
+    products: {
+      viewer: n => `${n}, in use`,
+      intro: 'What the factory has built. Open it and use it right here: it runs from a copy, the product is not touched.',
+      loading: 'Looking for the factory’s products…',
+      empty: 'The factory has no products yet.',
+      stale: 'Showing the last good read: the factory did not answer in time.',
+      restart: 'The page turns on when Hermes restarts its server (it happens by itself when no agent is working).',
+      noFactory: 'No factory is configured, so there are no products to show here.',
+      unavailable: {
+        title: 'The products cannot be shown',
+        missing: 'The factory’s program is not in its folder. Install (or repair) it and come back to this page.',
+        version: 'Your version of the factory cannot open products yet. Update it and come back to this page.',
+        timeout: 'The factory took too long to answer. It will be asked again in a few seconds.',
+        failed: 'The factory could not answer. It will be asked again in a few seconds.'
+      },
+      kind: { app: 'App', game: 'Game', data: 'Data report', video: 'Video' },
+      platform: { web: 'Web (computer and phone)', desktop: 'Desktop program', vertical: 'Vertical video', horizontal: 'Horizontal video' },
+      status: { active: 'Active', paused: 'Paused', cancelled: 'Cancelled', done: 'Finished' },
+      why: {
+        no_code: 'Nothing has been built to open yet.',
+        cancelled: 'It was cancelled before it was built.',
+        no_web: 'It has no web version to open here.',
+        video: 'Videos cannot be opened from here yet.',
+        other: 'It cannot be opened now.'
+      },
+      day: { today: 'today', yesterday: 'yesterday', on: d => `on ${d}` },
+      version: d => `Latest version: ${d}`,
+      opened: 'Open',
+      opening: 'Getting ready',
+      action: {
+        open: 'Open', preparing: 'Getting ready…', browser: 'Open in the browser', close: 'Close', test: 'Test it', 'test-stop': 'Stop the test',
+        desktop: 'Open as a program', 'desktop-stop': 'Close the program', 'desktop-cancel': 'Cancel the build', github: 'View on GitHub'
+      },
+      step: {
+        wait: 'Getting ready…',
+        copy: 'Copying…',
+        install: 'Installing parts (the first time takes a few minutes)…',
+        build: 'Building…',
+        start: 'Starting…'
+      },
+      failed: 'It could not be opened',
+      desktop: {
+        building: 'Compiling the program (the first time takes several minutes)…',
+        running: 'The program is open on your computer.',
+        failed: 'It could not be opened as a program'
+      },
+      test: {
+        never: 'Not tested',
+        running: 'Testing… it can take several minutes',
+        passed: d => `Tested ${d}, all good`,
+        problems: (n, d) => `${n} ${n === 1 ? 'problem' : 'problems'} (tested ${d})`,
+        failed: d => `The test run ${d} failed`,
+        error: 'The test could not be completed',
+        old: '· of an earlier version'
+      },
+      outdated: 'There is a new version.',
+      update: 'Update',
+      more: 'More options',
+      free: {
+        plain: 'Free up space',
+        button: mb => `Free up space (${mb} MB)`,
+        ask: 'The copy prepared to use it here is deleted. The product is not touched and it will take longer to open next time.',
+        yes: 'Yes, free it',
+        no: 'No',
+        busy: 'Close it first.'
+      },
+      back: 'Back',
+      devices: 'Screen size',
+      device: { pc: 'Computer', tablet: 'Tablet', phone: 'Phone' },
+      reload: 'Reload',
+      desktopNote: 'Web view: the tray, notifications and shortcuts only work with “Open as a program”.',
+      closed: 'The product is closed.',
+      openAgain: 'Open again',
+      badUrl: 'The factory gave an address that cannot be shown here.',
+      noBrowser: 'The browser could not be opened. Copy this address:',
+      dismiss: 'Got it',
+      err: {
+        busy: 'The previous action is still running. Wait a moment.',
+        unknown_product: 'The factory no longer has that product.',
+        factory_missing: 'No factory is configured.',
+        missing: 'The factory’s program was not found.',
+        version: 'Your version of the factory cannot do this yet. Update it.',
+        timeout: 'The factory took too long to answer: it may have been done.',
+        failed: 'The factory could not do it.',
+        bad_output: 'The factory answered something that cannot be read.',
+        unreachable: 'Hermes could not be reached. Try again.'
+      }
     },
     learn: {
       region: 'Learning: how each factory agent learns, and what you decide',

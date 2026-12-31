@@ -2,6 +2,8 @@
 
 ``decide`` answers one decision of ``factory decisions`` with one of the options the factory gave; ``pause_product``,
 ``resume_product``, ``idea_add``, ``idea_start`` and ``idea_discard`` call the factory's CLI (``factory_panel.py``).
+The actions of the « Productos » page (``POST /products``: open, close, test, run as a program, free space) are at the end: the
+kanban is not touched, so they go neither through the order lock nor the journal.
 
 Nothing typed or sent by the page chooses what runs: the card, the option, the product and the idea are looked up in what the
 CLI returns at the moment of acting; the steps are the factory's own; the owner's text only fills their ``<...>`` places (a
@@ -12,7 +14,9 @@ kanban comment or block reason, never a command). Every order is read back befor
 import logging
 import threading
 import time
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import factory_panel
 from . import factory_view
@@ -279,3 +283,42 @@ def execute_decide(kb, kbc, conn, order, before: str, record) -> tuple:
         return "failed", "triaged" if after["status"] == "triage" else "not_done", before, after
     factory_panel.reset()
     return "done", None, before, after
+
+# ---------------------------------------------------------------- the « Productos » page
+
+MAX_PRODUCT_BODY_BYTES = 512
+
+
+class ProductIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["start", "stop", "test", "test-stop", "desktop", "desktop-stop", "remove"]
+    product: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+_product_busy: set = set()     # one action at a time on each product (a double click runs nothing twice)
+_product_lock = threading.Lock()
+
+
+def run_product(cmd: ProductIn) -> dict:
+    """``{ok: true}`` or ``{ok: false, reason, message}``: the slug must be one the factory lists NOW."""
+    root = factory_view.factory_root()
+    if root is None:
+        return {"ok": False, "reason": "factory_missing"}
+    with _product_lock:
+        if cmd.product in _product_busy:
+            return {"ok": False, "reason": "busy"}
+        _product_busy.add(cmd.product)
+    try:
+        if not any(p["slug"] == cmd.product for p in factory_panel.products(root, fresh=True)):
+            return {"ok": False, "reason": "unknown_product"}
+        factory_panel.product_action(root, cmd.action, cmd.product)
+        return {"ok": True}
+    except factory_panel.Unavailable as exc:
+        return {"ok": False, "reason": exc.reason, "message": exc.detail}
+    except Exception as exc:   # noqa: BLE001 - said as a code, never a 500
+        log.warning("hermes-officecraft product %s failed: %s", cmd.action, type(exc).__name__)
+        return {"ok": False, "reason": "failed"}
+    finally:
+        with _product_lock:
+            _product_busy.discard(cmd.product)
