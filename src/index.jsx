@@ -6,7 +6,6 @@ import { PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, host } fr
 
 import { LEARN_ROUTE, PANEL_ROUTE, PLUGIN_ID, PRODUCTS_ROUTE, ROUTE, WORK_ROUTE } from './constants.js'
 import { resolveLocale } from './core/locale.js'
-import { productsOn } from './core/products.js'
 import { translate } from './core/translate.js'
 import { initApprovals } from './data/approvals.js'
 import { initLlm } from './data/llm.js'
@@ -25,8 +24,6 @@ import { systemLocales } from './ui/useT.js'
 /** Outside React the app locale is read from <html lang>, which the app keeps in sync. */
 const appLocale = () => (typeof document !== 'undefined' ? document.documentElement.lang : undefined)
 const currentLang = () => resolveLocale($languagePref.get(), appLocale(), systemLocales())
-/** How often the menu asks again for a backend that serves the products. */
-const MENU_RETRY_MS = 60_000
 
 export default {
   id: PLUGIN_ID,
@@ -56,12 +53,10 @@ export default {
     // Labelled surfaces take plain strings: re-register them when the language changes.
     let disposeLabels = () => {}
     let labelledIn = null
-    let hasProducts = false   // « Productos » is in the menu only once /health announces the read (a factory is configured)
     const relabel = () => {
       const lang = currentLang()
-      const key = `${lang}:${hasProducts}`
-      if (key === labelledIn) return
-      labelledIn = key
+      if (lang === labelledIn) return
+      labelledIn = lang
       const t = key => translate(messages, lang, key)
       disposeLabels()
       const disposers = [
@@ -69,19 +64,7 @@ export default {
         register({ id: 'nav-panel', area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t('navPanel'), codicon: 'layout-panel' } }),
         register({ id: 'nav-work', area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t('navWork'), codicon: 'pulse' } }),
         register({ id: 'nav-learn', area: SIDEBAR_NAV_AREA, data: { path: LEARN_ROUTE, label: t('navLearn'), codicon: 'lightbulb' } }),
-        ...(hasProducts ? [
-          register({ id: 'nav-products', area: SIDEBAR_NAV_AREA, data: { path: PRODUCTS_ROUTE, label: t('navProducts'), codicon: 'package' } }),
-          register({
-            id: 'open-products',
-            area: PALETTE_AREA,
-            data: {
-              id: `${PLUGIN_ID}.open-products`,
-              label: t('paletteProducts'),
-              keywords: ['officecraft', 'products', 'apps', 'factory', 'productos', 'fábrica', 'aplicaciones', 'juegos', 'produits'],
-              run: () => host.navigate(PRODUCTS_ROUTE)
-            }
-          })
-        ] : []),
+        register({ id: 'nav-products', area: SIDEBAR_NAV_AREA, data: { path: PRODUCTS_ROUTE, label: t('navProducts'), codicon: 'package' } }),
         register({
           id: 'open',
           area: PALETTE_AREA,
@@ -121,24 +104,21 @@ export default {
             keywords: ['officecraft', 'learning', 'lessons', 'agents', 'aprendizaje', 'lecciones', 'agentes', 'apprentissage', 'leçons'],
             run: () => host.navigate(LEARN_ROUTE)
           }
+        }),
+        register({
+          id: 'open-products',
+          area: PALETTE_AREA,
+          data: {
+            id: `${PLUGIN_ID}.open-products`,
+            label: t('paletteProducts'),
+            keywords: ['officecraft', 'products', 'apps', 'factory', 'productos', 'fábrica', 'aplicaciones', 'juegos', 'produits'],
+            run: () => host.navigate(PRODUCTS_ROUTE)
+          }
         })
       ]
       disposeLabels = () => disposers.forEach(dispose => typeof dispose === 'function' && dispose())
     }
     relabel()
-
-    let retry = null
-    let disposed = false
-    const askProducts = async () => {
-      if (typeof ctx.rest !== 'function') return
-      let found = false
-      try { found = productsOn({ present: true, ...(await ctx.rest('/health', { timeoutMs: 10_000 })) }) } catch { /* another profile, or no agent half yet */ }
-      if (disposed) return
-      if (found) { hasProducts = true; relabel(); return }
-      retry = setTimeout(askProducts, MENU_RETRY_MS)
-      retry?.unref?.()
-    }
-    askProducts()
 
     const unlisten = $languagePref.listen(relabel)
     let observer = null
@@ -147,8 +127,6 @@ export default {
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
     }
     ctx.onDispose?.(() => {
-      disposed = true
-      clearTimeout(retry)
       unlisten()
       observer?.disconnect()
       disposeLabels()

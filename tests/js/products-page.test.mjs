@@ -133,11 +133,16 @@ test('the device frames shrink to fit and are never enlarged', () => {
   assert.equal(deviceScale('tablet', 0, 0), 1)
 })
 
-test('the page: route, menu only with the capability, texts in three languages', () => {
+test('the page: route, menu entry always there, texts in three languages', () => {
   assert.equal(PRODUCTS_ROUTE, '/productos-officecraft')
   const idx = src('src/index.jsx')
   assert.match(idx, /path: PRODUCTS_ROUTE/)
-  assert.match(idx, /hasProducts \? \[/)
+  // in the menu with whatever profile is active, like the other pages: no condition and no /health in register
+  assert.match(idx, /^        register\(\{ id: 'nav-products', area: SIDEBAR_NAV_AREA/m)
+  assert.match(idx, /^          id: 'open-products',/m)
+  assert.doesNotMatch(idx, /hasProducts|\/health/)
+  const page = src('src/ui/ProductsPage.jsx')
+  assert.match(page, /health\.data\?\.reason === 'wrong_profile' \? <ProfileNotice ctx=\{ctx\} t=\{t\} \/>/)
   assert.match(idx, /host\.navigate\(PRODUCTS_ROUTE\)/)
   for (const code of ['es', 'en', 'fr']) {
     const P = messages[code].ux.products

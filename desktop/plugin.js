@@ -37,159 +37,6 @@ function resolveLocale(pref, appLocale2, systemLocales2 = []) {
   return DEFAULT_LOCALE;
 }
 
-// src/core/health.js
-var HEALTH_RETRY_MS = 3e4;
-var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
-function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
-  if (!healthData?.present || !liveError) return false;
-  if (healthFailure(liveError).reason !== "wrong_profile") return false;
-  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS);
-}
-var HOME_PROFILE = "jaguar";
-var HOME_PROFILE_LABEL = "Jaguar";
-async function goHome(host11, ctx) {
-  try {
-    if (typeof host11?.newChat === "function") {
-      await host11.newChat(HOME_PROFILE);
-      return "switched";
-    }
-  } catch {
-  }
-  try {
-    if (typeof ctx?.runAction !== "function") return "refused";
-    const out = await ctx.runAction("nav.profiles");
-    return out?.ok !== false ? "opened" : "refused";
-  } catch {
-    return "refused";
-  }
-}
-var WRONG_PROFILE_RETRY_MS = 5e3;
-var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
-var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return "";
-  }
-})();
-function healthFailure(err) {
-  const status2 = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
-  const wrong = status2 === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
-  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
-}
-
-// src/core/products.js
-var PRODUCTS_FAST_MS = 2e3;
-var PRODUCTS_OPEN_MS = 1e4;
-var PRODUCTS_SLOW_MS = 3e4;
-var STEPS = Object.freeze(["copy", "install", "build", "start"]);
-var DEVICES = Object.freeze({ pc: null, tablet: Object.freeze({ w: 768, h: 1024 }), phone: Object.freeze({ w: 390, h: 844 }) });
-var BEZEL = 10;
-var LOCAL_URL = /^http:\/\/127\.0\.0\.1:471\d\d\/$/;
-var GITHUB_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/;
-var SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-var WHY = ["no_code", "cancelled", "no_web", "video"];
-var localUrl = (v) => typeof v === "string" && !/\s/.test(v) && LOCAL_URL.test(v) ? v : null;
-var githubUrl = (v) => typeof v === "string" && !/\s/.test(v) && GITHUB_URL.test(v) ? v : null;
-function frameUrl(url, appOrigin2) {
-  const ok = localUrl(url);
-  return ok && new URL(ok).origin !== appOrigin2 ? ok : null;
-}
-var productsOn = (health) => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes("products");
-var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str = (v, max = 200) => typeof v === "string" ? v.slice(0, max) : "";
-var one = (v, allowed, fallback) => allowed.includes(v) ? v : fallback;
-var when = (v) => {
-  const ms3 = typeof v === "string" && v ? Date.parse(v) : NaN;
-  return Number.isFinite(ms3) ? ms3 : null;
-};
-var num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
-function toProduct(raw) {
-  const p = obj(raw);
-  if (typeof p.slug !== "string" || !SLUG.test(p.slug)) return null;
-  const copy = obj(p.copy), run = obj(p.run), desktop = obj(p.desktop), test = obj(p.test);
-  return {
-    slug: p.slug,
-    name: str(p.name, 80) || p.slug,
-    kind: str(p.kind, 20),
-    platforms: (Array.isArray(p.platforms) ? p.platforms : []).filter((x) => typeof x === "string").slice(0, 8),
-    status: str(p.status, 20),
-    commit: str(p.commit, 40),
-    versionMs: when(p.commitDate),
-    repoUrl: githubUrl(p.repoUrl),
-    canOpen: p.canOpen === true,
-    canDesktop: p.canDesktop === true,
-    canTest: p.canTest === true,
-    whyNot: one(p.whyNot, WHY, null),
-    copy: { exists: copy.exists === true, outdated: copy.outdated === true, locked: copy.locked === true, sizeMb: num(copy.sizeMb) },
-    run: { state: one(run.state, ["stopped", "preparing", "running", "failed"], "stopped"), step: one(run.step, STEPS, null), url: localUrl(run.url), error: str(run.error, 300) || null },
-    desktop: { state: one(desktop.state, ["stopped", "building", "running", "failed"], "stopped"), error: str(desktop.error, 300) || null },
-    test: {
-      state: one(test.state, ["never", "running", "passed", "failed", "error"], "never"),
-      commit: str(test.commit, 40),
-      atMs: when(test.finishedAt) ?? when(test.since),
-      problems: (Array.isArray(test.problems) ? test.problems : []).slice(0, 30).map((x) => ({ check: str(obj(x).check, 40), message: str(obj(x).message, 400) })).filter((x) => x.check || x.message)
-    }
-  };
-}
-function toProducts(body) {
-  const b = obj(body);
-  if (b.configured === false) return { ok: true, configured: false, reason: null, products: [] };
-  if (b.ok !== true || !Array.isArray(b.products)) return { ok: false, configured: true, reason: str(b.reason, 40) || "failed", products: [] };
-  return { ok: true, configured: true, reason: null, products: b.products.map(toProduct).filter(Boolean) };
-}
-function productsStatus({ health, error = null, data = null }) {
-  if (!health) return "loading";
-  if (health.reason === "wrong_profile") return "wrong_profile";
-  if (!health.present) return "unreachable";
-  if (!productsOn(health)) return health.reads?.includes("factory") ? "restart" : "nofactory";
-  if (data) return data.configured ? "ready" : "nofactory";
-  if (error) return !error.reason && healthFailure(error).reason === "wrong_profile" ? "restart" : "unavailable";
-  return "loading";
-}
-var isActive = (p) => p.run.state === "preparing" || p.run.state === "running" || p.desktop.state === "building" || p.desktop.state === "running" || p.test.state === "running";
-var inTransition = (p) => p.run.state === "preparing" || p.desktop.state === "building" || p.test.state === "running";
-function productsPollMs(data, waiting = false) {
-  if (waiting || data?.products?.some(inTransition)) return PRODUCTS_FAST_MS;
-  return data?.products?.some(isActive) ? PRODUCTS_OPEN_MS : PRODUCTS_SLOW_MS;
-}
-var versionOutdated = (p) => p.run.state === "running" && p.copy.outdated;
-var updateBlocked = (p) => p.copy.locked || p.test.state === "running" || p.desktop.state === "building" || p.desktop.state === "running";
-var testElsewhere = (products, p) => products.some((x) => x.slug !== p.slug && x.test.state === "running");
-function dayOf(ms3, nowMs) {
-  if (ms3 == null) return null;
-  const day = (t) => {
-    const d = new Date(t);
-    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
-  };
-  const diff = day(nowMs) - day(ms3);
-  return diff <= 0 ? "today" : diff === 1 ? "yesterday" : "date";
-}
-function testView(p) {
-  const { state: state2, commit, atMs, problems } = p.test;
-  return { state: state2, atMs, problems, old: state2 !== "never" && state2 !== "running" && Boolean(commit && p.commit) && commit !== p.commit };
-}
-function cardActions(p) {
-  const out = [];
-  const run = p.run.state, desk2 = p.desktop.state;
-  if (p.canOpen) {
-    out.push(run === "preparing" ? "preparing" : "open");
-    if (run !== "preparing") out.push("browser");
-  }
-  if (run === "running" || run === "preparing") out.push("close");
-  if (p.test.state === "running") out.push("test-stop");
-  else if (p.canTest) out.push("test");
-  if (desk2 === "running" || desk2 === "building") out.push("desktop-stop");
-  else if (p.canDesktop) out.push("desktop");
-  if (p.repoUrl) out.push("github");
-  return out;
-}
-function deviceScale(device, availW, availH) {
-  const d = DEVICES[device];
-  if (!d || !(availW > 0) || !(availH > 0)) return 1;
-  return Math.min(1, availW / (d.w + BEZEL * 2), availH / (d.h + BEZEL * 2));
-}
-
 // src/core/translate.js
 function lookup(bundle, key) {
   let node = bundle;
@@ -223,10 +70,10 @@ var REQUESTS_MAX = 50;
 var COMMAND_MAX_LINES = 12;
 var COMMAND_MAX_CHARS = 1200;
 var COMMAND_CUT_MARK = " …";
-var str2 = (v) => typeof v === "string" ? v : "";
-var oneLine = (s) => str2(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+var str = (v) => typeof v === "string" ? v : "";
+var oneLine = (s) => str(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 function cleanCommand(value) {
-  const all = str2(value).replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/\p{Cf}/gu, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
+  const all = str(value).replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/\p{Cf}/gu, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
   let text5 = all;
   const lines = text5.split("\n");
   if (lines.length > COMMAND_MAX_LINES) text5 = lines.slice(0, COMMAND_MAX_LINES).join("\n");
@@ -235,16 +82,16 @@ function cleanCommand(value) {
   return { text: cut4 ? text5.trimEnd() + COMMAND_CUT_MARK : text5, cut: cut4 };
 }
 function commandLine(command) {
-  const lines = str2(command).split("\n").map((line2) => line2.trim()).filter(Boolean);
+  const lines = str(command).split("\n").map((line2) => line2.trim()).filter(Boolean);
   if (!lines.length) return "";
   return lines.length > 1 && !lines[0].endsWith(COMMAND_CUT_MARK) ? lines[0] + COMMAND_CUT_MARK : lines[0];
 }
 function commandPanel(req, choice) {
   if (!CHOICES.includes(choice) || !choiceConfirms(choice)) return null;
-  const text5 = str2(req?.command);
+  const text5 = str(req?.command);
   return { text: text5, cut: Boolean(text5) && req?.commandCut === true, missing: !text5 };
 }
-var denyOnly = (req) => !str2(req?.command) ? "missing" : req?.commandCut === true ? "cut" : null;
+var denyOnly = (req) => !str(req?.command) ? "missing" : req?.commandCut === true ? "cut" : null;
 function readToEnd(box2) {
   const top = Number(box2?.scrollTop), view = Number(box2?.clientHeight), all = Number(box2?.scrollHeight);
   if (![top, view, all].every(Number.isFinite) || view <= 0) return false;
@@ -265,10 +112,10 @@ function choicesOf(raw) {
   allowed.add("deny");
   return CHOICES.filter((c) => allowed.has(c));
 }
-var requestIdOf = (raw) => str2(raw?.request_id).trim() || str2(raw?.prompt_id).trim();
+var requestIdOf = (raw) => str(raw?.request_id).trim() || str(raw?.prompt_id).trim();
 function normalizeRequest(raw, { sessionId, profile = "", nowMs = 0 } = {}) {
   if (!raw || typeof raw !== "object") return null;
-  const sid = str2(sessionId).trim();
+  const sid = str(sessionId).trim();
   const rid = requestIdOf(raw);
   if (!sid || !rid) return null;
   const command = cleanCommand(raw.command);
@@ -305,7 +152,7 @@ function approvalsReducer(state2, action) {
       return { ...state2, byKey: by4 };
     }
     case "snapshot": {
-      const sid = str2(action.sessionId);
+      const sid = str(action.sessionId);
       const rows2 = Array.isArray(action.rows) ? action.rows : [];
       const seen = /* @__PURE__ */ new Set();
       for (const row of rows2) {
@@ -319,7 +166,7 @@ function approvalsReducer(state2, action) {
       return { ...state2, byKey: capRequests(by4), unreadable: dropKey(state2.unreadable, sid) };
     }
     case "unreadable": {
-      const sid = str2(action.sessionId);
+      const sid = str(action.sessionId);
       if (action.gone) {
         for (const key of Object.keys(by4)) if (by4[key].sessionId === sid) delete by4[key];
         return { ...state2, byKey: by4, unreadable: dropKey(state2.unreadable, sid) };
@@ -382,11 +229,11 @@ function readLiveSessions(data) {
   const waiting = [];
   const titles = {};
   for (const row of rows2) {
-    const id = str2(row?.id).trim();
+    const id = str(row?.id).trim();
     if (!id) continue;
     ids.push(id);
     if (row.status === "waiting") waiting.push(id);
-    if (str2(row.title).trim()) titles[id] = row.title;
+    if (str(row.title).trim()) titles[id] = row.title;
   }
   return { ids, waiting, titles };
 }
@@ -2342,7 +2189,7 @@ var readRoute = (r) => ({
   provider: reportedName(r?.provider),
   model: reportedName(r?.model)
 });
-var num2 = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+var num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 var clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 var SEAT_WHY = Object.freeze(["relay", "instruction"]);
 function pairsAreSound(pairs) {
@@ -2361,20 +2208,20 @@ function toLlm(body) {
   const sp = body.spend && typeof body.spend === "object" ? body.spend : {};
   const route = body.route && typeof body.route === "object" ? { provider: reportedName(body.route.provider) ?? "", model: reportedName(body.route.model) ?? "", priced: body.route.priced === true } : null;
   const fiches = body.fiches && typeof body.fiches === "object" ? body.fiches : {};
-  const decor = fiches.decor && typeof fiches.decor === "object" && fiches.decor.fiche ? { fiche: fiches.decor.fiche, style: String(fiches.decor.style ?? "").slice(0, STYLE_MAX), at: num2(fiches.decor.at, 0), model: reportedName(fiches.decor.model) ?? "" } : null;
-  const decorPending = fiches.decorPending && typeof fiches.decorPending === "object" && fiches.decorPending.fiche ? { fiche: fiches.decorPending.fiche, style: String(fiches.decorPending.style ?? "").slice(0, STYLE_MAX), at: num2(fiches.decorPending.at, 0) } : null;
+  const decor = fiches.decor && typeof fiches.decor === "object" && fiches.decor.fiche ? { fiche: fiches.decor.fiche, style: String(fiches.decor.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decor.at, 0), model: reportedName(fiches.decor.model) ?? "" } : null;
+  const decorPending = fiches.decorPending && typeof fiches.decorPending === "object" && fiches.decorPending.fiche ? { fiche: fiches.decorPending.fiche, style: String(fiches.decorPending.style ?? "").slice(0, STYLE_MAX), at: num(fiches.decorPending.at, 0) } : null;
   const outfits = dict();
   for (const [name5, e] of Object.entries(fiches.outfits && typeof fiches.outfits === "object" ? fiches.outfits : {})) {
-    if (e && typeof e === "object" && typeof e.role === "string") outfits[name5] = { role: e.role, at: num2(e.at, 0) };
+    if (e && typeof e === "object" && typeof e.role === "string") outfits[name5] = { role: e.role, at: num(e.at, 0) };
   }
   const art = {};
   const HEX4 = /^#[0-9a-f]{6}$/;
   for (const [key, e] of Object.entries(fiches.art && typeof fiches.art === "object" ? fiches.art : {})) {
     const p = e && typeof e === "object" ? e.poster : null;
-    if (p && MOTIFS.includes(p.motif) && HEX4.test(p.sky) && HEX4.test(p.accent)) art[key] = { poster: { motif: p.motif, sky: p.sky, accent: p.accent }, at: num2(e.at, 0) };
+    if (p && MOTIFS.includes(p.motif) && HEX4.test(p.sky) && HEX4.test(p.accent)) art[key] = { poster: { motif: p.motif, sky: p.sky, accent: p.accent }, at: num(e.at, 0) };
   }
   const sf = fiches.seating && typeof fiches.seating === "object" ? fiches.seating : null;
-  const seating = sf && Array.isArray(sf.pairs) && pairsAreSound(sf.pairs) ? { pairs: sf.pairs.map((p) => ({ a: p.a, b: p.b, why: p.why })), at: num2(sf.at, 0), instructions: String(sf.instructions ?? "").slice(0, INSTR_MAX) } : null;
+  const seating = sf && Array.isArray(sf.pairs) && pairsAreSound(sf.pairs) ? { pairs: sf.pairs.map((p) => ({ a: p.a, b: p.b, why: p.why })), at: num(sf.at, 0), instructions: String(sf.instructions ?? "").slice(0, INSTR_MAX) } : null;
   const thoughts = (Array.isArray(fiches.thoughts) ? fiches.thoughts : []).filter((t) => t && typeof t.name === "string" && isThought(t.text)).map((t) => ({ name: t.name, text: t.text }));
   const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
   const picked = body.settings.models && typeof body.settings.models === "object" ? body.settings.models : {};
@@ -2382,7 +2229,7 @@ function toLlm(body) {
   const routesIn = body.routes && typeof body.routes === "object" ? body.routes : {};
   const lanes = Object.fromEntries(LLM_LANES.map((l) => {
     const e = lanesIn[l] && typeof lanesIn[l] === "object" ? lanesIn[l] : {};
-    const b = e.busy && typeof e.busy === "object" && typeof e.busy.feature === "string" ? { feature: e.busy.feature, since: num2(e.busy.since, 0) } : null;
+    const b = e.busy && typeof e.busy === "object" && typeof e.busy.feature === "string" ? { feature: e.busy.feature, since: num(e.busy.since, 0) } : null;
     return [l, { ...readRoute(e), task: typeof e.task === "string" ? e.task : null, priced: typeof e.priced === "boolean" ? e.priced : null, busy: b }];
   }));
   const routes = Object.fromEntries(Object.keys(LLM_LANE_OF).filter((f) => routesIn[f] && typeof routesIn[f] === "object").map((f) => [f, { lane: LLM_LANE_OF[f], ...readRoute(routesIn[f]) }]));
@@ -2394,16 +2241,16 @@ function toLlm(body) {
     routes,
     settings: {
       features: Object.fromEntries(LLM_ALL.map((f) => [f, on[f] === true])),
-      capUsd: clamp(num2(body.settings.capUsd, 1), 0, CAP_USD_MAX),
-      callCap: clamp(Math.trunc(num2(body.settings.callCap, 300)), 0, CALL_CAP_MAX),
+      capUsd: clamp(num(body.settings.capUsd, 1), 0, CAP_USD_MAX),
+      callCap: clamp(Math.trunc(num(body.settings.callCap, 300)), 0, CALL_CAP_MAX),
       models: { strong: cleanModelPick(picked.strong), light: cleanModelPick(picked.light) }
     },
-    spend: { month: String(sp.month ?? ""), usd: num2(sp.usd), calls: Math.trunc(num2(sp.calls)), unpriced: Math.trunc(num2(sp.unpriced)) },
+    spend: { month: String(sp.month ?? ""), usd: num(sp.usd), calls: Math.trunc(num(sp.calls)), unpriced: Math.trunc(num(sp.unpriced)) },
     route,
     fiches: { decor, decorPending, outfits, art, seating, thoughts },
     costs: Object.fromEntries(LLM_ALL.map((f) => [f, { lastUsd: costs[f] && Number.isFinite(costs[f].lastUsd) ? costs[f].lastUsd : null, status: costs[f] && typeof costs[f].status === "string" ? costs[f].status : null }])),
     // the drafts the agent half keeps for a closed window (id, when, the bot a revision is about): never their content
-    pending: Object.fromEntries(LLM_USEFUL.filter((f) => body.pending?.[f] && typeof body.pending[f] === "object" && typeof body.pending[f].id === "string").map((f) => [f, { id: body.pending[f].id, at: num2(body.pending[f].at, 0), target: typeof body.pending[f].target === "string" ? body.pending[f].target : null }]))
+    pending: Object.fromEntries(LLM_USEFUL.filter((f) => body.pending?.[f] && typeof body.pending[f] === "object" && typeof body.pending[f].id === "string").map((f) => [f, { id: body.pending[f].id, at: num(body.pending[f].at, 0), target: typeof body.pending[f].target === "string" ? body.pending[f].target : null }]))
   };
 }
 function capReached(state2, feature) {
@@ -2453,8 +2300,8 @@ function settingsBody(state2, change = {}) {
   const models = Object.fromEntries(LLM_LANES.map((l) => [l, l in asked ? cleanModelPick(asked[l]) : cleanModelPick(kept2[l])]));
   return {
     features: { ...Object.fromEntries(LLM_FEATURES.map((f) => [f, features[f] === true])), ...useful },
-    capUsd: Math.round(clamp(num2(Number(capUsd), state2.settings.capUsd), 0, CAP_USD_MAX) * 100) / 100,
-    callCap: clamp(Math.trunc(num2(Number(callCap), state2.settings.callCap)), 0, CALL_CAP_MAX),
+    capUsd: Math.round(clamp(num(Number(capUsd), state2.settings.capUsd), 0, CAP_USD_MAX) * 100) / 100,
+    callCap: clamp(Math.trunc(num(Number(callCap), state2.settings.callCap)), 0, CALL_CAP_MAX),
     models
   };
 }
@@ -3780,12 +3627,12 @@ function span(seconds, lang4 = "en") {
   if (s >= 3600) return `${Math.floor(s / 3600)}${sp}${w.h}${m ? `${sp}${m}${sp}${w.min}` : ""}`;
   return s >= 60 ? `${Math.floor(s / 60)}${sp}${w.min}` : `${s}${sp}${w.s}`;
 }
-var num3 = (value, lang4) => {
+var num2 = (value, lang4) => {
   const tie = isNum(value) && Number.isInteger(value * 8) && !Number.isInteger(value * 4);
   const n = !isNum(value) ? 0 : tie ? (Math.floor(value * 100) + (Math.floor(value * 100) % 2 ? 1 : 0)) / 100 : Number(value.toFixed(2));
   return n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").replace(".", (WORDS[lang4] || WORDS.en).dec);
 };
-var money = (value, lang4) => (WORDS[lang4] || WORDS.en).dollar.replace("{}", num3(value, lang4)).replace(/ /g, lang4 !== "en" ? NBSP : " ");
+var money = (value, lang4) => (WORDS[lang4] || WORDS.en).dollar.replace("{}", num2(value, lang4)).replace(/ /g, lang4 !== "en" ? NBSP : " ");
 var int = (value, dflt = 0, top = 1e6) => isNum(value) ? Math.min(Math.max(Math.trunc(value), 0), top) : dflt;
 var age = (fact, now) => isNum(fact.since) && isNum(now) ? Math.max(now - fact.since, 0) : null;
 function cleanFact(fact) {
@@ -4088,7 +3935,7 @@ function testState(answer, nowMs) {
   return { kind: "error", reason };
 }
 var cooldownUntil = (nowMs) => nowMs + TEST_WAIT_S * 1e3;
-function testView2(state2, nowMs, coolUntil = 0) {
+function testView(state2, nowMs, coolUntil = 0) {
   if (state2?.kind === "sending") return { busy: true, disabled: true, line: null };
   const wait = Math.max(state2?.kind === "wait" ? state2.until : 0, coolUntil) - nowMs;
   const waiting = wait > 0;
@@ -4243,14 +4090,14 @@ function formatRelative(targetMs, nowMs, locale) {
 }
 
 // src/core/util.js
-var num4 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 var count = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
-var str3 = (v) => typeof v === "string" ? v : "";
+var str2 = (v) => typeof v === "string" ? v : "";
 var trimmed = (v) => typeof v === "string" ? v.trim() : "";
 var lastTouch = (t) => Math.max(t.completedMs || 0, t.startedMs || 0, t.createdMs || 0);
-var oneLine2 = (v) => str3(v).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+var oneLine2 = (v) => str2(v).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
 function cutWords(text5, max) {
-  const chars2 = [...str3(text5)];
+  const chars2 = [...str2(text5)];
   if (chars2.length <= max) return chars2.join("");
   let head2 = chars2.slice(0, max - 1);
   if (chars2[max - 1] !== " " && head2.lastIndexOf(" ") >= Math.floor(max / 2)) head2 = head2.slice(0, head2.lastIndexOf(" "));
@@ -4262,27 +4109,27 @@ var RECENT_SKILL_MS = 7 * 864e5;
 var OWN_SKILLS_MAX = 40;
 var DESCRIPTION_MAX3 = 280;
 function toSkill(raw) {
-  const name5 = str3(raw?.name).trim();
+  const name5 = str2(raw?.name).trim();
   if (!name5) return null;
   return {
     name: name5,
-    category: str3(raw?.category).trim(),
-    tags: (Array.isArray(raw?.tags) ? raw.tags : []).map(str3).map((x) => x.trim()).filter(Boolean).slice(0, 8)
+    category: str2(raw?.category).trim(),
+    tags: (Array.isArray(raw?.tags) ? raw.tags : []).map(str2).map((x) => x.trim()).filter(Boolean).slice(0, 8)
   };
 }
 function toSession(raw) {
   if (!raw || typeof raw !== "object") return null;
-  return { title: str3(raw.title), lastActiveMs: toMs(raw.last_active), source: str3(raw.source) };
+  return { title: str2(raw.title), lastActiveMs: toMs(raw.last_active), source: str2(raw.source) };
 }
 function toNonEmptySession(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const id = str3(raw.id).trim().slice(0, 200);
-  const messages2 = num4(raw.message_count);
+  const id = str2(raw.id).trim().slice(0, 200);
+  const messages2 = num3(raw.message_count);
   if (!id || messages2 == null || messages2 <= 0) return null;
-  return { id, title: str3(raw.title).trim().slice(0, 300), lastActiveMs: toMs(raw.last_active), messages: Math.floor(messages2) };
+  return { id, title: str2(raw.title).trim().slice(0, 300), lastActiveMs: toMs(raw.last_active), messages: Math.floor(messages2) };
 }
 function toHistoryProfile(raw) {
-  const name5 = str3(raw?.name).trim();
+  const name5 = str2(raw?.name).trim();
   if (!name5) return null;
   const sk = raw?.skills && typeof raw.skills === "object" ? raw.skills : {};
   const ownRaw = Array.isArray(sk.own) ? sk.own : (Array.isArray(sk.names) ? sk.names : []).map((name6) => ({ name: name6 }));
@@ -4290,41 +4137,41 @@ function toHistoryProfile(raw) {
   const stats = raw?.stats && typeof raw.stats === "object" ? raw.stats : {};
   return {
     name: name5,
-    description: str3(raw.description).trim().slice(0, DESCRIPTION_MAX3),
+    description: str2(raw.description).trim().slice(0, DESCRIPTION_MAX3),
     skills: {
       own,
-      count: num4(sk.count) ?? 0,
-      enabled: num4(sk.enabled) ?? 0,
-      disabled: num4(sk.disabled) ?? 0,
-      recent: (Array.isArray(sk.recent) ? sk.recent : []).map((r) => ({ name: str3(r?.name), mtimeMs: toMs(r?.mtime) })).filter((r) => r.name && r.mtimeMs != null)
+      count: num3(sk.count) ?? 0,
+      enabled: num3(sk.enabled) ?? 0,
+      disabled: num3(sk.disabled) ?? 0,
+      recent: (Array.isArray(sk.recent) ? sk.recent : []).map((r) => ({ name: str2(r?.name), mtimeMs: toMs(r?.mtime) })).filter((r) => r.name && r.mtimeMs != null)
     },
-    stats: { firstSeenMs: toMs(stats.firstSeen), inputTokens: num4(stats.inputTokens) ?? 0, cacheReadTokens: num4(stats.cacheReadTokens) ?? 0 },
+    stats: { firstSeenMs: toMs(stats.firstSeen), inputTokens: num3(stats.inputTokens) ?? 0, cacheReadTokens: num3(stats.cacheReadTokens) ?? 0 },
     lastSession: toSession(raw.lastSession),
     lastNonEmptySession: toNonEmptySession(raw.lastNonEmptySession),
     worker: toSession(raw.worker),
     // sessions.model of the newest worker session (what it really ran with), exact string
-    workerModel: str3(raw.workerModel).trim().slice(0, 120) || null,
+    workerModel: str2(raw.workerModel).trim().slice(0, 120) || null,
     // the bot's own default model (read from its raw config.yaml), exact string; null when unknown
-    defaultModel: str3(raw.defaultModel).trim().slice(0, 120) || null,
-    defaultProvider: str3(raw.defaultProvider).trim().slice(0, 120) || null
+    defaultModel: str2(raw.defaultModel).trim().slice(0, 120) || null,
+    defaultProvider: str2(raw.defaultProvider).trim().slice(0, 120) || null
   };
 }
 function toHistoryBoard(raw) {
-  const slug2 = str3(raw?.slug);
+  const slug2 = str2(raw?.slug);
   if (!slug2) return null;
   return {
     slug: slug2,
-    runs: (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => r && typeof r === "object" && str3(r.outcome) && str3(r.profile)).map((r) => ({ profile: str3(r.profile), startedMs: toMs(r.startedAt), endedMs: toMs(r.endedAt), outcome: str3(r.outcome), ...str3(r.task) ? { task: str3(r.task) } : {} })),
-    events: (Array.isArray(raw.events) ? raw.events : []).filter((e) => e && typeof e === "object" && str3(e.kind)).map((e) => ({ task: str3(e.task), kind: str3(e.kind), ms: toMs(e.ts) })),
+    runs: (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => r && typeof r === "object" && str2(r.outcome) && str2(r.profile)).map((r) => ({ profile: str2(r.profile), startedMs: toMs(r.startedAt), endedMs: toMs(r.endedAt), outcome: str2(r.outcome), ...str2(r.task) ? { task: str2(r.task) } : {} })),
+    events: (Array.isArray(raw.events) ? raw.events : []).filter((e) => e && typeof e === "object" && str2(e.kind)).map((e) => ({ task: str2(e.task), kind: str2(e.kind), ms: toMs(e.ts) })),
     // parent -> child links between the cards of the board; the key is absent when the agent half does not serve them
-    ...Array.isArray(raw.links) ? { links: raw.links.filter((l) => Array.isArray(l) && str3(l[0]) && str3(l[1])).map((l) => [str3(l[0]), str3(l[1])]) } : {}
+    ...Array.isArray(raw.links) ? { links: raw.links.filter((l) => Array.isArray(l) && str2(l[0]) && str2(l[1])).map((l) => [str2(l[0]), str2(l[1])]) } : {}
   };
 }
 function toCronRuns(raw) {
-  const name5 = str3(raw?.name).trim();
+  const name5 = str2(raw?.name).trim();
   if (!name5) return null;
   const runs = (Array.isArray(raw.runs) ? raw.runs : []).filter((r) => Array.isArray(r) && toMs(r[0]) != null).map((r) => [toMs(r[0]), r[1] ? 1 : 0]);
-  return { profile: str3(raw.profile), name: name5, runs };
+  return { profile: str2(raw.profile), name: name5, runs };
 }
 var PARTIAL_REASONS = Object.freeze(["unreadable", "locked", "schema", "missing"]);
 var PARTIAL_MAX = 60;
@@ -4334,7 +4181,7 @@ function toPartial(raw) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const p of raw) {
-    const source = str3(p?.source);
+    const source = str2(p?.source);
     if (!PARTIAL_SOURCE.test(source)) continue;
     const reason = PARTIAL_REASONS.includes(p.reason) ? p.reason : "unreadable";
     if (seen.has(`${source}/${reason}`)) continue;
@@ -4621,32 +4468,32 @@ var GATE_BODY_MAX = 16e3;
 var GATE_COMMENTS_MAX = 3;
 var GATE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 var multiline = (v, max = GATE_BODY_MAX) => {
-  const text5 = str3(v).split(/\r\n|\r|\n/).map(oneLine2).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const text5 = str2(v).split(/\r\n|\r|\n/).map(oneLine2).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return [...text5].length <= max ? text5 : `${[...text5].slice(0, max - 1).join("").trimEnd()}…`;
 };
 function toGate(t) {
   const g = t.gate;
-  if (!g || typeof g !== "object" || !GATE_NAME.test(str3(g.name)) || str3(t.assignee) || t.status !== "ready" && t.status !== "todo" && t.status !== "blocked") return null;
+  if (!g || typeof g !== "object" || !GATE_NAME.test(str2(g.name)) || str2(t.assignee) || t.status !== "ready" && t.status !== "todo" && t.status !== "blocked") return null;
   if (t.status === "blocked") return { name: g.name, wait: false, rejected: true, body: "", cut: false, comments: [] };
   const wait = t.status !== "ready";
   return {
     name: g.name,
     wait,
     body: wait ? "" : multiline(g.body),
-    cut: !wait && (g.cut === true || str3(g.body).length > GATE_BODY_MAX),
+    cut: !wait && (g.cut === true || str2(g.body).length > GATE_BODY_MAX),
     // the text served is not the whole card: the page says so
     comments: wait || !Array.isArray(g.comments) ? [] : g.comments.slice(-GATE_COMMENTS_MAX).map((c) => ({ author: oneLine2(c?.author).slice(0, 60) || "?", body: multiline(c?.body, 600), atMs: toMs(c?.at) })).filter((c) => c.body)
   };
 }
 function toBoard(raw) {
-  const tasks = (Array.isArray(raw?.tasks) ? raw.tasks : []).filter((t) => t && typeof t === "object" && str3(t.id) && str3(t.status)).map((t) => ({
+  const tasks = (Array.isArray(raw?.tasks) ? raw.tasks : []).filter((t) => t && typeof t === "object" && str2(t.id) && str2(t.status)).map((t) => ({
     id: t.id,
     title: oneLine2(t.title),
     status: t.status,
     // the reason the bot gave when it blocked the card (`/live`, already cleaned and cut by the agent half): drawn as text, cleaned again here
     // since the page never trusts a text it did not write; absent when there is none. Read for a blocked card only.
     ...t.status === "blocked" && oneLine2(t.blockReason) ? { blockReason: cutWords(oneLine2(t.blockReason), BLOCK_REASON_MAX) } : {},
-    assignee: str3(t.assignee) || null,
+    assignee: str2(t.assignee) || null,
     ...toGate(t) ? { gate: toGate(t) } : {},
     // an alert of the factory (board `factory`, title starting with ⚠): served until it is done or acknowledged here
     ...t.alert === true && t.acked !== true && !DONE2.has(t.status) ? { alert: true, alertBody: multiline(t.alertBody) } : {},
@@ -4657,11 +4504,11 @@ function toBoard(raw) {
     completedMs: toMs(t.completedAt),
     heartbeatMs: toMs(t.heartbeatAt),
     // model the card pins; null = the bot's own default. Exact strings, never normalised.
-    modelOverride: str3(t.modelOverride).trim() || null,
-    providerOverride: str3(t.providerOverride).trim() || null,
+    modelOverride: str2(t.modelOverride).trim() || null,
+    providerOverride: str2(t.providerOverride).trim() || null,
     // a guard of a campaign written by Officecraft: `guard`, `head` (the head guard, else a phase guard), `campaign` (the first 8
     // characters of its id) and, on the head guard, `campaignSize` (the campaign's cards that are not archived). Nothing else is read.
-    ...t.guard === true ? { guard: true, head: t.head === true, campaign: str3(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {}
+    ...t.guard === true ? { guard: true, head: t.head === true, campaign: str2(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {}
   }));
   const counts = dict();
   for (const t of tasks) counts[t.status] = (counts[t.status] || 0) + 1;
@@ -4669,7 +4516,7 @@ function toBoard(raw) {
   return {
     // the links that still hold a card back (`/live`: [parent id, child id], ids only); [] from an agent half that does not serve them, and in a replay
     links: toLinks(raw?.links),
-    slug: str3(raw?.slug) || "board",
+    slug: str2(raw?.slug) || "board",
     // when the board was created (kanban boards metadata); the game layer dates « builder » with it
     createdMs: toMs(raw?.createdAt),
     tasks,
@@ -4739,23 +4586,23 @@ function toOps(raw) {
   const g = raw?.gateway;
   const gateway = g && typeof g === "object" ? {
     // Hermes writes starting | running | degraded (alive, platforms retrying, crons run) | stopped | startup_failed
-    state: str3(g.state) || null,
+    state: str2(g.state) || null,
     up: isGatewayUp(g.state),
     down: isGatewayDown(g.state),
     degraded: isGatewayDegraded(g.state),
-    platforms: (Array.isArray(g.platforms) ? g.platforms : []).map((p) => ({ name: str3(p?.name), state: str3(p?.state), attention: Boolean(p?.needsAttention) })).filter((p) => p.name)
+    platforms: (Array.isArray(g.platforms) ? g.platforms : []).map((p) => ({ name: str2(p?.name), state: str2(p?.state), attention: Boolean(p?.needsAttention) })).filter((p) => p.name)
   } : null;
-  const crons = (Array.isArray(raw?.crons) ? raw.crons : []).filter((c) => c && str3(c.name)).map((c) => {
-    const status2 = str3(c.last_status).toLowerCase();
+  const crons = (Array.isArray(raw?.crons) ? raw.crons : []).filter((c) => c && str2(c.name)).map((c) => {
+    const status2 = str2(c.last_status).toLowerCase();
     return {
-      key: `${str3(c.profile) || "default"}/${c.name}`,
+      key: `${str2(c.profile) || "default"}/${c.name}`,
       name: c.name,
-      profile: str3(c.profile) || "default",
+      profile: str2(c.profile) || "default",
       enabled: c.enabled !== false && !c.paused_at,
-      schedule: str3(c.schedule_display),
+      schedule: str2(c.schedule_display),
       lastRunMs: toMs(c.last_run_at),
       nextRunMs: toMs(c.next_run_at),
-      failing: c.enabled !== false && ((num4(c.failure_streak) || 0) > 0 || status2 !== "" && !OK_RUN.has(status2))
+      failing: c.enabled !== false && ((num3(c.failure_streak) || 0) > 0 || status2 !== "" && !OK_RUN.has(status2))
     };
   });
   return { gateway, crons };
@@ -4817,7 +4664,7 @@ function toUsage(u) {
   };
 }
 function toBoardReplay(raw) {
-  const slug2 = str3(raw?.slug);
+  const slug2 = str2(raw?.slug);
   if (!slug2) return null;
   const cards = {};
   if (raw.cards && typeof raw.cards === "object") {
@@ -12060,6 +11907,47 @@ var ENDONYMS = Object.freeze({ en: "English", fr: "Français", es: "Español" })
 import { EmptyState } from "@hermes/plugin-sdk";
 import { useCallback as useCallback4, useEffect as useEffect10, useMemo as useMemo2, useRef as useRef6, useState as useState7 } from "react";
 
+// src/core/health.js
+var HEALTH_RETRY_MS = 3e4;
+var healthPollMs = (data) => data?.present ? false : data?.reason === "wrong_profile" ? WRONG_PROFILE_RETRY_MS : HEALTH_RETRY_MS;
+function shouldRecheckHealth(healthData, liveError, lastCheckMs, nowMs) {
+  if (!healthData?.present || !liveError) return false;
+  if (healthFailure(liveError).reason !== "wrong_profile") return false;
+  return !(nowMs - (lastCheckMs || 0) < WRONG_PROFILE_RETRY_MS);
+}
+var HOME_PROFILE = "jaguar";
+var HOME_PROFILE_LABEL = "Jaguar";
+async function goHome(host11, ctx) {
+  try {
+    if (typeof host11?.newChat === "function") {
+      await host11.newChat(HOME_PROFILE);
+      return "switched";
+    }
+  } catch {
+  }
+  try {
+    if (typeof ctx?.runAction !== "function") return "refused";
+    const out = await ctx.runAction("nav.profiles");
+    return out?.ok !== false ? "opened" : "refused";
+  } catch {
+    return "refused";
+  }
+}
+var WRONG_PROFILE_RETRY_MS = 5e3;
+var NOT_FOUND = /\b404\b|plugin not found|not enabled in this profile/i;
+var textOf = (v) => typeof v === "string" ? v : v == null ? "" : (() => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return "";
+  }
+})();
+function healthFailure(err) {
+  const status2 = Number(err?.status ?? err?.statusCode ?? err?.response?.status);
+  const wrong = status2 === 404 || NOT_FOUND.test(`${textOf(err?.message)} ${textOf(err?.body)} ${textOf(err?.statusText)}`);
+  return { present: false, reason: wrong ? "wrong_profile" : "unreachable" };
+}
+
 // src/core/modelsTab.js
 var MODELS_POLL_MS = 15e3;
 var OLLAMA_WARN = 0.2;
@@ -12123,7 +12011,7 @@ var toAgent = (a) => ({
   currentModel: name(a?.current_model, 160),
   lastOkMs: toMsIso(a?.last_ok_at),
   window: (Array.isArray(a?.window) ? a.window : []).filter((w) => w && typeof w === "object" && name(w.model, 160)).map((w) => ({ model: name(w.model, 160), ok: count(w.ok) ?? 0, fail: count(w.fail) ?? 0 })),
-  ollamaShare: Math.min(1, Math.max(0, num4(a?.ollama_share) ?? 0))
+  ollamaShare: Math.min(1, Math.max(0, num3(a?.ollama_share) ?? 0))
 });
 function toModelsView(raw) {
   if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
@@ -12299,7 +12187,7 @@ var toCard = (c) => {
   const trend = {};
   for (const k of TREND_KEYS) {
     const p = c?.trend?.[k];
-    if (Array.isArray(p) && p.length >= 2 && num4(p[0]) !== null && num4(p[1]) !== null) trend[k] = [p[0], p[1]];
+    if (Array.isArray(p) && p.length >= 2 && num3(p[0]) !== null && num3(p[1]) !== null) trend[k] = [p[0], p[1]];
   }
   return {
     done: nz(c.done),
@@ -18606,11 +18494,11 @@ function aspectBucket(ratio2, prev = null) {
 
 // src/scene/view.js
 var ZOOM_MAX = 6;
-var STEPS2 = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32]);
+var STEPS = Object.freeze([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32]);
 var PAN_SLACK = 0.25;
 function zoomStops(fitS, dpr = 1) {
   const d = dpr > 0 ? dpr : 1;
-  return STEPS2.map((m) => m / d).filter((S) => S > fitS * 1.04 && S <= ZOOM_MAX + 1e-9);
+  return STEPS.map((m) => m / d).filter((S) => S > fitS * 1.04 && S <= ZOOM_MAX + 1e-9);
 }
 var screenToArt = (view, sx, sy) => [(sx - view.px) / view.S, (sy - view.py) / view.S];
 function clampView(view, { W, H, vw, vh, dpr = 1 }) {
@@ -21561,19 +21449,19 @@ function gameInputsKey(office, nowMs, history = null) {
 }
 
 // src/core/models.js
-var str4 = trimmed;
+var str3 = trimmed;
 function runningCard(agent, def) {
   const cards = runningCards(agent);
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
-  const pins = (t) => known2(str4(t.modelOverride) || null, def.model) || known2(str4(t.providerOverride) || null, def.provider);
+  const pins = (t) => known2(str3(t.modelOverride) || null, def.model) || known2(str3(t.providerOverride) || null, def.provider);
   return cards.find(pins) || cards[0] || null;
 }
 function modelOf(agent) {
-  const def = { model: str4(agent?.model), provider: str4(agent?.provider) };
+  const def = { model: str3(agent?.model), provider: str3(agent?.provider) };
   const task = runningCard(agent, def);
   if (!task) return { default: def, card: null, actual: null, differs: false };
-  const card = { model: str4(task.modelOverride) || null, provider: str4(task.providerOverride) || null, cardId: task.id, board: task.board };
-  const wm = str4(agent.workerModel);
+  const card = { model: str3(task.modelOverride) || null, provider: str3(task.providerOverride) || null, cardId: task.id, board: task.board };
+  const wm = str3(agent.workerModel);
   const fresh = !(typeof agent.workerActiveMs === "number" && typeof task.startedMs === "number" && agent.workerActiveMs < task.startedMs);
   const actual = wm && fresh ? { model: wm } : null;
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
@@ -21583,15 +21471,15 @@ function modelOf(agent) {
 }
 function pinOf(task, agent) {
   if (!task || !agent) return null;
-  const model = str4(task.modelOverride) || null;
-  const provider = str4(task.providerOverride) || null;
-  const def = { model: str4(agent.model), provider: str4(agent.provider) };
+  const model = str3(task.modelOverride) || null;
+  const provider = str3(task.providerOverride) || null;
+  const def = { model: str3(agent.model), provider: str3(agent.provider) };
   const known2 = (side, against) => side !== null && Boolean(against) && side !== against;
   const pinned = known2(model, def.model) || known2(provider, def.provider);
   return pinned ? { model, provider, default: def } : null;
 }
-var cardModel = (task, agent) => str4(task?.modelOverride) || str4(agent?.model) || "";
-var modelText = (m) => str4(m?.model) || str4(m?.provider);
+var cardModel = (task, agent) => str3(task?.modelOverride) || str3(agent?.model) || "";
+var modelText = (m) => str3(m?.model) || str3(m?.provider);
 function withWorkerModels(agents, history) {
   if (!history?.ok) return agents;
   return (agents || []).map((a) => {
@@ -21600,8 +21488,8 @@ function withWorkerModels(agents, history) {
     const next = { ...a };
     let changed = false;
     const fill2 = (key, value) => {
-      if (str4(next[key])) return;
-      const v = str4(value);
+      if (str3(next[key])) return;
+      const v = str3(value);
       if (!v || v === "null") return;
       next[key] = v;
       changed = true;
@@ -21979,9 +21867,9 @@ var OPTION_KEYS = Object.freeze({
 var REASONS3 = /* @__PURE__ */ new Set(["missing", "version", "timeout", "failed", "bad_output"]);
 var line = (v, n = 300) => oneLine2(v).slice(0, n);
 var list = (v) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : [];
-var SLUG2 = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-var slug = (v) => typeof v === "string" && SLUG2.test(v) ? v : null;
-var ms2 = (v) => num4(v) == null ? null : Math.round(num4(v) * 1e3);
+var SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+var slug = (v) => typeof v === "string" && SLUG.test(v) ? v : null;
+var ms2 = (v) => num3(v) == null ? null : Math.round(num3(v) * 1e3);
 var REF = /^(?:products|state)(?:\/[^/\\:*?"<>|\u0000-\u001f]+)+$/;
 var refs = (v) => (Array.isArray(v) ? v : []).filter((p) => typeof p === "string" && p.length <= 400 && REF.test(p) && !p.split("/").some((s) => s === "." || s === ".."));
 function head(raw) {
@@ -21993,7 +21881,7 @@ function head(raw) {
 var base = (raw) => ({ ok: true, configured: true, running: typeof raw.running === "boolean" ? raw.running : null, partial: list(raw.partial).length > 0 || Array.isArray(raw.partial) && raw.partial.length > 0 });
 var toShots = (v) => ({ phone: refs(v?.phone), tablet: refs(v?.tablet), pc: refs(v?.pc) });
 var shotCount = (shots) => shots.phone.length + shots.tablet.length + shots.pc.length;
-var DEVICES2 = Object.freeze(["phone", "tablet", "pc"]);
+var DEVICES = Object.freeze(["phone", "tablet", "pc"]);
 var toDecision = (d) => {
   const board = slug(d.board);
   const card = typeof d.card === "string" && /^t_[0-9a-f]{8}$/.test(d.card) ? d.card : null;
@@ -22016,7 +21904,7 @@ var toDecision = (d) => {
     detail: multiline(d.detail, 1500),
     byAgent: d.detailAuthor !== "factory",
     warning: line(d.warning, 500) || null,
-    options: list(d.options).map((o) => ({ id: str3(o.id), label: line(o.label, 60), effect: line(o.effect, 400), needsText: o.needsText === true })).filter((o) => o.id),
+    options: list(d.options).map((o) => ({ id: str2(o.id), label: line(o.label, 60), effect: line(o.effect, 400), needsText: o.needsText === true })).filter((o) => o.id),
     shots: { design: toShots(files.designShots), app: toShots(files.appShots) },
     gallery: files.gallery === true,
     features: list(files.features).map((f) => ({ name: line(f.name, 120), must: f.must === true, description: line(f.description, 400) })).filter((f) => f.name),
@@ -22028,7 +21916,7 @@ function toDecisions(raw) {
   if (early) return early;
   return { ...base(raw), decisions: list(raw.decisions).map(toDecision).filter(Boolean) };
 }
-var rows = (v) => list(v).map((r) => ({ card: str3(r.card) || null, atMs: ms2(r.at), text: line(r.text) })).filter((r) => r.text);
+var rows = (v) => list(v).map((r) => ({ card: str2(r.card) || null, atMs: ms2(r.at), text: line(r.text) })).filter((r) => r.text);
 var DIGEST_GROUPS = Object.freeze(["finished", "running", "waiting", "stopped"]);
 var toJobs = (v) => list(v).filter((j) => slug(j.slug) && ["pause_product", "resume_product", "cancel_product"].includes(j.verb)).map((j) => ({ slug: j.slug, name: line(j.name, 80) || j.slug, verb: j.verb, running: j.state === "running", startedMs: ms2(j.startedAt), reason: line(j.reason, 40) || null }));
 function toDigest(raw) {
@@ -27518,7 +27406,7 @@ var CARD_WIDTH = Object.freeze({ mobile: 176, desktop: 300 });
 var name2 = (v) => oneLine2(v).slice(0, 80) || null;
 var PATH_OK = /^(?:design|docs\/design)(?:\/[^/\\:*?"<>|\u0000-\u001f]+)+$/;
 var pathOf = (v) => {
-  const p = str3(v);
+  const p = str2(v);
   return p.length <= 300 && PATH_OK.test(p) && !p.split("/").some((s) => s === "." || s === "..") ? p : null;
 };
 var toFile = (f) => {
@@ -27531,8 +27419,8 @@ var toGate2 = (g) => {
   if (!g || typeof g !== "object" || !name2(g.id) || !name2(g.board)) return null;
   const status2 = name2(g.status) || "unknown";
   return {
-    id: str3(g.id).slice(0, 40),
-    board: str3(g.board).slice(0, 64),
+    id: str2(g.id).slice(0, 40),
+    board: str2(g.board).slice(0, 64),
     name: "design",
     status: status2,
     ready: g.ready === true && status2 === "ready",
@@ -27551,8 +27439,8 @@ function toDesigns(raw) {
     const files = {};
     for (const g of GROUPS2) files[g] = (Array.isArray(p.files?.[g]) ? p.files[g] : []).map(toFile).filter(Boolean);
     return {
-      slug: str3(p.slug).slice(0, 64),
-      name: name2(p.name) || str3(p.slug).slice(0, 64),
+      slug: str2(p.slug).slice(0, 64),
+      name: name2(p.name) || str2(p.slug).slice(0, 64),
       board: name2(p.board),
       status: name2(p.status),
       platforms: PLATFORMS.filter((x) => Array.isArray(p.platforms) && p.platforms.includes(x)),
@@ -27566,8 +27454,8 @@ function toDesigns(raw) {
 }
 function toDesignFile(raw) {
   if (!raw || typeof raw !== "object" || raw.ok !== true) return null;
-  if (raw.kind === "text" && typeof raw.text === "string") return { kind: "text", text: raw.text.slice(0, FILE_MAX), ext: str3(raw.ext), size: count(raw.size) ?? 0 };
-  if (raw.kind === "image" && IMAGE_URL.test(str3(raw.dataUrl))) return { kind: "image", dataUrl: raw.dataUrl, ext: str3(raw.ext), size: count(raw.size) ?? 0 };
+  if (raw.kind === "text" && typeof raw.text === "string") return { kind: "text", text: raw.text.slice(0, FILE_MAX), ext: str2(raw.ext), size: count(raw.size) ?? 0 };
+  if (raw.kind === "image" && IMAGE_URL.test(str2(raw.dataUrl))) return { kind: "image", dataUrl: raw.dataUrl, ext: str2(raw.ext), size: count(raw.size) ?? 0 };
   return null;
 }
 var IMAGE_URL = /^data:image\/(?:svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -27589,7 +27477,7 @@ var META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
 var REFRESH = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi;
 var BASE = /<base\b[^>]*>/gi;
 function previewDoc(html) {
-  const text5 = str3(html).replace(REFRESH, "").replace(BASE, "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
+  const text5 = str2(html).replace(REFRESH, "").replace(BASE, "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
   return `<!doctype html>${META}${text5}`;
 }
 function frameProps(html, platform, scale, title) {
@@ -27599,7 +27487,7 @@ function frameProps(html, platform, scale, title) {
     csp: PREVIEW_CSP,
     // the frame's own policy (Chromium enforces it on a srcdoc frame, whatever the document says)
     srcDoc: previewDoc(html),
-    title: str3(title).slice(0, 120),
+    title: str2(title).slice(0, 120),
     referrerPolicy: "no-referrer",
     tabIndex: -1,
     width: vp.w,
@@ -27621,7 +27509,7 @@ function gatePanel(gate, writes = []) {
 var gateItem = (gate) => ({ board: gate.board, id: gate.id, kind: "gate", code: `${gate.name} gate`, name: gate.name, title: `${gate.name} gate`, body: gate.body, cut: gate.cut, comments: gate.comments });
 var QUICK_FEEDBACK = Object.freeze(["desktop"]);
 function addFeedback(text5, line2, max) {
-  const cur = str3(text5);
+  const cur = str2(text5);
   if (cur.includes(line2)) return cur;
   const next = cur.trim() ? `${cur.replace(/\s+$/, "")}
 ${line2}` : line2;
@@ -27637,7 +27525,7 @@ var FONT_NAME = /(?:^|[-_. ])(?:font|typeface)(?:$|[-_. ])/i;
 var NOT_FAMILY = /size|weight|line|height|spacing|style|tracking|leading|stretch/i;
 var swatchName = (v) => oneLine2(v).slice(0, 60);
 function parseTokensCss(text5) {
-  const css = str3(text5).replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = str2(text5).replace(/\/\*[\s\S]*?\*\//g, "");
   const vars = /* @__PURE__ */ new Map();
   for (const m of css.matchAll(/--([A-Za-z0-9_-]{1,60})\s*:\s*([^;{}]{1,300})/g)) if (!vars.has(m[1])) vars.set(m[1], m[2].trim());
   const resolve = (raw) => {
@@ -27658,7 +27546,7 @@ function parseTokensCss(text5) {
 function parseTokensJson(text5) {
   let root;
   try {
-    root = JSON.parse(str3(text5));
+    root = JSON.parse(str2(text5));
   } catch {
     return { swatches: [], fonts: [] };
   }
@@ -27669,7 +27557,7 @@ function parseTokensJson(text5) {
     if (node && typeof node === "object" && !Array.isArray(node)) {
       const leaf = node.value ?? node.$value;
       if (typeof leaf === "string" || Array.isArray(leaf)) {
-        take(path, leaf, str3(node.type ?? node.$type));
+        take(path, leaf, str2(node.type ?? node.$type));
         return;
       }
       for (const [k, v] of Object.entries(node)) visit(v, [...path, k], depth + 1);
@@ -27687,9 +27575,9 @@ function parseTokensJson(text5) {
   return { swatches, fonts };
 }
 var tokensOf = (file, ext) => ext === ".css" ? parseTokensCss(file) : ext === ".json" ? parseTokensJson(file) : { swatches: [], fonts: [] };
-var isTokensFile = (path) => /(?:^|\/)tokens\.(?:css|json)$/i.test(str3(path));
+var isTokensFile = (path) => /(?:^|\/)tokens\.(?:css|json)$/i.test(str2(path));
 function mdInline(text5) {
-  const plain2 = str3(text5).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+  const plain2 = str2(text5).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
   const out = [];
   for (const part of plain2.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
     if (!part) continue;
@@ -27701,7 +27589,7 @@ function mdInline(text5) {
 }
 var BLOCKS_MAX = 2e3;
 function mdBlocks(text5) {
-  const lines = str3(text5).replace(/\r\n?/g, "\n").split("\n");
+  const lines = str2(text5).replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let para = [];
   const flush = () => {
@@ -28773,14 +28661,14 @@ function Shots({ ctx, decision, kind, t }) {
   const [view, setView] = useState23(null);
   const opener = useRef23(null);
   if (!shotCount(shots)) return null;
-  const all = DEVICES2.flatMap((device) => shots[device].map((src, i) => ({ src, device, alt: t("own.shots.alt", `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })));
+  const all = DEVICES.flatMap((device) => shots[device].map((src, i) => ({ src, device, alt: t("own.shots.alt", `${t(`own.shots.${device}`)} ${i + 1}`, decision.title) })));
   const close = () => {
     setView(null);
     setTimeout(() => opener.current?.focus());
   };
   return /* @__PURE__ */ jsxs24("div", { "data-shots": kind, children: [
     /* @__PURE__ */ jsx27("h4", { children: t(`own.shots.${kind}`) }),
-    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES2.filter((d) => shots[d].length).map((device) => {
+    /* @__PURE__ */ jsx27("div", { className: "oc-shots", children: DEVICES.filter((d) => shots[d].length).map((device) => {
       const first = all.find((s) => s.device === device);
       return /* @__PURE__ */ jsxs24("div", { className: `dev ${device}`, "data-device": device, children: [
         /* @__PURE__ */ jsxs24("span", { className: "fine", children: [
@@ -29350,13 +29238,13 @@ var toAgent2 = (a) => {
     protocol: count(a?.protocol_violations) ?? 0,
     blocks: count(a?.blocks) ?? 0,
     givenUp: count(a?.given_up) ?? 0,
-    medianS: num4(a?.median_seconds),
-    totalS: num4(a?.total_seconds),
+    medianS: num3(a?.median_seconds),
+    totalS: num3(a?.total_seconds),
     strikes,
     strikeTotal: count(a?.strike_total) ?? Object.values(strikes).reduce((n, v) => n + v, 0)
   };
 };
-var one2 = (o, extra = {}) => ({ kind: name3(o?.kind), product: name3(o?.product), board: name3(o?.board), task: name3(o?.task), title: text4(o?.title), agent: name3(o?.agent), atMs: toMs(o?.at), ...extra });
+var one = (o, extra = {}) => ({ kind: name3(o?.kind), product: name3(o?.product), board: name3(o?.board), task: name3(o?.task), title: text4(o?.title), agent: name3(o?.agent), atMs: toMs(o?.at), ...extra });
 function toFactory(raw) {
   if (!raw || typeof raw !== "object") return { ok: false, configured: false, reason: "unreadable" };
   if (raw.configured === false) return { ok: true, configured: false };
@@ -29370,10 +29258,10 @@ function toFactory(raw) {
     product: name3(raw.product),
     products: list2(raw.products, (p) => ({ slug: name3(p.slug), name: name3(p.name) || name3(p.slug), board: name3(p.board), status: name3(p.status) })).filter((p) => p.slug),
     agents: list2(raw.scorecard?.agents, toAgent2).filter((a) => a.agent),
-    wins: list2(raw.wins, (w) => one2(w, { runs: count(w.runs) ?? 0 })),
-    failures: list2(raw.failures, (f) => one2(f)).filter((f) => FAIL_KINDS2.has(f.kind)),
+    wins: list2(raw.wins, (w) => one(w, { runs: count(w.runs) ?? 0 })),
+    failures: list2(raw.failures, (f) => one(f)).filter((f) => FAIL_KINDS2.has(f.kind)),
     repeats: list2(raw.repeats, (r) => ({ kind: name3(r.kind), agent: name3(r.agent), label: r.label ? text4(r.label) : null, count: count(r.count) ?? 0, lastMs: toMs(r.last), products: Array.isArray(r.products) ? r.products.map(name3).filter(Boolean) : [] })),
-    undone: list2(raw.undone, (u) => one2(u)).filter((u) => UNDONE_KINDS.has(u.kind)),
+    undone: list2(raw.undone, (u) => one(u)).filter((u) => UNDONE_KINDS.has(u.kind)),
     alerts: list2(raw.alerts, (a) => ({ atMs: toMs(a.ts), product: name3(a.product), message: text4(a.message), seen: a.seen === true })),
     gates: { waiting: count(raw.gates?.waiting) ?? 0, rejected: count(raw.gates?.rejected) ?? 0 }
   };
@@ -29409,7 +29297,7 @@ function sortAgents2(agents, key = "agent", dir = "asc") {
 }
 var firstDir = (key) => COLUMNS2.find((c) => c.key === key)?.text ? "asc" : "desc";
 function span2(seconds) {
-  const s = num4(seconds);
+  const s = num3(seconds);
   if (s == null) return null;
   const n = Math.round(s);
   if (n < 60) return `${n} s`;
@@ -32607,30 +32495,30 @@ function dayRanges(nowMs, n = DAYS_SHOWN) {
 }
 function toTokens(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const t = { input: num4(raw.input), output: num4(raw.output), cacheRead: num4(raw.cacheRead), cacheWrite: num4(raw.cacheWrite), reasoning: num4(raw.reasoning) };
+  const t = { input: num3(raw.input), output: num3(raw.output), cacheRead: num3(raw.cacheRead), cacheWrite: num3(raw.cacheWrite), reasoning: num3(raw.reasoning) };
   for (const k of Object.keys(t)) if (t[k] != null && t[k] < 0) t[k] = null;
   return Object.values(t).every((v) => v == null) ? null : t;
 }
 function toLine(m) {
   if (!m || typeof m !== "object") return null;
-  const model = str3(m.model).slice(0, 120);
+  const model = str2(m.model).slice(0, 120);
   if (!model) return null;
   const priced = m.priced === true;
-  const usd = priced && num4(m.usd) != null && m.usd >= 0 ? m.usd : null;
+  const usd = priced && num3(m.usd) != null && m.usd >= 0 ? m.usd : null;
   return {
     model,
-    provider: str3(m.provider).slice(0, 120),
-    task: /^[a-z_]{0,40}$/.test(str3(m.task)) ? str3(m.task) : "",
+    provider: str2(m.provider).slice(0, 120),
+    task: /^[a-z_]{0,40}$/.test(str2(m.task)) ? str2(m.task) : "",
     apiCalls: count(m.apiCalls),
     tokens: toTokens(m.tokens),
     priced,
     usd,
     costKind: priced ? COST_KINDS.has(m.costKind) && m.costKind !== "unpriced" ? m.costKind : "estimated" : "unpriced",
-    costSource: str3(m.costSource).slice(0, 40)
+    costSource: str2(m.costSource).slice(0, 40)
   };
 }
 function toProfile(p) {
-  const profile = str3(p?.profile);
+  const profile = str2(p?.profile);
   if (!profile) return null;
   const reason = STATES2.has(p.reason) ? p.reason : null;
   return {
@@ -32643,14 +32531,14 @@ function toProfile(p) {
   };
 }
 function toUsage2(body) {
-  const sec = (v) => num4(v) != null && v >= 0 ? Math.round(v * 1e3) : null;
+  const sec = (v) => num3(v) != null && v >= 0 ? Math.round(v * 1e3) : null;
   if (!body || body.ok !== true || !Array.isArray(body.profiles) || sec(body.from) == null || sec(body.to) == null) return { ok: false, profiles: [], routes: [] };
   return {
     ok: true,
     fromMs: sec(body.from),
     toMs: sec(body.to),
     profiles: body.profiles.map(toProfile).filter(Boolean),
-    routes: (Array.isArray(body.routes) ? body.routes : []).filter((r) => r && str3(r.model)).map((r) => ({ model: str3(r.model).slice(0, 120), provider: str3(r.provider).slice(0, 120), priced: r.priced === true })),
+    routes: (Array.isArray(body.routes) ? body.routes : []).filter((r) => r && str2(r.model)).map((r) => ({ model: str2(r.model).slice(0, 120), provider: str2(r.provider).slice(0, 120), priced: r.priced === true })),
     partial: toPartial(body.partial) ?? []
   };
 }
@@ -32797,9 +32685,9 @@ var iso = (v) => {
 };
 function toWindow(w) {
   if (!w || typeof w !== "object") return null;
-  const used = num4(w.used_percent);
+  const used = num3(w.used_percent);
   if (used == null) return null;
-  return { label: str3(w.label).slice(0, 60), usedPercent: Math.min(100, Math.max(0, used)), resetsAtMs: iso(w.resets_at), scope: w.scope === "model" ? "model" : "account" };
+  return { label: str2(w.label).slice(0, 60), usedPercent: Math.min(100, Math.max(0, used)), resetsAtMs: iso(w.resets_at), scope: w.scope === "model" ? "model" : "account" };
 }
 var sameWindows = (a, b) => a.length === b.length && a.every((w, i) => w.label === b[i].label && w.usedPercent === b[i].usedPercent && w.resetsAtMs === b[i].resetsAtMs);
 function quotaOf(payload, routes) {
@@ -32814,7 +32702,7 @@ function quotaOf(payload, routes) {
     if (usage && Array.isArray(usage.accounts)) {
       for (const a of usage.accounts) {
         const windows = (Array.isArray(a?.windows) ? a.windows : []).map(toWindow).filter(Boolean);
-        if (windows.length) entries.push({ account: str3(a.label).slice(0, 40) || null, windows });
+        if (windows.length) entries.push({ account: str2(a.label).slice(0, 40) || null, windows });
       }
     } else if (usage && Array.isArray(usage.windows)) {
       const windows = usage.windows.map(toWindow).filter(Boolean);
@@ -32836,7 +32724,7 @@ function quotaOf(payload, routes) {
 function nousBalance(body) {
   if (!body || body.available !== true) return null;
   const text5 = (v) => typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : null;
-  const bar = (b) => b && typeof b === "object" && num4(b.fill_fraction) != null ? { fill: Math.min(1, Math.max(0, b.fill_fraction)), remaining: text5(b.remaining_display), total: text5(b.total_display), spent: text5(b.spent_display) } : null;
+  const bar = (b) => b && typeof b === "object" && num3(b.fill_fraction) != null ? { fill: Math.min(1, Math.max(0, b.fill_fraction)), remaining: text5(b.remaining_display), total: text5(b.total_display), spent: text5(b.spent_display) } : null;
   const out = { plan: text5(body.plan_name), renews: text5(body.renews_display), spendable: text5(body.total_spendable_display), planBar: bar(body.plan_bar), topupBar: bar(body.topup_bar) };
   return out.spendable || out.planBar || out.topupBar ? out : null;
 }
@@ -34313,7 +34201,7 @@ function SettingsFormNotify() {
     /* @__PURE__ */ jsx50("h4", { className: "oc-nt-sub", "data-notify-recipients": true, children: t("notify.recipients") }),
     state2.partial || state2.missing.length ? /* @__PURE__ */ jsx50("p", { className: "oc-sx-warn", role: "status", "data-notify-partial": true, children: t(state2.partial ? "notify.partial" : "notify.missingKept") }) : null,
     state2.targets.map((target2, i) => {
-      const view = testView2(tests[target2.key], now, cool);
+      const view = testView(tests[target2.key], now, cool);
       const failed = tests[target2.key]?.kind === "error";
       return /* @__PURE__ */ jsx50(
         SettingsRow,
@@ -35932,6 +35820,118 @@ function PanelPage({ ctx }) {
 import { EmptyState as EmptyState4 } from "@hermes/plugin-sdk";
 import { useCallback as useCallback13, useEffect as useEffect39, useRef as useRef44, useState as useState44 } from "react";
 
+// src/core/products.js
+var PRODUCTS_FAST_MS = 2e3;
+var PRODUCTS_OPEN_MS = 1e4;
+var PRODUCTS_SLOW_MS = 3e4;
+var STEPS2 = Object.freeze(["copy", "install", "build", "start"]);
+var DEVICES2 = Object.freeze({ pc: null, tablet: Object.freeze({ w: 768, h: 1024 }), phone: Object.freeze({ w: 390, h: 844 }) });
+var BEZEL = 10;
+var LOCAL_URL = /^http:\/\/127\.0\.0\.1:471\d\d\/$/;
+var GITHUB_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/;
+var SLUG2 = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+var WHY = ["no_code", "cancelled", "no_web", "video"];
+var localUrl = (v) => typeof v === "string" && !/\s/.test(v) && LOCAL_URL.test(v) ? v : null;
+var githubUrl = (v) => typeof v === "string" && !/\s/.test(v) && GITHUB_URL.test(v) ? v : null;
+function frameUrl(url, appOrigin2) {
+  const ok = localUrl(url);
+  return ok && new URL(ok).origin !== appOrigin2 ? ok : null;
+}
+var productsOn = (health) => Boolean(health?.present) && Array.isArray(health.reads) && health.reads.includes("products");
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str4 = (v, max = 200) => typeof v === "string" ? v.slice(0, max) : "";
+var one2 = (v, allowed, fallback) => allowed.includes(v) ? v : fallback;
+var when = (v) => {
+  const ms3 = typeof v === "string" && v ? Date.parse(v) : NaN;
+  return Number.isFinite(ms3) ? ms3 : null;
+};
+var num4 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+function toProduct(raw) {
+  const p = obj(raw);
+  if (typeof p.slug !== "string" || !SLUG2.test(p.slug)) return null;
+  const copy = obj(p.copy), run = obj(p.run), desktop = obj(p.desktop), test = obj(p.test);
+  return {
+    slug: p.slug,
+    name: str4(p.name, 80) || p.slug,
+    kind: str4(p.kind, 20),
+    platforms: (Array.isArray(p.platforms) ? p.platforms : []).filter((x) => typeof x === "string").slice(0, 8),
+    status: str4(p.status, 20),
+    commit: str4(p.commit, 40),
+    versionMs: when(p.commitDate),
+    repoUrl: githubUrl(p.repoUrl),
+    canOpen: p.canOpen === true,
+    canDesktop: p.canDesktop === true,
+    canTest: p.canTest === true,
+    whyNot: one2(p.whyNot, WHY, null),
+    copy: { exists: copy.exists === true, outdated: copy.outdated === true, locked: copy.locked === true, sizeMb: num4(copy.sizeMb) },
+    run: { state: one2(run.state, ["stopped", "preparing", "running", "failed"], "stopped"), step: one2(run.step, STEPS2, null), url: localUrl(run.url), error: str4(run.error, 300) || null },
+    desktop: { state: one2(desktop.state, ["stopped", "building", "running", "failed"], "stopped"), error: str4(desktop.error, 300) || null },
+    test: {
+      state: one2(test.state, ["never", "running", "passed", "failed", "error"], "never"),
+      commit: str4(test.commit, 40),
+      atMs: when(test.finishedAt) ?? when(test.since),
+      problems: (Array.isArray(test.problems) ? test.problems : []).slice(0, 30).map((x) => ({ check: str4(obj(x).check, 40), message: str4(obj(x).message, 400) })).filter((x) => x.check || x.message)
+    }
+  };
+}
+function toProducts(body) {
+  const b = obj(body);
+  if (b.configured === false) return { ok: true, configured: false, reason: null, products: [] };
+  if (b.ok !== true || !Array.isArray(b.products)) return { ok: false, configured: true, reason: str4(b.reason, 40) || "failed", products: [] };
+  return { ok: true, configured: true, reason: null, products: b.products.map(toProduct).filter(Boolean) };
+}
+function productsStatus({ health, error = null, data = null }) {
+  if (!health) return "loading";
+  if (health.reason === "wrong_profile") return "wrong_profile";
+  if (!health.present) return "unreachable";
+  if (!productsOn(health)) return health.reads?.includes("factory") ? "restart" : "nofactory";
+  if (data) return data.configured ? "ready" : "nofactory";
+  if (error) return !error.reason && healthFailure(error).reason === "wrong_profile" ? "restart" : "unavailable";
+  return "loading";
+}
+var isActive = (p) => p.run.state === "preparing" || p.run.state === "running" || p.desktop.state === "building" || p.desktop.state === "running" || p.test.state === "running";
+var inTransition = (p) => p.run.state === "preparing" || p.desktop.state === "building" || p.test.state === "running";
+function productsPollMs(data, waiting = false) {
+  if (waiting || data?.products?.some(inTransition)) return PRODUCTS_FAST_MS;
+  return data?.products?.some(isActive) ? PRODUCTS_OPEN_MS : PRODUCTS_SLOW_MS;
+}
+var versionOutdated = (p) => p.run.state === "running" && p.copy.outdated;
+var updateBlocked = (p) => p.copy.locked || p.test.state === "running" || p.desktop.state === "building" || p.desktop.state === "running";
+var testElsewhere = (products, p) => products.some((x) => x.slug !== p.slug && x.test.state === "running");
+function dayOf(ms3, nowMs) {
+  if (ms3 == null) return null;
+  const day = (t) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
+  };
+  const diff = day(nowMs) - day(ms3);
+  return diff <= 0 ? "today" : diff === 1 ? "yesterday" : "date";
+}
+function testView2(p) {
+  const { state: state2, commit, atMs, problems } = p.test;
+  return { state: state2, atMs, problems, old: state2 !== "never" && state2 !== "running" && Boolean(commit && p.commit) && commit !== p.commit };
+}
+function cardActions(p) {
+  const out = [];
+  const run = p.run.state, desk2 = p.desktop.state;
+  if (p.canOpen) {
+    out.push(run === "preparing" ? "preparing" : "open");
+    if (run !== "preparing") out.push("browser");
+  }
+  if (run === "running" || run === "preparing") out.push("close");
+  if (p.test.state === "running") out.push("test-stop");
+  else if (p.canTest) out.push("test");
+  if (desk2 === "running" || desk2 === "building") out.push("desktop-stop");
+  else if (p.canDesktop) out.push("desktop");
+  if (p.repoUrl) out.push("github");
+  return out;
+}
+function deviceScale(device, availW, availH) {
+  const d = DEVICES2[device];
+  if (!d || !(availW > 0) || !(availH > 0)) return 1;
+  return Math.min(1, availW / (d.w + BEZEL * 2), availH / (d.h + BEZEL * 2));
+}
+
 // src/data/products.js
 import { useQuery as useQuery15 } from "@hermes/plugin-sdk";
 var PRODUCTS_KEY = [PLUGIN_ID, "products"];
@@ -35973,13 +35973,13 @@ async function openOutside(ctx, url) {
 // src/ui/ProductParts.jsx
 import { jsx as jsx57, jsxs as jsxs53 } from "react/jsx-runtime";
 function Progress({ run, t }) {
-  const at2 = STEPS.indexOf(run.step);
+  const at2 = STEPS2.indexOf(run.step);
   return /* @__PURE__ */ jsxs53("div", { className: "oc-pr-box", "data-pr-progress": run.step ?? "", children: [
     /* @__PURE__ */ jsxs53("p", { className: "oc-pr-now", role: "status", children: [
       /* @__PURE__ */ jsx57("span", { className: "oc-pr-spin", "aria-hidden": "true" }),
       t(`ux.products.step.${at2 < 0 ? "wait" : run.step}`)
     ] }),
-    /* @__PURE__ */ jsx57("ol", { className: "oc-pr-steps", "aria-hidden": "true", children: STEPS.map((step, i) => /* @__PURE__ */ jsx57("li", { "data-step": i < at2 ? "done" : i === at2 ? "now" : "todo" }, step)) })
+    /* @__PURE__ */ jsx57("ol", { className: "oc-pr-steps", "aria-hidden": "true", children: STEPS2.map((step, i) => /* @__PURE__ */ jsx57("li", { "data-step": i < at2 ? "done" : i === at2 ? "now" : "todo" }, step)) })
   ] });
 }
 function Problem({ title, text: text5 }) {
@@ -36090,7 +36090,7 @@ function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose, onOpen
     back.current?.focus();
   }, []);
   const src = p.run.state === "running" ? frameUrl(p.run.url, appOrigin()) : null;
-  const d = DEVICES[device];
+  const d = DEVICES2[device];
   const k = deviceScale(device, box2.w, box2.h);
   const outer = d ? { width: (d.w + BEZEL * 2) * k, height: (d.h + BEZEL * 2) * k } : void 0;
   const inner = d ? { width: d.w + BEZEL * 2, height: d.h + BEZEL * 2, transform: `scale(${k})` } : void 0;
@@ -36105,7 +36105,7 @@ function ProductViewer({ p, device, onDevice, onBack, onBrowser, onClose, onOpen
         t("ux.products.back")
       ] }),
       /* @__PURE__ */ jsx58("h2", { children: p.name }),
-      /* @__PURE__ */ jsx58("div", { className: "oc-pr-devices", role: "group", "aria-label": t("ux.products.devices"), children: Object.keys(DEVICES).map((key) => /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-device": key, "aria-pressed": device === key, onClick: () => onDevice(key), children: t(`ux.products.device.${key}`) }, key)) }),
+      /* @__PURE__ */ jsx58("div", { className: "oc-pr-devices", role: "group", "aria-label": t("ux.products.devices"), children: Object.keys(DEVICES2).map((key) => /* @__PURE__ */ jsx58("button", { type: "button", className: "oc-pr-btn", "data-pr-device": key, "aria-pressed": device === key, onClick: () => onDevice(key), children: t(`ux.products.device.${key}`) }, key)) }),
       /* @__PURE__ */ jsxs54("button", { type: "button", className: "oc-pr-btn", "data-pr-act": "reload", disabled: !src, title: t("ux.products.reload"), onClick: () => setReload((n) => n + 1), children: [
         /* @__PURE__ */ jsx58(Icon, { name: "reload", size: 14 }),
         /* @__PURE__ */ jsx58("span", { className: "lb", children: t("ux.products.reload") })
@@ -36153,7 +36153,7 @@ function dayText(ms3, t) {
   return t("ux.products.day.on", new Intl.DateTimeFormat(t.lang, opts).format(ms3));
 }
 function TestLine({ p, t }) {
-  const v = testView(p);
+  const v = testView2(p);
   const day = v.atMs == null ? "" : dayText(v.atMs, t);
   const old = v.old ? /* @__PURE__ */ jsxs55("span", { className: "fine", children: [
     " ",
@@ -36850,7 +36850,6 @@ function WorkPage({ ctx }) {
 import { jsx as jsx63 } from "react/jsx-runtime";
 var appLocale = () => typeof document !== "undefined" ? document.documentElement.lang : void 0;
 var currentLang = () => resolveLocale($languagePref.get(), appLocale(), systemLocales());
-var MENU_RETRY_MS = 6e4;
 var index_default = {
   id: PLUGIN_ID,
   name: "Officecraft",
@@ -36874,32 +36873,18 @@ var index_default = {
     let disposeLabels = () => {
     };
     let labelledIn = null;
-    let hasProducts = false;
     const relabel = () => {
       const lang4 = currentLang();
-      const key = `${lang4}:${hasProducts}`;
-      if (key === labelledIn) return;
-      labelledIn = key;
-      const t = (key2) => translate(messages, lang4, key2);
+      if (lang4 === labelledIn) return;
+      labelledIn = lang4;
+      const t = (key) => translate(messages, lang4, key);
       disposeLabels();
       const disposers = [
         register({ id: "nav", area: SIDEBAR_NAV_AREA, data: { path: ROUTE, label: t("nav"), codicon: "organization" } }),
         register({ id: "nav-panel", area: SIDEBAR_NAV_AREA, data: { path: PANEL_ROUTE, label: t("navPanel"), codicon: "layout-panel" } }),
         register({ id: "nav-work", area: SIDEBAR_NAV_AREA, data: { path: WORK_ROUTE, label: t("navWork"), codicon: "pulse" } }),
         register({ id: "nav-learn", area: SIDEBAR_NAV_AREA, data: { path: LEARN_ROUTE, label: t("navLearn"), codicon: "lightbulb" } }),
-        ...hasProducts ? [
-          register({ id: "nav-products", area: SIDEBAR_NAV_AREA, data: { path: PRODUCTS_ROUTE, label: t("navProducts"), codicon: "package" } }),
-          register({
-            id: "open-products",
-            area: PALETTE_AREA,
-            data: {
-              id: `${PLUGIN_ID}.open-products`,
-              label: t("paletteProducts"),
-              keywords: ["officecraft", "products", "apps", "factory", "productos", "fábrica", "aplicaciones", "juegos", "produits"],
-              run: () => host10.navigate(PRODUCTS_ROUTE)
-            }
-          })
-        ] : [],
+        register({ id: "nav-products", area: SIDEBAR_NAV_AREA, data: { path: PRODUCTS_ROUTE, label: t("navProducts"), codicon: "package" } }),
         register({
           id: "open",
           area: PALETTE_AREA,
@@ -36939,30 +36924,21 @@ var index_default = {
             keywords: ["officecraft", "learning", "lessons", "agents", "aprendizaje", "lecciones", "agentes", "apprentissage", "leçons"],
             run: () => host10.navigate(LEARN_ROUTE)
           }
+        }),
+        register({
+          id: "open-products",
+          area: PALETTE_AREA,
+          data: {
+            id: `${PLUGIN_ID}.open-products`,
+            label: t("paletteProducts"),
+            keywords: ["officecraft", "products", "apps", "factory", "productos", "fábrica", "aplicaciones", "juegos", "produits"],
+            run: () => host10.navigate(PRODUCTS_ROUTE)
+          }
         })
       ];
       disposeLabels = () => disposers.forEach((dispose) => typeof dispose === "function" && dispose());
     };
     relabel();
-    let retry = null;
-    let disposed = false;
-    const askProducts = async () => {
-      if (typeof ctx.rest !== "function") return;
-      let found = false;
-      try {
-        found = productsOn({ present: true, ...await ctx.rest("/health", { timeoutMs: 1e4 }) });
-      } catch {
-      }
-      if (disposed) return;
-      if (found) {
-        hasProducts = true;
-        relabel();
-        return;
-      }
-      retry = setTimeout(askProducts, MENU_RETRY_MS);
-      retry?.unref?.();
-    };
-    askProducts();
     const unlisten = $languagePref.listen(relabel);
     let observer = null;
     if (typeof MutationObserver === "function" && typeof document !== "undefined") {
@@ -36970,8 +36946,6 @@ var index_default = {
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     }
     ctx.onDispose?.(() => {
-      disposed = true;
-      clearTimeout(retry);
       unlisten();
       observer?.disconnect();
       disposeLabels();
