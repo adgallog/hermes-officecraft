@@ -4,7 +4,8 @@
  */
 import { healthFailure } from './health.js'
 
-export const PRODUCTS_FAST_MS = 2_000      // while something is prepared, open or tested
+export const PRODUCTS_FAST_MS = 2_000      // only while something changes state: preparing, building, testing, or a button just pressed (each read runs the CLI)
+export const PRODUCTS_OPEN_MS = 10_000     // something is only open: it changes rarely
 export const PRODUCTS_SLOW_MS = 30_000
 export const STEPS = Object.freeze(['copy', 'install', 'build', 'start'])
 /** The screens the viewer pretends to be; `null` = the whole stage. */
@@ -85,10 +86,15 @@ export function productsStatus({ health, error = null, data = null }) {
   return 'loading'
 }
 
-/** Something of this product is in progress or open: it cannot be freed, and the page asks often. */
+/** Something of this product is in progress or open: it cannot be freed, and the page asks more often. */
 export const isActive = p => p.run.state === 'preparing' || p.run.state === 'running' || p.desktop.state === 'building' || p.desktop.state === 'running' || p.test.state === 'running'
 
-export const productsPollMs = (data, waiting = false) => (waiting || data?.products?.some(isActive) ? PRODUCTS_FAST_MS : PRODUCTS_SLOW_MS)
+const inTransition = p => p.run.state === 'preparing' || p.desktop.state === 'building' || p.test.state === 'running'
+
+export function productsPollMs(data, waiting = false) {
+  if (waiting || data?.products?.some(inTransition)) return PRODUCTS_FAST_MS
+  return data?.products?.some(isActive) ? PRODUCTS_OPEN_MS : PRODUCTS_SLOW_MS
+}
 
 /** The open product is an older version than the one the factory has now. */
 export const versionOutdated = p => p.run.state === 'running' && p.copy.outdated

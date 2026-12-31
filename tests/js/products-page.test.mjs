@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { stripComments } from '../../dev/check.mjs'
 import { PRODUCTS_ROUTE } from '../../src/constants.js'
 import {
-  DEVICES, PRODUCTS_FAST_MS, PRODUCTS_SLOW_MS, cardActions, dayOf, deviceScale, frameUrl, githubUrl, isActive, localUrl, productsOn, productsPollMs,
+  DEVICES, PRODUCTS_FAST_MS, PRODUCTS_OPEN_MS, PRODUCTS_SLOW_MS, cardActions, dayOf, deviceScale, frameUrl, githubUrl, isActive, localUrl, productsOn, productsPollMs,
   productsStatus, testView, toProducts, versionOutdated
 } from '../../src/core/products.js'
 import { messages } from '../../src/i18n/index.js'
@@ -69,16 +69,22 @@ test('what the page says', () => {
   assert.equal(productsStatus({ health: present(['products']), error: new Error('boom'), data: { configured: true } }), 'ready', 'the last good read stays')
 })
 
-test('asked every 2 s only while something is in progress or open', () => {
+test('three rhythms: 2 s while something changes, 10 s while something is only open, else 30 s', () => {
+  assert.deepEqual([PRODUCTS_FAST_MS, PRODUCTS_OPEN_MS, PRODUCTS_SLOW_MS], [2000, 10000, 30000])
   const idle = one()
-  assert.equal(isActive(idle), false)
   assert.equal(productsPollMs({ products: [idle] }), PRODUCTS_SLOW_MS)
+  assert.equal(productsPollMs(undefined), PRODUCTS_SLOW_MS)
   assert.equal(productsPollMs({ products: [idle] }, true), PRODUCTS_FAST_MS)
-  for (const over of [{ run: { state: 'preparing' } }, { run: { state: 'running' } }, { desktop: { state: 'building' } }, { test: { state: 'running' } }]) {
+  for (const over of [{ run: { state: 'preparing' } }, { desktop: { state: 'building' } }, { test: { state: 'running' } }]) {
     assert.equal(productsPollMs({ products: [one(over)] }), PRODUCTS_FAST_MS)
   }
-  assert.equal(PRODUCTS_FAST_MS, 2000)
-  assert.equal(PRODUCTS_SLOW_MS, 30000)
+  const open = [one({ run: { state: 'running' } }), one({ desktop: { state: 'running' } })]
+  for (const p of open) {
+    assert.equal(productsPollMs({ products: [p] }), PRODUCTS_OPEN_MS)
+    assert.equal(isActive(p), true, 'open: its space cannot be freed')
+  }
+  assert.equal(productsPollMs({ products: [...open, one({ test: { state: 'running' } })] }), PRODUCTS_FAST_MS)
+  assert.equal(isActive(idle), false)
   assert.match(src('src/data/products.js'), /refetchIntervalInBackground: false/)
 })
 

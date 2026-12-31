@@ -6,8 +6,9 @@ import { productsPollMs, toProducts } from '../core/products.js'
 export const PRODUCTS_KEY = [PLUGIN_ID, 'products']
 
 /**
- * `GET /products` (the factory's `showcase list`). Read only while the page is shown and the window visible: every 2 s while something is in
- * progress or open (or `waiting`: a button was just pressed), else every 30 s. A failed read keeps the last good one.
+ * `GET /products` (the factory's `showcase list`). Read only while the page is shown and the window visible: every 2 s while something is being
+ * prepared, built or tested (or `waiting`: a button was just pressed), every 10 s while something is only open, else every 30 s. A failed read
+ * keeps the last good one.
  */
 export function useProducts(ctx, { enabled, waiting }) {
   return useQuery({

@@ -80,6 +80,7 @@ function healthFailure(err) {
 
 // src/core/products.js
 var PRODUCTS_FAST_MS = 2e3;
+var PRODUCTS_OPEN_MS = 1e4;
 var PRODUCTS_SLOW_MS = 3e4;
 var STEPS = Object.freeze(["copy", "install", "build", "start"]);
 var DEVICES = Object.freeze({ pc: null, tablet: Object.freeze({ w: 768, h: 1024 }), phone: Object.freeze({ w: 390, h: 844 }) });
@@ -147,7 +148,11 @@ function productsStatus({ health, error = null, data = null }) {
   return "loading";
 }
 var isActive = (p) => p.run.state === "preparing" || p.run.state === "running" || p.desktop.state === "building" || p.desktop.state === "running" || p.test.state === "running";
-var productsPollMs = (data, waiting = false) => waiting || data?.products?.some(isActive) ? PRODUCTS_FAST_MS : PRODUCTS_SLOW_MS;
+var inTransition = (p) => p.run.state === "preparing" || p.desktop.state === "building" || p.test.state === "running";
+function productsPollMs(data, waiting = false) {
+  if (waiting || data?.products?.some(inTransition)) return PRODUCTS_FAST_MS;
+  return data?.products?.some(isActive) ? PRODUCTS_OPEN_MS : PRODUCTS_SLOW_MS;
+}
 var versionOutdated = (p) => p.run.state === "running" && p.copy.outdated;
 function dayOf(ms3, nowMs) {
   if (ms3 == null) return null;
